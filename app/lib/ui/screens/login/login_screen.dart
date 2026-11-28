@@ -149,6 +149,8 @@ class _LoginScreenState extends State<LoginScreen> {
     server.dispose();
     username.dispose();
     password.dispose();
+    _usernameFocus.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 

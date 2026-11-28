@@ -10,13 +10,13 @@ import 'package:path_provider/path_provider.dart';
 /// Thumbnails are cheap to regenerate server-side, so the cache only exists
 /// to avoid re-downloading the same preview bytes on every app launch. It is
 /// keyed by (server + path) so switching servers never leaks files. Entries
-/// older than [_maxAge] are pruned lazily, and on startup (and after every
+/// older than [maxAge] are pruned lazily, and on startup (and after every
 /// write) the cache is capped at [_maxEntries] newest files and [_maxBytes]
 /// total disk usage — a recently-viewed large album cannot balloon the app
 /// cache, and the heaviest thumbnails are dropped first when over budget.
 class ThumbnailCache {
   static const _cacheDirName = 'thumbnails';
-  static const _maxAge = Duration(days: 7);
+  static const defaultMaxAge = Duration(days: 7);
   static const _maxEntries = 512;
 
   /// Hard ceiling on total thumbnail cache size. 64 MB fits the roughly
@@ -24,18 +24,37 @@ class ThumbnailCache {
   /// app's on-disk footprint regardless of library size.
   static const _maxBytes = 64 * 1024 * 1024;
 
-  ThumbnailCache._(this._dir);
+  ThumbnailCache._(this._dir, this.maxAge);
 
   final Directory _dir;
 
-  static Future<ThumbnailCache> open() async {
+  /// Configurable lifetime for regenerable thumbnail bytes.
+  final Duration maxAge;
+
+  static Future<ThumbnailCache> open({
+    Duration maxAge = defaultMaxAge,
+  }) async {
     final base = await getApplicationCacheDirectory();
     final dir =
         Directory('${base.path}${Platform.pathSeparator}$_cacheDirName');
     await dir.create(recursive: true);
-    final cache = ThumbnailCache._(dir);
+    final cache = ThumbnailCache._(dir, maxAge);
     await cache._shrink();
     return cache;
+  }
+
+  /// Prunes a thumbnail directory without opening a repository. Used by the
+  /// periodic cache sweep so stale files vanish even if Photos is never opened.
+  static Future<void> prune({
+    Directory? directory,
+    Duration maxAge = defaultMaxAge,
+  }) async {
+    final dir = directory ??
+        Directory(
+          '${(await getApplicationCacheDirectory()).path}${Platform.pathSeparator}$_cacheDirName',
+        );
+    if (!await dir.exists()) return;
+    await ThumbnailCache._(dir, maxAge)._shrink();
   }
 
   static String _key(String serverUrl, String path) {
@@ -54,7 +73,7 @@ class ThumbnailCache {
     final file = File(_fileFor(serverUrl, path));
     try {
       if (!file.existsSync()) return null;
-      if (DateTime.now().difference(file.lastModifiedSync()) > _maxAge) {
+      if (DateTime.now().difference(file.lastModifiedSync()) > maxAge) {
         unawaited(file.delete().catchError((_) => file));
         return null;
       }
@@ -101,7 +120,7 @@ class ThumbnailCache {
       for (final e in entities) {
         if (e is! File) continue;
         try {
-          if (now.difference(e.lastModifiedSync()) > _maxAge) {
+          if (now.difference(e.lastModifiedSync()) > maxAge) {
             await e.delete();
             continue;
           }

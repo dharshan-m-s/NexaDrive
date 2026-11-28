@@ -23,6 +23,12 @@ use crate::{
     state::AppState,
 };
 
+/// Hard server-side caps. Existing clients keep the same JSON array type;
+/// they simply never receive an unbounded response from a huge folder.
+const MAX_LIST_FILES: usize = 5_000;
+const MAX_SEARCH_RESULTS: usize = 500;
+const MAX_PHOTOS: usize = 5_000;
+
 pub(crate) async fn list_files(
     State(state): State<AppState>,
     axum::extract::Extension(user_id): axum::extract::Extension<Uuid>,
@@ -68,6 +74,7 @@ pub(crate) async fn list_files(
             .reverse()
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
+    result.truncate(MAX_LIST_FILES);
     Ok(Json(result))
 }
 
@@ -84,13 +91,17 @@ pub(crate) async fn search_files(
     fs::create_dir_all(&root).await?;
     let mut stack = vec![root.clone()];
     let mut result = Vec::new();
-    const MAX_SEARCH_RESULTS: usize = 500;
     while let Some(dir) = stack.pop() {
         if result.len() >= MAX_SEARCH_RESULTS {
             break;
         }
         let mut read_dir = fs::read_dir(&dir).await?;
         while let Some(entry) = read_dir.next_entry().await? {
+            // Enforce the cap inside the inner loop too: one directory with
+            // thousands of matching names must not blow past the limit.
+            if result.len() >= MAX_SEARCH_RESULTS {
+                break;
+            }
             let ft = entry.file_type().await?;
             if ft.is_symlink() {
                 continue;
@@ -416,8 +427,14 @@ pub(crate) async fn list_photos(
     let mut stack = vec![root.clone()];
     let mut photos = Vec::new();
     while let Some(dir) = stack.pop() {
+        if photos.len() >= MAX_PHOTOS {
+            break;
+        }
         let mut entries = fs::read_dir(&dir).await?;
         while let Some(entry) = entries.next_entry().await? {
+            if photos.len() >= MAX_PHOTOS {
+                break;
+            }
             let path = entry.path();
             let ft = entry.file_type().await?;
             if ft.is_symlink() {
@@ -452,6 +469,7 @@ pub(crate) async fn list_photos(
         }
     }
     photos.sort_by_key(|a| std::cmp::Reverse(a.modified_at));
+    photos.truncate(MAX_PHOTOS);
     Ok(Json(photos))
 }
 

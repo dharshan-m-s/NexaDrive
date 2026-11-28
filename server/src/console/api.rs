@@ -14,7 +14,7 @@ use crate::{
     API_VERSION,
     error::AppError,
     handlers::admin::audit_event,
-    metrics::{mount_info, read_disk, read_loadavg, read_meminfo},
+    metrics::{MaintenanceInfo, mount_info, read_disk, read_loadavg, read_meminfo},
     models::{AuditResponse, RevokeSessionsResponse},
     paths::{safe_relative_path, user_root},
     state::AppState,
@@ -107,6 +107,8 @@ pub(crate) struct Overview {
     pub(crate) files: FileCounts,
     pub(crate) disk: DiskStats,
     pub(crate) database: DbStats,
+    /// Last threshold-triggered WAL checkpoint, when one has happened.
+    pub(crate) maintenance: Option<MaintenanceInfo>,
     pub(crate) system: SystemStats,
     pub(crate) activity: ActivityStats,
     pub(crate) auth_failures: Vec<AuthFailure>,
@@ -284,6 +286,7 @@ pub(crate) async fn overview(
             detail: db_check.as_ref().map(|c| c.detail.clone()),
             checked_at: db_check.as_ref().map(|c| c.at),
         },
+        maintenance: state.metrics.last_maintenance(),
         system: SystemStats {
             cpu_percent: latest.and_then(|s| s.cpu_percent),
             load1: load.map(|l| l.0),
@@ -833,6 +836,8 @@ pub(crate) async fn storage_integrity(
 
 // ============================================================== audit
 
+const MAX_AUDIT_OFFSET: i64 = 10_000;
+
 #[derive(Deserialize)]
 pub(crate) struct AuditQuery {
     #[serde(default)]
@@ -857,21 +862,27 @@ pub(crate) async fn audit_log(
     Query(query): Query<AuditQuery>,
 ) -> Result<Json<AuditPage>, AppError> {
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
-    let offset = query.offset.unwrap_or(0).max(0);
+    let offset = query.offset.unwrap_or(0).clamp(0, MAX_AUDIT_OFFSET);
     let search = query
         .q
         .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty() && v.len() <= 64);
+        .filter(|v| !v.is_empty() && v.len() <= 64)
+        // Prefix search can use an index; a leading wildcard cannot.
+        .map(|v| format!("{v}%"));
     let outcome = query
         .outcome
         .filter(|v| v == "success" || v == "denied" || v == "failed");
+    // Retention and the index make the global COUNT bounded by the same
+    // window the maintenance sweep actually keeps.
+    let cutoff = format!("-{} days", state.config.audit_retention_days);
 
     let total: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id \
-         WHERE ($1 IS NULL OR a.action LIKE '%'||$1||'%' OR a.target LIKE '%'||$1||'%' \
-              OR u.username LIKE '%'||$1||'%') \
-         AND ($2 IS NULL OR a.outcome = $2)",
+         WHERE a.created_at >= datetime('now', $1) \
+         AND ($2 IS NULL OR a.action LIKE $2 OR a.target LIKE $2 OR u.username LIKE $2) \
+         AND ($3 IS NULL OR a.outcome = $3)",
     )
+    .bind(&cutoff)
     .bind(search.as_deref())
     .bind(outcome.as_deref())
     .fetch_one(&state.db)
@@ -880,11 +891,12 @@ pub(crate) async fn audit_log(
     let rows = sqlx::query(
         "SELECT a.id, a.action, a.path, a.target, a.outcome, a.detail, a.created_at, \
          u.username AS actor FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id \
-         WHERE ($1 IS NULL OR a.action LIKE '%'||$1||'%' OR a.target LIKE '%'||$1||'%' \
-              OR u.username LIKE '%'||$1||'%') \
-         AND ($2 IS NULL OR a.outcome = $2) \
-         ORDER BY a.created_at DESC LIMIT $3 OFFSET $4",
+         WHERE a.created_at >= datetime('now', $1) \
+         AND ($2 IS NULL OR a.action LIKE $2 OR a.target LIKE $2 OR u.username LIKE $2) \
+         AND ($3 IS NULL OR a.outcome = $3) \
+         ORDER BY a.created_at DESC LIMIT $4 OFFSET $5",
     )
+    .bind(&cutoff)
     .bind(search.as_deref())
     .bind(outcome.as_deref())
     .bind(limit)

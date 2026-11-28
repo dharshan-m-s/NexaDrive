@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import 'api.dart';
 import 'android_folder_backup.dart';
 import 'foreground_transfer_service.dart';
+import 'temp_cleanup.dart';
 import 'upload_manager.dart';
 
 class SyncResult {
@@ -227,6 +228,7 @@ class SyncManager {
     await _ensureParent(target);
     final temp =
         '$target.nexadrive-sync-${DateTime.now().microsecondsSinceEpoch}.tmp';
+    await TempCleanup.track(temp);
     try {
       await api.downloadToFile(remotePath, temp);
       final file = File(temp);
@@ -237,6 +239,7 @@ class SyncManager {
       try {
         await File(temp).delete();
       } catch (_) {}
+      unawaited(TempCleanup.forget(temp));
     }
   }
 

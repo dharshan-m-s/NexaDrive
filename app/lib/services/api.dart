@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'foreground_transfer_service.dart';
 import 'session.dart';
+import 'temp_cleanup.dart';
 
 class ApiException implements Exception {
   final int status;
@@ -399,6 +400,7 @@ class Api {
     }
     final tempPath =
         '$targetPath.nexadrive-download-${DateTime.now().microsecondsSinceEpoch}.tmp';
+    await TempCleanup.track(tempPath);
     final temp = File(tempPath);
     final destination = File(targetPath);
     final sink = temp.openWrite();
@@ -415,6 +417,7 @@ class Api {
       try {
         await temp.delete();
       } catch (_) {}
+      unawaited(TempCleanup.forget(tempPath));
     }
   }
 

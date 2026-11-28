@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 /// All environment-driven configuration, read once at startup.
 ///
@@ -16,6 +16,40 @@ pub(crate) struct Config {
     pub(crate) max_upload_bytes: usize,
     pub(crate) max_concurrent_uploads: usize,
     pub(crate) upload_session_ttl_hours: i64,
+    /// How long security-relevant audit rows are kept. Older rows are pruned
+    /// by the periodic maintenance sweep.
+    pub(crate) audit_retention_days: i64,
+    /// How long ordinary notifications are kept. They are a convenience, not
+    /// durable history, and the API only ever shows the newest 100.
+    pub(crate) notification_retention_days: i64,
+    /// Grace period after a bearer session expires before its row is pruned.
+    /// A short grace window keeps the console's "expired" count meaningful.
+    pub(crate) expired_session_retention_days: i64,
+    /// Checkpoint the WAL when its sidecar grows past this many MiB. A passive
+    /// checkpoint reclaims WAL space without blocking readers or rewriting the
+    /// database; an unconditional VACUUM would do neither.
+    pub(crate) wal_checkpoint_threshold_mb: u64,
+    /// Server-owned directory for short-lived thumbnail scratch files. Never
+    /// inside STORAGE_ROOT, so backups do not pick it up.
+    pub(crate) thumbnail_temp_dir: PathBuf,
+    /// How long a generated thumbnail may be served from memory.
+    pub(crate) thumb_cache_ttl: Duration,
+    /// How long a per-user storage summary may be reused before a tree walk.
+    pub(crate) storage_cache_ttl: Duration,
+    /// How long an on-disk usage reading may be reused for quota checks.
+    pub(crate) quota_cache_ttl: Duration,
+    /// Idle lifetime of singleflight lock-map entries. Active entries are
+    /// never pruned; this only reclaims entries abandoned by cancelled requests.
+    pub(crate) idle_lock_ttl: Duration,
+    /// How long abandoned PDF-render scratch directories are kept.
+    pub(crate) thumbnail_scratch_ttl: Duration,
+    /// Tombstone retention must exceed the longest supported offline client
+    /// window; pruning sooner could make a client miss a deletion.
+    pub(crate) sync_tombstone_retention_days: i64,
+    /// Grace window after a share link expires before its row is pruned.
+    pub(crate) expired_share_retention_days: i64,
+    /// Maximum age of an orphaned SQLite backup snapshot after a crash.
+    pub(crate) backup_snapshot_retention_days: i64,
     pub(crate) cors_origins: String,
     pub(crate) rust_log: String,
     pub(crate) restic_repository: Option<String>,
@@ -35,6 +69,21 @@ pub(crate) struct Config {
     pub(crate) console_allow_restart: bool,
     /// Absolute path to the argument-less restart helper. Never user-supplied.
     pub(crate) console_restart_helper: String,
+}
+
+/// Parses an optional integer env value, keeping it inside a safe range.
+///
+/// Keeping the parsing pure makes retention knobs testable without mutating
+/// process-wide environment variables in parallel tests. Bad values fall back
+/// to the conservative default rather than shortening a retention window by
+/// accident.
+fn parse_bounded<T>(raw: Option<String>, default: T, max: T) -> T
+where
+    T: std::str::FromStr + PartialOrd + Default,
+{
+    raw.and_then(|v| v.trim().parse().ok())
+        .filter(|v| *v > T::default() && *v <= max)
+        .unwrap_or(default)
 }
 
 impl Config {
@@ -73,11 +122,74 @@ impl Config {
                 .unwrap_or(8),
             // How long an unfinished upload session (and its staging file) is
             // kept so a client can resume after a crash or a server restart.
-            upload_session_ttl_hours: std::env::var("UPLOAD_SESSION_TTL_HOURS")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .filter(|v| *v > 0)
-                .unwrap_or(24),
+            upload_session_ttl_hours: parse_bounded(
+                std::env::var("UPLOAD_SESSION_TTL_HOURS").ok(),
+                24,
+                24 * 7,
+            ),
+            audit_retention_days: parse_bounded(
+                std::env::var("AUDIT_RETENTION_DAYS").ok(),
+                90,
+                3650,
+            ),
+            notification_retention_days: parse_bounded(
+                std::env::var("NOTIFICATION_RETENTION_DAYS").ok(),
+                90,
+                3650,
+            ),
+            expired_session_retention_days: parse_bounded(
+                std::env::var("EXPIRED_SESSION_RETENTION_DAYS").ok(),
+                7,
+                365,
+            ),
+            wal_checkpoint_threshold_mb: parse_bounded(
+                std::env::var("WAL_CHECKPOINT_THRESHOLD_MB").ok(),
+                64,
+                4096,
+            ) as u64,
+            thumbnail_temp_dir: PathBuf::from(
+                std::env::var("THUMBNAIL_TEMP_DIR").unwrap_or_else(|_| "./temp/thumbnails".into()),
+            ),
+            thumb_cache_ttl: Duration::from_secs(parse_bounded(
+                std::env::var("THUMB_CACHE_TTL_SECONDS").ok(),
+                600,
+                24 * 60 * 60,
+            )),
+            storage_cache_ttl: Duration::from_secs(parse_bounded(
+                std::env::var("STORAGE_CACHE_TTL_SECONDS").ok(),
+                30,
+                60 * 60,
+            )),
+            quota_cache_ttl: Duration::from_secs(parse_bounded(
+                std::env::var("QUOTA_CACHE_TTL_SECONDS").ok(),
+                5,
+                5 * 60,
+            )),
+            idle_lock_ttl: Duration::from_secs(
+                parse_bounded(std::env::var("IDLE_LOCK_TTL_MINUTES").ok(), 60, 24 * 60) * 60,
+            ),
+            thumbnail_scratch_ttl: Duration::from_secs(
+                parse_bounded(
+                    std::env::var("THUMBNAIL_SCRATCH_TTL_HOURS").ok(),
+                    24,
+                    7 * 24,
+                ) * 3600,
+            ),
+            sync_tombstone_retention_days: parse_bounded(
+                std::env::var("SYNC_TOMBSTONE_RETENTION_DAYS").ok(),
+                90,
+                3650,
+            ),
+            expired_share_retention_days: parse_bounded(
+                std::env::var("EXPIRED_SHARE_RETENTION_DAYS").ok(),
+                7,
+                365,
+            ),
+            backup_snapshot_retention_days: parse_bounded(
+                std::env::var("BACKUP_SNAPSHOT_RETENTION_DAYS").ok(),
+                2,
+                30,
+            ),
             cors_origins: std::env::var("CORS_ORIGINS").unwrap_or_default(),
             rust_log: std::env::var("RUST_LOG")
                 .unwrap_or_else(|_| "info,nexadrive_server=debug".into()),
@@ -138,6 +250,28 @@ mod tests {
         assert!(is_loopback_bind("127.0.0.1:0"));
         assert!(is_loopback_bind("[::1]:8090"));
         assert!(is_loopback_bind("localhost:8090"));
+    }
+
+    #[test]
+    fn retention_and_threshold_knobs_keep_safe_defaults() {
+        assert_eq!(parse_bounded(None::<String>, 90_i64, 3650), 90);
+        assert_eq!(parse_bounded(Some("30".into()), 90_i64, 3650), 30);
+        // Zero, negative, unparsable and absurd values must never silently
+        // shorten the security log window or force a full VACUUM.
+        assert_eq!(parse_bounded(Some("0".into()), 90_i64, 3650), 90);
+        assert_eq!(parse_bounded(Some("-1".into()), 90_i64, 3650), 90);
+        assert_eq!(parse_bounded(Some("99999".into()), 90_i64, 3650), 90);
+        assert_eq!(parse_bounded(Some("nope".into()), 90_i64, 3650), 90);
+        assert_eq!(parse_bounded(Some("128".into()), 64_i64, 4096), 128);
+        assert_eq!(
+            Duration::from_secs(parse_bounded(Some("120".into()), 600_u64, 86400)),
+            Duration::from_secs(120)
+        );
+        assert_eq!(
+            parse_bounded(Some("0".into()), 90_i64, 3650),
+            90,
+            "retention cannot be disabled by a typo"
+        );
     }
 
     #[test]

@@ -114,6 +114,8 @@ void main() {
     );
     // The journal holds paths and offsets, never the session token.
     expect(journal.readAsStringSync(), isNot(contains('secret-token')));
+    expect(manager.debugPendingBookkeeping, 0,
+        reason: 'a cancelled transfer must release every per-id map');
   });
 
   test('interrupted download resumes from .part via the one-off worker',
@@ -171,5 +173,6 @@ void main() {
     await transfers.idle;
     expect(count('start'), 1);
     expect(count('stop'), 1);
+    expect(manager.debugPendingBookkeeping, 0);
   });
 }

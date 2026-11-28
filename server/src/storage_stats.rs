@@ -93,6 +93,18 @@ pub(crate) async fn cached(state: &AppState, ttl_secs: u64) -> Result<StorageSum
             return Ok(summary.clone());
         }
     }
+    // A burst of console refreshes must trigger one whole-tree walk, not one
+    // per request. The lock is per server-wide roll-up; per-user endpoints use
+    // separate keys and never share numbers through this cache.
+    let _singleflight = state.storage_scan_lock.lock().await;
+    {
+        let guard = state.storage_cache.lock().map_err(|_| AppError::Internal)?;
+        if let Some((at, summary)) = guard.as_ref()
+            && at.elapsed().as_secs() < ttl_secs
+        {
+            return Ok(summary.clone());
+        }
+    }
     let summary = scan(state).await?;
     if let Ok(mut guard) = state.storage_cache.lock() {
         *guard = Some((std::time::Instant::now(), summary.clone()));

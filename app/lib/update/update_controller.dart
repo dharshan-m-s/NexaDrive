@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/cache_policy.dart';
+import '../services/temp_cleanup.dart';
 import 'android_updater_channel.dart';
 import 'app_platform.dart';
 import 'semver.dart';
@@ -80,6 +82,7 @@ class UpdatePreferences {
   static const _manifestEtag = 'nexadrive_update_manifest_etag';
   static const _manifestLastModified =
       'nexadrive_update_manifest_last_modified';
+  static const _manifestCachedAt = 'nexadrive_update_manifest_cached_at';
   static const _linuxPackageChoice = 'nexadrive_update_linux_package_choice';
 
   final SharedPreferences _prefs;
@@ -138,7 +141,33 @@ class UpdatePreferences {
     }
   }
 
-  UpdateManifest? cachedManifest() {
+  DateTime? get manifestCachedAt {
+    final raw = _prefs.getString(_manifestCachedAt);
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  set manifestCachedAt(DateTime? value) {
+    if (value == null) {
+      _prefs.remove(_manifestCachedAt);
+    } else {
+      _prefs.setString(_manifestCachedAt, value.toUtc().toIso8601String());
+    }
+  }
+
+  /// Whether the stored JSON may still be used as a 304 fallback.
+  ///
+  /// The legacy fallback uses the last successful check time; new writes record
+  /// the manifest time explicitly so a long-offline device makes an
+  /// unconditional request instead of trusting an ancient cached manifest.
+  bool manifestFresh({Duration? maxAge, DateTime? now}) {
+    final stored = manifestCachedAt ?? lastCheckAt;
+    if (stored == null || manifestJson == null) return false;
+    final ttl = maxAge ?? CachePolicy.current.value;
+    return (now ?? DateTime.now()).difference(stored) <= ttl;
+  }
+
+  UpdateManifest? cachedManifest({Duration? maxAge, DateTime? now}) {
+    if (!manifestFresh(maxAge: maxAge, now: now)) return null;
     final json = manifestJson;
     if (json == null) return null;
     try {
@@ -166,6 +195,7 @@ class UpdatePreferences {
 
   void saveManifest(UpdateManifest manifest) {
     manifestJson = jsonEncode(manifest.toJson());
+    manifestCachedAt = DateTime.now();
   }
 }
 
@@ -461,9 +491,12 @@ class UpdateController extends ChangeNotifier {
         return;
       }
 
+      // Conditional headers are only safe while the cached manifest they
+      // describe is fresh; otherwise a 304 would revive stale release notes.
+      final validatorsFresh = preferences.manifestFresh();
       final fetched = await source.fetchLatest(
-        etag: preferences.etag,
-        lastModified: preferences.lastModified,
+        etag: validatorsFresh ? preferences.etag : null,
+        lastModified: validatorsFresh ? preferences.lastModified : null,
       );
 
       final UpdateManifest resolvedManifest;
@@ -962,6 +995,15 @@ class UpdateController extends ChangeNotifier {
       '${parent.path}${Platform.pathSeparator}'
       'nexadrive-finish-update-$updateId.cmd',
     );
+    // If the process dies before the detached helper takes over, these staged
+    // artifacts would otherwise stay beside the app forever.
+    unawaited(
+      Future.wait(<Future<void>>[
+        TempCleanup.track(staging.path),
+        TempCleanup.track(backup.path),
+        TempCleanup.track(helper.path),
+      ]),
+    );
 
     try {
       if (!await _unpackZip(File(zipPath), staging)) {
@@ -1011,6 +1053,13 @@ class UpdateController extends ChangeNotifier {
         try {
           helper.deleteSync();
         } catch (_) {}
+        unawaited(
+          Future.wait(<Future<void>>[
+            TempCleanup.forget(staging.path),
+            TempCleanup.forget(backup.path),
+            TempCleanup.forget(helper.path),
+          ]),
+        );
         status = UpdateStatus.readyToInstall;
         infoMessage =
             'The update is verified, but Windows could not start the updater. '
@@ -1021,6 +1070,13 @@ class UpdateController extends ChangeNotifier {
       }
 
       _handoffPending = true;
+      unawaited(
+        Future.wait(<Future<void>>[
+          TempCleanup.forget(staging.path),
+          TempCleanup.forget(backup.path),
+          TempCleanup.forget(helper.path),
+        ]),
+      );
       status = UpdateStatus.installingHandoff;
       infoMessage =
           'NexaDrive will close, replace the old application bundle, clear '
@@ -1036,6 +1092,13 @@ class UpdateController extends ChangeNotifier {
       try {
         if (helper.existsSync()) helper.deleteSync();
       } catch (_) {}
+      unawaited(
+        Future.wait(<Future<void>>[
+          TempCleanup.forget(staging.path),
+          TempCleanup.forget(backup.path),
+          TempCleanup.forget(helper.path),
+        ]),
+      );
       status = UpdateStatus.failed;
       errorMessage = 'The update could not be installed.';
       retryable = true;

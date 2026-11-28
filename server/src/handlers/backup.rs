@@ -1,5 +1,6 @@
 use axum::{Json, extract::State};
 use chrono::{DateTime, Utc};
+use std::path::{Path, PathBuf};
 use tokio::{fs, process::Command};
 use uuid::Uuid;
 
@@ -7,12 +8,30 @@ use crate::{
     auth::require_admin,
     error::AppError,
     handlers::{admin::audit, notifications::create_notification},
+    maintenance::snapshot_path,
     models::{
         BackupCheckResponse, BackupRestoreRequest, BackupRunRequest, BackupRunResponse,
         BackupSnapshotResponse, BackupStatusResponse,
     },
     state::AppState,
 };
+
+/// Removes the DB snapshot on every exit path, including restic failing to
+/// start or an early validation error. SQLite snapshots are never left in the
+/// storage tree for restic (or users) to pick up.
+struct SnapshotGuard(PathBuf);
+
+impl SnapshotGuard {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for SnapshotGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
 
 pub(crate) async fn backup_status(
     State(state): State<AppState>,
@@ -60,10 +79,14 @@ pub(crate) async fn backup_run(
         .to_string();
     // SQLite is a live database. Create a transactionally consistent snapshot before
     // Restic reads it so the backup contains both files and metadata.
-    let db_snapshot = state
-        .storage_root
-        .join(format!(".nexadrive-db-backup-{}.db", Uuid::new_v4()));
-    let escaped_snapshot = db_snapshot.to_string_lossy().replace('\'', "''");
+    // Next to the database, not under STORAGE_ROOT: restic only archives the
+    // storage tree, so the snapshot can never leak into a backup.
+    let snapshot = SnapshotGuard(snapshot_path(
+        &state.config.database_path,
+        ".backup-",
+        Uuid::new_v4(),
+    ));
+    let escaped_snapshot = snapshot.path().to_string_lossy().replace('\'', "''");
     // `VACUUM INTO` takes a filename expression, not a bind parameter. The
     // value is a server-generated UUID path (no user input) with single quotes
     // escaped, so asserting SQL safety is sound and keeps sqlx 0.9's
@@ -82,12 +105,15 @@ pub(crate) async fn backup_run(
         .arg("--exclude")
         .arg(&trash)
         .arg("--exclude")
-        .arg("**/.nexadrive-upload-*");
+        .arg("**/.nexadrive-upload-*")
+        // Defensive: older deployments may still have snapshots left inside
+        // the storage root. Never archive them going forward.
+        .arg("--exclude")
+        .arg("**/.nexadrive-db-backup-*.db");
     backup.env("RESTIC_REPOSITORY", &repository);
     let output = backup.output().await.map_err(|_| {
         AppError::BadRequest("restic is not installed or cannot be executed".into())
     })?;
-    let _ = fs::remove_file(&db_snapshot).await;
     if !output.status.success() {
         let message = String::from_utf8_lossy(&output.stderr).trim().to_string();
         create_notification(

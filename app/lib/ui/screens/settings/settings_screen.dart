@@ -8,6 +8,8 @@ import '../../../core/design/app_motion.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../services/api.dart';
 import '../../../services/app_lock.dart';
+import '../../../services/cache_maintenance.dart';
+import '../../../services/cache_policy.dart';
 import '../../../services/session.dart';
 import 'security_screen.dart';
 import '../../../update/update_controller.dart';
@@ -48,15 +50,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final AppLockService _appLock = AppLockService();
   bool? _appLockEnabled;
   bool _reduceAnimations = AppMotion.appReducedMotion;
+  Duration _cacheRetention = CachePolicy.current.value;
 
   @override
   void initState() {
     super.initState();
+    CachePolicy.current.addListener(_onCachePolicyChanged);
     if (Platform.isAndroid) {
       _appLock.isEnabled().then((value) {
         if (mounted) setState(() => _appLockEnabled = value);
       });
     }
+  }
+
+  @override
+  void dispose() {
+    CachePolicy.current.removeListener(_onCachePolicyChanged);
+    super.dispose();
+  }
+
+  void _onCachePolicyChanged() {
+    if (!mounted) return;
+    setState(() => _cacheRetention = CachePolicy.current.value);
   }
 
   String get _initial {
@@ -119,6 +134,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (value == null || value == current) return;
     await widget.session.setThemeMode(value);
+  }
+
+  Future<void> _changeCacheRetention(BuildContext context) async {
+    final selected = await showNexaSheet<Duration>(
+      context,
+      isScrollControlled: false,
+      builder: (sheetContext) => NexaSheetBody(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const NexaSheetHeader(
+              title: 'Cache retention',
+              subtitle: 'How long regenerable files stay on this device',
+            ),
+            for (final option in CachePolicy.options)
+              NexaListTile(
+                title: CachePolicy.label(option),
+                selected: option == _cacheRetention,
+                showChevron: false,
+                onTap: () => Navigator.pop(sheetContext, option),
+              ),
+            const SizedBox(height: AppDimens.space4),
+            Text(
+              'Sessions, sync state and transfer queues are never cleared by '
+              'this setting.',
+              style: AppTextStyle.bodySmall.copyWith(
+                color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (selected == null || selected == _cacheRetention) return;
+    await CachePolicy.setRetention(selected);
+    await CacheMaintenance.applySelection();
   }
 
   Future<void> _toggleAppLock(bool value) async {
@@ -317,6 +369,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onChanged: _toggleReduceAnimations,
                   ),
                 ),
+              ),
+              NexaListTile(
+                icon: Icons.cached_rounded,
+                title: 'Cache retention',
+                subtitle:
+                    'Clear regenerable files after ${CachePolicy.label(_cacheRetention)}',
+                onTap: () => _changeCacheRetention(context),
               ),
               NexaListTile(
                 icon: Icons.security_rounded,

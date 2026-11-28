@@ -335,6 +335,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
         );
       },
     );
+    controller.dispose();
     if (name == null || name.isEmpty) return;
     try {
       await widget.api.renameSyncDevice(device['id'].toString(), name);

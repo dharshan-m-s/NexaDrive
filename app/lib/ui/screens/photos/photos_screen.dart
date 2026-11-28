@@ -13,9 +13,11 @@ import '../../../core/models/file_entry.dart';
 import '../../../core/utils/file_kind.dart';
 import '../../../core/utils/format.dart';
 import '../../../services/api.dart';
+import '../../../services/cache_policy.dart';
 import '../../../services/image_pipeline.dart';
 import '../../../services/session.dart';
 import '../../../services/thumbnail_cache.dart';
+import '../../../services/timed_flag_set.dart';
 import '../../../services/trash_restore.dart';
 import '../../navigation/file_opener.dart';
 import '../../widgets/nexa_components.dart';
@@ -51,7 +53,9 @@ class _PhotosScreenState extends State<PhotosScreen> {
   /// Paths whose format the server cannot thumbnail (e.g. HEIC without a
   /// codec). The grid shows a graceful placeholder instead of pulling the
   /// full-resolution original into memory for every cell.
-  final Set<String> _noThumbnail = <String>{};
+  final TimedFlagSet<String> _noThumbnail = TimedFlagSet<String>(
+    ttlProvider: () => CachePolicy.failureMemoryTtl,
+  );
 
   final Set<String> _loadingThumbs = <String>{};
   bool _loading = true;
@@ -594,6 +598,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
           },
           onDeleted: (path) {
             if (!mounted) return;
+            _forgetPhotoPaths(<String>[path]);
             setState(() {
               _photos.removeWhere((p) => p['path'] == path);
               _reindex();
@@ -809,6 +814,15 @@ class _PhotosScreenState extends State<PhotosScreen> {
 
   String _pathAt(int index) => (_photos[index]['path'] ?? '').toString();
 
+  /// Clears every derived negative result for paths whose bytes changed.
+  void _forgetPhotoPaths(Iterable<String> paths) {
+    for (final path in paths) {
+      _noThumbnail.remove(path);
+      _loadingThumbs.remove(path);
+      _images.forgetPath(path);
+    }
+  }
+
   Future<void> _deleteSelected() async {
     final count = _selected.length;
     final confirm = await showNexaConfirmation(
@@ -825,6 +839,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
       await widget.api.batch(action: 'delete', paths: removed);
       _exitSelection();
       if (!mounted) return;
+      _forgetPhotoPaths(removed);
       setState(() {
         _photos.removeWhere((p) => removed.contains(p['path']));
         _reindex();
@@ -845,6 +860,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
     try {
       await TrashRestore.paths(widget.api, paths);
       if (!mounted) return;
+      _forgetPhotoPaths(paths);
       await load();
       if (!mounted) return;
       _toast('Back in your gallery');

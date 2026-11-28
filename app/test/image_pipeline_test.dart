@@ -304,6 +304,58 @@ void main() {
     });
   });
 
+  group('a reused path never serves a stale rendition', () {
+    test('forgetPath clears every fingerprint for that path', () async {
+      final recorder = _RecordingApi();
+      final api = recorder.build(
+        originalBytes: jpegBytes,
+        thumbnailBytes: jpegThumbBytes,
+      );
+      final repo = ImageRepository(api);
+      final before = photoEntry(
+        size: jpegBytes.length,
+        modified: '2026-11-28T10:00:00Z',
+      );
+      final after = photoEntry(
+        size: jpegBytes.length,
+        modified: '2026-11-28T11:00:00Z',
+      );
+      final oldThumb = ImageRepository.keyFor(
+        before,
+        namespace: kNamespace,
+        rendition: ImageRendition.thumbnail,
+        maxEdge: kThumbnailMaxEdge,
+      );
+      final newThumb = ImageRepository.keyFor(
+        after,
+        namespace: kNamespace,
+        rendition: ImageRendition.thumbnail,
+        maxEdge: kThumbnailMaxEdge,
+      );
+      final oldOriginal = ImageRepository.keyFor(
+        before,
+        namespace: kNamespace,
+        rendition: ImageRendition.original,
+      );
+
+      await repo.thumbnail(oldThumb, max: kThumbnailMaxEdge);
+      await repo.original(oldOriginal);
+      expect(repo.peekThumbnail(oldThumb), isNotNull);
+      expect(repo.peekOriginal(oldOriginal), isNotNull);
+
+      repo.forgetPath('Camera/photo.jpg');
+
+      expect(repo.peekThumbnail(oldThumb), isNull);
+      expect(repo.peekOriginal(oldOriginal), isNull);
+      expect(repo.memoryBytes, 0);
+
+      final reloaded = await repo.thumbnail(newThumb, max: kThumbnailMaxEdge);
+      expect(reloaded.bytes, equals(jpegThumbBytes));
+      expect(recorder.thumbnailCount, 2,
+          reason: 'the new fingerprint must make a real request');
+    });
+  });
+
   group('thumbnails and originals never cross over', () {
     test('the thumbnail comes from the thumbnail endpoint only', () async {
       final recorder = _RecordingApi();
@@ -481,6 +533,74 @@ void main() {
         isTrue,
         reason: 'the most recent failure is retained',
       );
+    });
+  });
+
+  group('time-based cache expiry', () {
+    test('pruneExpired drops cached bytes without touching durable state',
+        () async {
+      final recorder = _RecordingApi();
+      final api = recorder.build(
+        originalBytes: jpegBytes,
+        thumbnailBytes: jpegThumbBytes,
+      );
+      final repo = ImageRepository(
+        api,
+        thumbnailTtl: Duration.zero,
+        originalTtl: Duration.zero,
+      );
+      final original = ImageRepository.keyFor(
+        photoEntry(size: jpegBytes.length),
+        namespace: kNamespace,
+        rendition: ImageRendition.original,
+      );
+      final thumb = ImageRepository.keyFor(
+        photoEntry(size: jpegBytes.length),
+        namespace: kNamespace,
+        rendition: ImageRendition.thumbnail,
+        maxEdge: kThumbnailMaxEdge,
+      );
+      await repo.original(original);
+      await repo.thumbnail(thumb, max: kThumbnailMaxEdge);
+      expect(repo.memoryBytes, greaterThan(0));
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+
+      repo.pruneExpired();
+
+      expect(repo.peekOriginal(original), isNull);
+      expect(repo.peekThumbnail(thumb), isNull);
+      expect(repo.memoryBytes, 0);
+
+      // Expiry is a cache policy, not data loss: the next read refetches.
+      expect((await repo.original(original)).bytes, equals(jpegBytes));
+      expect(recorder.downloadCount, 2);
+    });
+
+    test('failure records expire so transient errors retry automatically',
+        () async {
+      final recorder = _RecordingApi();
+      final api = recorder.build(
+        originalBytes: jpegBytes,
+        thumbnailStatus: 500,
+      );
+      final repo =
+          ImageRepository(api, failureTtl: const Duration(milliseconds: 50));
+      final key = ImageRepository.keyFor(
+        photoEntry(),
+        namespace: kNamespace,
+        rendition: ImageRendition.thumbnail,
+        maxEdge: kThumbnailMaxEdge,
+      );
+      await expectLater(
+        repo.thumbnail(key, max: kThumbnailMaxEdge),
+        throwsA(isA<ApiException>()),
+      );
+      expect(repo.hasFailed(key), isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      repo.pruneExpired();
+
+      expect(repo.hasFailed(key), isFalse);
     });
   });
 

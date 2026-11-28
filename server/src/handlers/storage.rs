@@ -5,7 +5,11 @@ use axum::{
 };
 use chrono::{Duration as ChronoDuration, NaiveDate, Utc};
 use sqlx::Row;
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    time::Instant,
+};
 use tokio::fs;
 use uuid::Uuid;
 
@@ -115,30 +119,114 @@ pub(crate) async fn permanently_delete_trash(
     Ok(StatusCode::NO_CONTENT)
 }
 
+fn refresh_requested(query: &HashMap<String, String>) -> bool {
+    query
+        .get("refresh")
+        .is_some_and(|value| value.eq_ignore_ascii_case("true") || value == "1")
+}
+
 pub(crate) async fn storage(
     State(state): State<AppState>,
     axum::extract::Extension(user_id): axum::extract::Extension<Uuid>,
+    Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<StorageSummaryResponse>, AppError> {
+    if refresh_requested(&query)
+        && let Ok(mut guard) = state.user_storage_cache.lock()
+    {
+        guard.remove(&user_id);
+    }
+    let cached = {
+        let guard = state
+            .user_storage_cache
+            .lock()
+            .map_err(|_| AppError::Internal)?;
+        guard
+            .get(&user_id)
+            .filter(|(at, _)| at.elapsed() < state.config.storage_cache_ttl)
+            .map(|entry| entry.1.clone())
+    };
+    if let Some(mut response) = cached {
+        response.quota_bytes = account_quota(&state.db, user_id).await?;
+        return Ok(Json(response));
+    }
+
+    let _singleflight = state.user_storage_locks.lock(user_id).await?;
+    let cached = {
+        let guard = state
+            .user_storage_cache
+            .lock()
+            .map_err(|_| AppError::Internal)?;
+        guard
+            .get(&user_id)
+            .filter(|(at, _)| at.elapsed() < state.config.storage_cache_ttl)
+            .map(|entry| entry.1.clone())
+    };
+    if let Some(mut response) = cached {
+        response.quota_bytes = account_quota(&state.db, user_id).await?;
+        return Ok(Json(response));
+    }
+
     let root = user_root(&state, user_id);
     fs::create_dir_all(&root).await?;
     let (used_bytes, file_count) = tree_stats(&root).await?;
     let quota_bytes = account_quota(&state.db, user_id).await?;
-    Ok(Json(StorageSummaryResponse {
+    let response = StorageSummaryResponse {
         used_bytes,
         file_count,
         quota_bytes,
-    }))
+    };
+    if let Ok(mut guard) = state.user_storage_cache.lock() {
+        guard.insert(user_id, (Instant::now(), response.clone()));
+    }
+    Ok(Json(response))
 }
 
 pub(crate) async fn storage_insights(
     State(state): State<AppState>,
     axum::extract::Extension(user_id): axum::extract::Extension<Uuid>,
+    Query(query): Query<HashMap<String, String>>,
 ) -> Result<Json<StorageResponse>, AppError> {
+    if refresh_requested(&query)
+        && let Ok(mut guard) = state.user_insights_cache.lock()
+    {
+        guard.remove(&user_id);
+    }
+    let cached = {
+        let guard = state
+            .user_insights_cache
+            .lock()
+            .map_err(|_| AppError::Internal)?;
+        guard
+            .get(&user_id)
+            .filter(|(at, _)| at.elapsed() < state.config.storage_cache_ttl)
+            .map(|entry| entry.1.clone())
+    };
+    if let Some(mut response) = cached {
+        response.quota_bytes = account_quota(&state.db, user_id).await?;
+        return Ok(Json(response));
+    }
+
+    let _singleflight = state.user_storage_locks.lock(user_id).await?;
+    let cached = {
+        let guard = state
+            .user_insights_cache
+            .lock()
+            .map_err(|_| AppError::Internal)?;
+        guard
+            .get(&user_id)
+            .filter(|(at, _)| at.elapsed() < state.config.storage_cache_ttl)
+            .map(|entry| entry.1.clone())
+    };
+    if let Some(mut response) = cached {
+        response.quota_bytes = account_quota(&state.db, user_id).await?;
+        return Ok(Json(response));
+    }
+
     let root = user_root(&state, user_id);
     fs::create_dir_all(&root).await?;
     let stats = tree_insights(&root).await?;
     let quota_bytes = account_quota(&state.db, user_id).await?;
-    Ok(Json(StorageResponse {
+    let response = StorageResponse {
         used_bytes: stats.used_bytes,
         file_count: stats.file_count,
         quota_bytes,
@@ -146,7 +234,11 @@ pub(crate) async fn storage_insights(
         activity_last_7_days: stats.activity_last_7_days,
         size_distribution: stats.size_distribution,
         largest_files: stats.largest_files,
-    }))
+    };
+    if let Ok(mut guard) = state.user_insights_cache.lock() {
+        guard.insert(user_id, (Instant::now(), response.clone()));
+    }
+    Ok(Json(response))
 }
 
 /// Read the authenticated account's quota. A NULL value means unlimited.

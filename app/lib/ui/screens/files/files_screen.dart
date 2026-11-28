@@ -19,8 +19,10 @@ import '../../../services/api.dart';
 import '../../../services/download_service.dart';
 import '../../../services/folder_source.dart'
     show FolderUploadPicker, SingleFileUploadPicker;
+import '../../../services/cache_policy.dart';
 import '../../../services/image_pipeline.dart';
 import '../../../services/thumbnail_cache.dart';
+import '../../../services/timed_flag_set.dart';
 import '../../../services/trash_restore.dart';
 import '../../../services/upload_manager.dart';
 import '../../widgets/folder_picker.dart';
@@ -118,7 +120,9 @@ class _FilesScreenState extends State<FilesScreen> {
   List<FileEntry>? _sortedCache;
   List<FileEntry>? _visibleCache;
   final Set<String> _busyDownloads = <String>{};
-  final Set<String> _noThumbnail = <String>{};
+  final TimedFlagSet<String> _noThumbnail = TimedFlagSet<String>(
+    ttlProvider: () => CachePolicy.failureMemoryTtl,
+  );
   final Set<String> _loadingThumbs = <String>{};
   final Map<String, ImageKey> _thumbKeys = <String, ImageKey>{};
   bool _thumbRefreshScheduled = false;
@@ -137,6 +141,8 @@ class _FilesScreenState extends State<FilesScreen> {
   @override
   void dispose() {
     _selectionAutoScroller?.stopAutoScroll();
+    _busyDownloads.clear();
+    _loadingThumbs.clear();
     super.dispose();
   }
 
@@ -173,6 +179,8 @@ class _FilesScreenState extends State<FilesScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _noThumbnail.clear();
+      _loadingThumbs.clear();
     });
     try {
       final items = await widget.api.listFiles(_path);
@@ -259,6 +267,16 @@ class _FilesScreenState extends State<FilesScreen> {
     return _images.peekThumbnail(_thumbKey(entry));
   }
 
+  /// Invalidates every derived preview result for paths that changed.
+  void _forgetPaths(Iterable<String> paths) {
+    for (final path in paths) {
+      _noThumbnail.remove(path);
+      _loadingThumbs.remove(path);
+      _thumbKeys.remove(path);
+      _images.forgetPath(path);
+    }
+  }
+
   Future<void> _createFolder() async {
     final controller = TextEditingController();
     final name = await showDialog<String>(
@@ -283,6 +301,7 @@ class _FilesScreenState extends State<FilesScreen> {
         ],
       ),
     );
+    controller.dispose();
     if (name == null || name.isEmpty) return;
     final fullPath = _path.isEmpty ? name : '$_path/$name';
     try {
@@ -965,9 +984,11 @@ class _FilesScreenState extends State<FilesScreen> {
         ],
       ),
     );
+    controller.dispose();
     if (newName == null || newName.isEmpty) return;
     try {
       await widget.api.rename(entry.path, newName);
+      _forgetPaths(<String>[entry.path]);
       await load();
     } catch (e) {
       if (mounted) _toast(e.toString());
@@ -991,6 +1012,7 @@ class _FilesScreenState extends State<FilesScreen> {
         destination: destination,
       );
       _exitSelection();
+      _forgetPaths(sourcePaths);
       await load();
       if (!mounted) return;
       final origin = _path;
@@ -1070,6 +1092,7 @@ class _FilesScreenState extends State<FilesScreen> {
         paths: sourcePaths,
       );
       _exitSelection();
+      _forgetPaths(sourcePaths);
       await load();
       if (!mounted) return;
       NexaUndo.show(
@@ -1080,6 +1103,7 @@ class _FilesScreenState extends State<FilesScreen> {
         onAction: () async {
           try {
             await TrashRestore.paths(widget.api, trashed);
+            _forgetPaths(trashed);
             if (mounted) await load();
           } catch (e) {
             if (mounted) _toast(e.toString());
@@ -2587,6 +2611,9 @@ class _HoverPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final cacheWidth =
+        (AppDimens.iconTileLarge * MediaQuery.devicePixelRatioOf(context))
+            .round();
     return NexaSurface(
       level: NexaSurfaceLevel.floating,
       radius: AppDimens.radiusMedium,
@@ -2602,7 +2629,13 @@ class _HoverPreview extends StatelessWidget {
                 width: AppDimens.iconTileLarge,
                 height: AppDimens.iconTileLarge,
                 child: thumbnail != null
-                    ? Image.memory(thumbnail!, fit: BoxFit.cover)
+                    ? Image.memory(
+                        thumbnail!,
+                        width: AppDimens.iconTileLarge,
+                        height: AppDimens.iconTileLarge,
+                        cacheWidth: cacheWidth,
+                        fit: BoxFit.cover,
+                      )
                     : entry.isFolder
                         ? NexaFileGlyph.folder(size: AppDimens.iconTileLarge)
                         : NexaFileGlyph(

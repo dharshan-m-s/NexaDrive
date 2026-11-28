@@ -4,6 +4,7 @@ import 'dart:collection';
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'cache_policy.dart';
 import 'thumbnail_cache.dart';
 
 /// Which rendition of a stored image a request is for.
@@ -127,7 +128,14 @@ class ImageRepository {
     this.maxOriginalBytes = 64 * 1024 * 1024,
     this.maxThumbEntries = 256,
     this.maxOriginalEntries = 6,
-  });
+    Duration? thumbnailTtl,
+    Duration? originalTtl,
+    Duration? failureTtl,
+  })  : thumbnailTtl = thumbnailTtl ?? CachePolicy.thumbnailMemoryTtl,
+        originalTtl = originalTtl ?? CachePolicy.originalMemoryTtl,
+        failureTtl = failureTtl ?? CachePolicy.failureMemoryTtl {
+    _instances.add(WeakReference(this));
+  }
 
   final Api api;
 
@@ -144,6 +152,16 @@ class ImageRepository {
   final int maxThumbEntries;
   final int maxOriginalEntries;
 
+  /// Time budgets for regenerable in-memory bytes and failure records.
+  final Duration thumbnailTtl;
+  final Duration originalTtl;
+  final Duration failureTtl;
+
+  /// Live repositories, so a global sweep can expire their caches without
+  /// keeping dead screens alive.
+  static final Set<WeakReference<ImageRepository>> _instances =
+      <WeakReference<ImageRepository>>{};
+
   final _LruByteCache _thumbs = _LruByteCache();
   final _LruByteCache _originals = _LruByteCache();
 
@@ -153,17 +171,26 @@ class ImageRepository {
   /// without limit for the lifetime of the repository. Oldest entries are
   /// evicted first; a re-viewed file simply retries once more.
   static const int _maxFailures = 512;
-  final Set<ImageKey> _failedOriginals = <ImageKey>{};
-  final Set<ImageKey> _failedThumbs = <ImageKey>{};
+  final Map<ImageKey, DateTime> _failedOriginals = <ImageKey, DateTime>{};
+  final Map<ImageKey, DateTime> _failedThumbs = <ImageKey, DateTime>{};
 
-  /// Records [key] as failed, keeping the set insertion-ordered and bounded.
-  static void _rememberFailure(Set<ImageKey> set, ImageKey key) {
-    // Re-insert so the entry moves to the most-recently-seen end.
-    set.remove(key);
-    set.add(key);
-    while (set.length > _maxFailures) {
-      set.remove(set.first);
+  /// Records [key] as failed, keeping the map insertion-ordered and bounded.
+  static void _rememberFailure(Map<ImageKey, DateTime> failures, ImageKey key) {
+    failures.remove(key);
+    failures[key] = DateTime.now();
+    while (failures.length > _maxFailures) {
+      failures.remove(failures.keys.first);
     }
+  }
+
+  bool _hasFailure(Map<ImageKey, DateTime> failures, ImageKey key) {
+    final at = failures[key];
+    if (at == null) return false;
+    if (DateTime.now().difference(at) > failureTtl) {
+      failures.remove(key);
+      return false;
+    }
+    return true;
   }
 
   /// Builds the canonical key for a photo descriptor returned by the server.
@@ -208,8 +235,8 @@ class ImageRepository {
   /// True when this rendition already failed; callers can render an error
   /// state instead of retrying from a build callback.
   bool hasFailed(ImageKey key) => key.rendition == ImageRendition.original
-      ? _failedOriginals.contains(key)
-      : _failedThumbs.contains(key);
+      ? _hasFailure(_failedOriginals, key)
+      : _hasFailure(_failedThumbs, key);
 
   /// Clears a recorded failure so the user can retry explicitly.
   void clearFailure(ImageKey key) {
@@ -231,6 +258,21 @@ class ImageRepository {
     } else {
       _thumbs.remove(key);
     }
+  }
+
+  /// Forgets every cached rendition and failure for [path].
+  ///
+  /// Used when a file is deleted, renamed or restored: a path can be reused
+  /// with different bytes, and stale thumbnails must not suppress a fresh
+  /// preview. Keys include a fingerprint, so this scans both caches instead of
+  /// relying on an exact key reconstructed by the caller.
+  void forgetPath(String path) {
+    if (path.isEmpty) return;
+    bool matches(ImageKey key) => key.path == path;
+    _failedOriginals.removeWhere((key, _) => matches(key));
+    _failedThumbs.removeWhere((key, _) => matches(key));
+    _originals.removeWhere(matches);
+    _thumbs.removeWhere(matches);
   }
 
   /// Fetches the FULL-RESOLUTION original for [key].
@@ -313,6 +355,30 @@ class ImageRepository {
   String _diskKey(ImageKey key) =>
       '${key.rendition.name}|${key.maxEdge}|${key.fingerprint}|${key.path}';
 
+  /// Expires cached bytes and failures across every live repository.
+  static void pruneAll() {
+    final stale = <WeakReference<ImageRepository>>[];
+    for (final reference in _instances) {
+      final repo = reference.target;
+      if (repo == null) {
+        stale.add(reference);
+      } else {
+        repo.pruneExpired();
+      }
+    }
+    _instances.removeAll(stale);
+  }
+
+  /// Expires this repository's regenerable caches. Explicit invalidation and
+  /// LRU byte budgets still apply; this only adds a time bound.
+  void pruneExpired() {
+    _thumbs.pruneOlderThan(thumbnailTtl);
+    _originals.pruneOlderThan(originalTtl);
+    final cutoff = DateTime.now().subtract(failureTtl);
+    _failedThumbs.removeWhere((_, at) => at.isBefore(cutoff));
+    _failedOriginals.removeWhere((_, at) => at.isBefore(cutoff));
+  }
+
   /// Drops everything. Used on sign-out so one account's images never leak
   /// into another's session.
   void clear() {
@@ -329,6 +395,7 @@ class ImageRepository {
 /// Minimal insertion-ordered LRU with both an entry and a byte budget.
 class _LruByteCache {
   final LinkedHashMap<ImageKey, Uint8List> _entries = LinkedHashMap();
+  final Map<ImageKey, DateTime> _lastUsed = <ImageKey, DateTime>{};
   int _bytes = 0;
 
   int get bytes => _bytes;
@@ -338,6 +405,7 @@ class _LruByteCache {
     final value = _entries.remove(key);
     if (value == null) return null;
     _entries[key] = value; // re-insert as most recently used
+    _lastUsed[key] = DateTime.now();
     return value;
   }
 
@@ -349,7 +417,9 @@ class _LruByteCache {
   }) {
     final previous = _entries.remove(key);
     if (previous != null) _bytes -= previous.length;
+    _lastUsed.remove(key);
     _entries[key] = value;
+    _lastUsed[key] = DateTime.now();
     _bytes += value.length;
     // Evict least-recently-used first. Always keep at least one entry so a
     // single image larger than the budget is still usable.
@@ -357,17 +427,38 @@ class _LruByteCache {
         (_bytes > maxBytes && _entries.length > 1)) {
       final oldest = _entries.keys.first;
       final removed = _entries.remove(oldest);
+      _lastUsed.remove(oldest);
       if (removed != null) _bytes -= removed.length;
     }
   }
 
   void remove(ImageKey key) {
     final removed = _entries.remove(key);
+    _lastUsed.remove(key);
     if (removed != null) _bytes -= removed.length;
+  }
+
+  void removeWhere(bool Function(ImageKey key) test) {
+    final stale = _entries.keys.where(test).toList(growable: false);
+    for (final key in stale) {
+      remove(key);
+    }
+  }
+
+  void pruneOlderThan(Duration ttl) {
+    final cutoff = DateTime.now().subtract(ttl);
+    final stale = _lastUsed.entries
+        .where((entry) => entry.value.isBefore(cutoff))
+        .map((entry) => entry.key)
+        .toList(growable: false);
+    for (final key in stale) {
+      remove(key);
+    }
   }
 
   void clear() {
     _entries.clear();
+    _lastUsed.clear();
     _bytes = 0;
   }
 }

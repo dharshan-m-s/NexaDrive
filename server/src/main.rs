@@ -4,11 +4,13 @@ mod console;
 mod error;
 mod handlers;
 mod logbuf;
+mod maintenance;
 mod metrics;
 mod middleware;
 mod models;
 mod paths;
 mod routes;
+mod singleflight;
 mod state;
 mod storage_stats;
 
@@ -21,7 +23,7 @@ use std::{
 use chrono::Utc;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use tokio::fs;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use uuid::Uuid;
 
 use crate::{
@@ -53,6 +55,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     fs::create_dir_all(&config.storage_root).await?;
     fs::create_dir_all(config.storage_root.join(".trash")).await?;
+    fs::create_dir_all(config.storage_root.join(".uploads")).await?;
+    // Thumbnail scratch files are server-owned and outside STORAGE_ROOT, so
+    // backups never pick them up. Clean dirs left behind by an abrupt restart.
+    fs::create_dir_all(&config.thumbnail_temp_dir).await?;
+    handlers::download::cleanup_stale_thumbnail_dirs(
+        &config.thumbnail_temp_dir,
+        config.thumbnail_scratch_ttl,
+    )
+    .await?;
 
     let db = SqlitePoolOptions::new()
         .max_connections(5)
@@ -85,14 +96,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         share_download_attempts: Arc::new(Mutex::new(HashMap::new())),
         public_url: config.public_url.clone(),
         thumb_cache: Arc::new(Mutex::new(HashMap::new())),
+        thumb_locks: Arc::new(crate::singleflight::KeyedLocks::new()),
         config: Arc::clone(&config),
         metrics: Arc::new(metrics::Metrics::new()),
         logs,
         console_attempts: Arc::new(Mutex::new(HashMap::new())),
         storage_cache: Arc::new(Mutex::new(None)),
+        storage_scan_lock: Arc::new(tokio::sync::Mutex::new(())),
+        user_storage_cache: Arc::new(Mutex::new(HashMap::new())),
+        user_insights_cache: Arc::new(Mutex::new(HashMap::new())),
+        user_storage_locks: Arc::new(crate::singleflight::KeyedLocks::new()),
         upload_slots: Arc::new(tokio::sync::Semaphore::new(config.max_concurrent_uploads)),
         upload_locks: Arc::new(Mutex::new(HashMap::new())),
+        upload_hashers: Arc::new(Mutex::new(HashMap::new())),
         quota_cache: Arc::new(Mutex::new(HashMap::new())),
+        quota_refresh_locks: Arc::new(crate::singleflight::KeyedLocks::new()),
     };
 
     // Upload sessions that were never finished must not keep their staging
@@ -100,16 +118,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         let db = state.db.clone();
         let storage_root = (*state.storage_root).clone();
+        let hashers = Arc::clone(&state.upload_hashers);
         let ttl_hours = config.upload_session_ttl_hours;
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(15 * 60)).await;
-                match sweep_expired_uploads(&db, &storage_root, ttl_hours).await {
+                match sweep_expired_uploads(&db, &storage_root, ttl_hours, &hashers).await {
                     Ok(expired) if expired > 0 => {
                         info!(expired, "expired stale upload sessions");
                     }
                     Ok(_) => {}
                     Err(e) => error!(error = %e, "failed to sweep expired upload sessions"),
+                }
+            }
+        });
+    }
+
+    // One maintenance task owns retention pruning, throttle hygiene and the
+    // threshold-triggered WAL checkpoint. Running it in one place avoids
+    // overlapping sweeps and keeps sidecar growth observable.
+    {
+        let state = state.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(60 * 60)).await;
+                if let Err(error) = maintenance::run_once(&state).await {
+                    warn!(error = %error, "database maintenance sweep failed");
                 }
             }
         });

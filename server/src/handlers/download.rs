@@ -1,19 +1,21 @@
 use axum::{
-    body::Body,
+    body::{Body, Bytes},
     extract::{Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use image::{ImageDecoder, ImageReader, codecs::jpeg::JpegEncoder};
+use image::{ImageDecoder, ImageReader, Limits, codecs::jpeg::JpegEncoder};
 use std::{
     io::Cursor,
-    path::Path,
-    process::Stdio,
+    path::{Path, PathBuf},
+    process::{ExitStatus, Stdio},
+    sync::Arc,
     time::{Duration, Instant},
 };
 use tokio::{
     fs,
-    io::{AsyncReadExt, AsyncSeekExt},
+    io::{AsyncRead, AsyncReadExt, AsyncSeekExt},
+    process::Command,
     time::timeout,
 };
 use tokio_util::io::ReaderStream;
@@ -172,11 +174,63 @@ const THUMB_CACHE_MAX_ENTRIES: usize = 1024;
 /// pin hundreds of megabytes. The byte budget keeps the cache useful on a
 /// small server.
 const THUMB_CACHE_MAX_BYTES: usize = 128 * 1024 * 1024;
-const THUMB_CACHE_TTL: Duration = Duration::from_secs(600);
 /// External preview generators are optional. A slow or hostile file must never
 /// pin a request, so they run under a hard timeout and kill-on-drop.
 const THUMB_TOOL_TIMEOUT: Duration = Duration::from_secs(20);
 const THUMB_TOOL_MAX_STDOUT: usize = 8 * 1024 * 1024;
+/// Decoders are given real limits. A hostile image must not be able to claim
+/// gigapixel dimensions and allocate until the process dies.
+const THUMB_MAX_SOURCE_DIMENSION: u32 = 8192;
+const THUMB_MAX_SOURCE_PIXELS: u64 = 16_000_000;
+const THUMB_MAX_DECODE_BYTES: u64 = 96 * 1024 * 1024;
+fn thumbnail_limits() -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(THUMB_MAX_SOURCE_DIMENSION);
+    limits.max_image_height = Some(THUMB_MAX_SOURCE_DIMENSION);
+    limits.max_alloc = Some(THUMB_MAX_DECODE_BYTES);
+    limits
+}
+
+fn check_decoded_size(img: &image::DynamicImage) -> Result<(), AppError> {
+    let pixels = u64::from(img.width()).saturating_mul(u64::from(img.height()));
+    if img.width() > THUMB_MAX_SOURCE_DIMENSION
+        || img.height() > THUMB_MAX_SOURCE_DIMENSION
+        || pixels > THUMB_MAX_SOURCE_PIXELS
+    {
+        return Err(AppError::UnsupportedMedia);
+    }
+    Ok(())
+}
+
+/// Deletes abandoned PDF-render directories under the server-owned temp root.
+/// Only the known prefix is touched; user storage is never scanned here.
+pub(crate) async fn cleanup_stale_thumbnail_dirs(
+    root: &Path,
+    max_age: Duration,
+) -> Result<(), AppError> {
+    let mut entries = match fs::read_dir(root).await {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(AppError::Io(error)),
+    };
+    while let Some(entry) = entries.next_entry().await? {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if !name.starts_with("nexadrive-thumb-") || !entry.file_type().await?.is_dir() {
+            continue;
+        }
+        let stale = entry
+            .metadata()
+            .await
+            .ok()
+            .and_then(|m| m.modified().ok())
+            .and_then(|m| m.elapsed().ok())
+            .is_some_and(|age| age > max_age);
+        if stale {
+            let _ = fs::remove_dir_all(entry.path()).await;
+        }
+    }
+    Ok(())
+}
 
 /// Serves a small JPEG thumbnail, generated server-side and kept in a bounded
 /// in-memory cache. Images are decoded in-process; video and PDF previews use
@@ -232,38 +286,52 @@ pub(crate) async fn thumbnail(
         max,
         generator
     );
+    let ttl = state.config.thumb_cache_ttl;
 
-    {
+    let cached = {
         let mut guard = state.thumb_cache.lock().map_err(|_| AppError::Internal)?;
-        if let Some(hit) = guard.get(&key) {
-            let bytes = hit.bytes.clone();
-            return Ok(thumb_response(bytes));
+        match guard.get(&key) {
+            Some(hit) if hit.generated.elapsed() < ttl => Some(hit.bytes.clone()),
+            Some(_) => {
+                guard.remove(&key);
+                None
+            }
+            None => None,
         }
-        if guard.len() > THUMB_CACHE_MAX_ENTRIES {
-            let now = Instant::now();
-            guard.retain(|_, cached| now.duration_since(cached.generated) < THUMB_CACHE_TTL);
+    };
+    if let Some(bytes) = cached {
+        return Ok(thumb_response(bytes));
+    }
+
+    // Identical misses (the grid and the viewer often request the same key at
+    // once) share one generation instead of decoding the same file in parallel.
+    let _singleflight = state.thumb_locks.lock(key.clone()).await?;
+    let cached = {
+        let mut guard = state.thumb_cache.lock().map_err(|_| AppError::Internal)?;
+        match guard.get(&key) {
+            Some(hit) if hit.generated.elapsed() < ttl => Some(hit.bytes.clone()),
+            Some(_) => {
+                guard.remove(&key);
+                None
+            }
+            None => None,
         }
+    };
+    if let Some(bytes) = cached {
+        return Ok(thumb_response(bytes));
     }
 
     let bytes = if photo {
-        // Decode explicitly (not image::open) so the EXIF orientation is
-        // applied: phone photos store rotated pixels plus an orientation tag
-        // and would otherwise produce sideways or wrongly-cropped previews.
-        let mut reader = ImageReader::open(&absolute).map_err(|_| AppError::UnsupportedMedia)?;
-        reader.no_limits();
-        let mut decoder = reader
-            .into_decoder()
-            .map_err(|_| AppError::UnsupportedMedia)?;
-        let orientation = decoder
-            .orientation()
-            .unwrap_or(image::metadata::Orientation::NoTransforms);
-        let img =
-            image::DynamicImage::from_decoder(decoder).map_err(|_| AppError::UnsupportedMedia)?;
-        encode_thumbnail(img, max, Some(orientation))?
+        photo_thumbnail(&absolute, max).await?
     } else if video {
         video_thumbnail(&absolute.to_string_lossy(), max).await?
     } else {
-        pdf_thumbnail(&absolute.to_string_lossy(), max).await?
+        pdf_thumbnail(
+            &state.config.thumbnail_temp_dir,
+            &absolute.to_string_lossy(),
+            max,
+        )
+        .await?
     };
 
     {
@@ -277,7 +345,18 @@ pub(crate) async fn thumbnail(
         );
         if guard.len() > THUMB_CACHE_MAX_ENTRIES {
             let now = Instant::now();
-            guard.retain(|_, cached| now.duration_since(cached.generated) < THUMB_CACHE_TTL);
+            guard.retain(|_, cached| now.duration_since(cached.generated) < ttl);
+            if guard.len() > THUMB_CACHE_MAX_ENTRIES {
+                let mut oldest: Vec<(Instant, String)> = guard
+                    .iter()
+                    .map(|(key, cached)| (cached.generated, key.clone()))
+                    .collect();
+                oldest.sort_unstable_by_key(|(generated, _)| *generated);
+                let excess = guard.len() - THUMB_CACHE_MAX_ENTRIES;
+                for (_, key) in oldest.into_iter().take(excess) {
+                    guard.remove(&key);
+                }
+            }
         }
         let mut total: usize = guard.values().map(|cached| cached.bytes.len()).sum();
         if total > THUMB_CACHE_MAX_BYTES {
@@ -299,11 +378,35 @@ pub(crate) async fn thumbnail(
     Ok(thumb_response(bytes))
 }
 
+/// Decodes a photo with hard limits and encodes the preview off the async
+/// runtime. Phone photos carry EXIF orientation, which must be applied before
+/// the thumbnail is cut.
+async fn photo_thumbnail(path: &Path, max: u32) -> Result<Arc<[u8]>, AppError> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let mut reader = ImageReader::open(&path).map_err(|_| AppError::UnsupportedMedia)?;
+        reader.limits(thumbnail_limits());
+        let mut decoder = reader
+            .into_decoder()
+            .map_err(|_| AppError::UnsupportedMedia)?;
+        let orientation = decoder
+            .orientation()
+            .unwrap_or(image::metadata::Orientation::NoTransforms);
+        let img =
+            image::DynamicImage::from_decoder(decoder).map_err(|_| AppError::UnsupportedMedia)?;
+        check_decoded_size(&img)?;
+        encode_thumbnail(img, max, Some(orientation))
+    })
+    .await
+    .map_err(|_| AppError::Internal)?
+}
+
 fn encode_thumbnail(
     mut img: image::DynamicImage,
     max: u32,
     orientation: Option<image::metadata::Orientation>,
-) -> Result<Vec<u8>, AppError> {
+) -> Result<Arc<[u8]>, AppError> {
+    check_decoded_size(&img)?;
     if let Some(orientation) =
         orientation.filter(|orientation| *orientation != image::metadata::Orientation::NoTransforms)
     {
@@ -318,50 +421,86 @@ fn encode_thumbnail(
     thumb
         .write_with_encoder(JpegEncoder::new_with_quality(&mut out, quality))
         .map_err(|_| AppError::Internal)?;
-    Ok(out.into_inner())
+    Ok(Arc::from(out.into_inner()))
 }
 
-/// Runs an optional preview generator with fixed argv (never a shell).
+/// Reads at most `max` bytes from a tool's stdout. Exceeding the cap is an
+/// error; the child is killed on drop, so a runaway generator cannot leave a
+/// process behind or force an unbounded allocation.
+async fn read_capped<R: AsyncRead + Unpin>(reader: &mut R, max: usize) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let read = reader.read(&mut buf).await?;
+        if read == 0 {
+            return Ok(bytes);
+        }
+        if bytes.len().saturating_add(read) > max {
+            return Err(std::io::Error::other(
+                "preview tool output exceeded its cap",
+            ));
+        }
+        bytes.extend_from_slice(&buf[..read]);
+    }
+}
+
+/// Runs an optional preview generator with fixed argv (never a shell) and a
+/// bounded stdout read. No unbounded `Command::output()` buffer is involved.
 async fn run_preview_tool(
     program: &'static str,
     args: &[&str],
-) -> Result<std::process::Output, AppError> {
-    let mut command = tokio::process::Command::new(program);
+) -> Result<(ExitStatus, Vec<u8>), AppError> {
+    let mut command = Command::new(program);
     command
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::piped())
         .kill_on_drop(true);
-    timeout(THUMB_TOOL_TIMEOUT, command.output())
+    let mut child = command.spawn().map_err(|_| AppError::UnsupportedMedia)?;
+    let mut stdout = child.stdout.take().ok_or(AppError::Internal)?;
+    let bytes = timeout(
+        THUMB_TOOL_TIMEOUT,
+        read_capped(&mut stdout, THUMB_TOOL_MAX_STDOUT),
+    )
+    .await
+    .map_err(|_| AppError::UnsupportedMedia)?
+    .map_err(|_| AppError::UnsupportedMedia)?;
+    let status = timeout(THUMB_TOOL_TIMEOUT, child.wait())
         .await
         .map_err(|_| AppError::UnsupportedMedia)?
-        .map_err(|_| AppError::UnsupportedMedia)
+        .map_err(|_| AppError::UnsupportedMedia)?;
+    Ok((status, bytes))
 }
 
 /// Normalizes an external tool's first frame into the same bounded JPEG format
-/// as in-process image previews.
-fn decode_thumbnail_frame(bytes: Vec<u8>, max: u32) -> Result<Vec<u8>, AppError> {
+/// as in-process image previews, also off the async runtime.
+async fn decode_thumbnail_frame(bytes: Vec<u8>, max: u32) -> Result<Arc<[u8]>, AppError> {
     if bytes.is_empty() || bytes.len() > THUMB_TOOL_MAX_STDOUT {
         return Err(AppError::UnsupportedMedia);
     }
-    let mut reader = ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|_| AppError::UnsupportedMedia)?;
-    reader.no_limits();
-    let mut decoder = reader
-        .into_decoder()
-        .map_err(|_| AppError::UnsupportedMedia)?;
-    let orientation = decoder
-        .orientation()
-        .unwrap_or(image::metadata::Orientation::NoTransforms);
-    let img = image::DynamicImage::from_decoder(decoder).map_err(|_| AppError::UnsupportedMedia)?;
-    encode_thumbnail(img, max, Some(orientation))
+    tokio::task::spawn_blocking(move || {
+        let mut reader = ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .map_err(|_| AppError::UnsupportedMedia)?;
+        reader.limits(thumbnail_limits());
+        let mut decoder = reader
+            .into_decoder()
+            .map_err(|_| AppError::UnsupportedMedia)?;
+        let orientation = decoder
+            .orientation()
+            .unwrap_or(image::metadata::Orientation::NoTransforms);
+        let img =
+            image::DynamicImage::from_decoder(decoder).map_err(|_| AppError::UnsupportedMedia)?;
+        encode_thumbnail(img, max, Some(orientation))
+    })
+    .await
+    .map_err(|_| AppError::Internal)?
 }
 
 /// ffmpeg writes a single MJPEG frame to stdout.
-async fn video_thumbnail(path: &str, max: u32) -> Result<Vec<u8>, AppError> {
-    let output = run_preview_tool(
+async fn video_thumbnail(path: &str, max: u32) -> Result<Arc<[u8]>, AppError> {
+    let (status, stdout) = run_preview_tool(
         "ffmpeg",
         &[
             "-nostdin",
@@ -383,17 +522,17 @@ async fn video_thumbnail(path: &str, max: u32) -> Result<Vec<u8>, AppError> {
         ],
     )
     .await?;
-    if !output.status.success() {
+    if !status.success() {
         return Err(AppError::UnsupportedMedia);
     }
-    decode_thumbnail_frame(output.stdout, max)
+    decode_thumbnail_frame(stdout, max).await
 }
 
 /// pdftoppm writes to files, not stdout, so render into a private temporary
 /// directory and remove it on every path. The prefix is a fresh UUID and no
 /// user-controlled string ever reaches an argv element or shell.
-async fn pdf_thumbnail(path: &str, max: u32) -> Result<Vec<u8>, AppError> {
-    let dir = std::env::temp_dir().join(format!("nexadrive-thumb-{}", Uuid::new_v4()));
+async fn pdf_thumbnail(temp_root: &Path, path: &str, max: u32) -> Result<Arc<[u8]>, AppError> {
+    let dir: PathBuf = temp_root.join(format!("nexadrive-thumb-{}", Uuid::new_v4()));
     fs::create_dir(&dir)
         .await
         .map_err(|_| AppError::UnsupportedMedia)?;
@@ -402,7 +541,7 @@ async fn pdf_thumbnail(path: &str, max: u32) -> Result<Vec<u8>, AppError> {
     let max_arg = max.to_string();
 
     let result = async {
-        let output = run_preview_tool(
+        let (status, _) = run_preview_tool(
             "pdftoppm",
             &[
                 "-f",
@@ -418,13 +557,13 @@ async fn pdf_thumbnail(path: &str, max: u32) -> Result<Vec<u8>, AppError> {
             ],
         )
         .await?;
-        if !output.status.success() {
+        if !status.success() {
             return Err(AppError::UnsupportedMedia);
         }
         let bytes = fs::read(dir.join("page.jpg"))
             .await
             .map_err(|_| AppError::UnsupportedMedia)?;
-        decode_thumbnail_frame(bytes, max)
+        decode_thumbnail_frame(bytes, max).await
     }
     .await;
 
@@ -432,7 +571,7 @@ async fn pdf_thumbnail(path: &str, max: u32) -> Result<Vec<u8>, AppError> {
     result
 }
 
-fn thumb_response(bytes: Vec<u8>) -> Response {
+fn thumb_response(bytes: Arc<[u8]>) -> Response {
     let mut headers = HeaderMap::new();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
     headers.insert(
@@ -445,5 +584,41 @@ fn thumb_response(bytes: Vec<u8>) -> Response {
         "x-nexadrive-cacheable",
         HeaderValue::from_static("thumbnail"),
     );
-    (headers, Body::from(bytes)).into_response()
+    // Share the cached allocation with the response instead of copying the
+    // whole JPEG for every viewer.
+    (headers, Body::from(Bytes::from_owner(bytes))).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs::File, time::SystemTime};
+
+    #[test]
+    fn decoded_images_are_bounded_before_encoding() {
+        let wide = image::DynamicImage::new_rgb8(THUMB_MAX_SOURCE_DIMENSION + 1, 1);
+        assert!(check_decoded_size(&wide).is_err());
+        let huge = image::DynamicImage::new_rgb8(5000, 5000);
+        assert!(check_decoded_size(&huge).is_err());
+        let fine = image::DynamicImage::new_rgb8(2048, 2048);
+        assert!(check_decoded_size(&fine).is_ok());
+    }
+
+    #[tokio::test]
+    async fn stale_thumbnail_scratch_dirs_are_removed() {
+        let root = std::env::temp_dir().join(format!("nexadrive-thumb-root-{}", Uuid::new_v4()));
+        fs::create_dir_all(&root).await.unwrap();
+        let stale = root.join(format!("nexadrive-thumb-{}", Uuid::new_v4()));
+        let fresh = root.join(format!("nexadrive-thumb-{}", Uuid::new_v4()));
+        fs::create_dir_all(&stale).await.unwrap();
+        fs::create_dir_all(&fresh).await.unwrap();
+        let ttl = Duration::from_secs(24 * 60 * 60);
+        let times = std::fs::FileTimes::new().set_modified(SystemTime::now() - ttl * 2);
+        File::open(&stale).unwrap().set_times(times).unwrap();
+
+        cleanup_stale_thumbnail_dirs(&root, ttl).await.unwrap();
+        assert!(!stale.exists());
+        assert!(fresh.exists());
+        let _ = fs::remove_dir_all(&root).await;
+    }
 }

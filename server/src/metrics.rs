@@ -47,6 +47,17 @@ pub(crate) struct DbCheck {
     pub(crate) at: DateTime<Utc>,
 }
 
+/// Result of the last threshold-triggered WAL checkpoint. Exposed in the
+/// console so the threshold is observable without reading the log.
+#[derive(Clone, Serialize)]
+pub(crate) struct MaintenanceInfo {
+    pub(crate) at: DateTime<Utc>,
+    pub(crate) wal_bytes_before: u64,
+    pub(crate) wal_threshold_bytes: u64,
+    pub(crate) checkpointed_frames: i64,
+    pub(crate) busy: bool,
+}
+
 #[derive(Clone, Copy)]
 struct CpuTimes {
     total: u64,
@@ -63,6 +74,7 @@ struct MetricsState {
     samples: VecDeque<MetricSample>,
     last_db_check: Option<DbCheck>,
     last_db_check_at: Option<Instant>,
+    last_maintenance: Option<MaintenanceInfo>,
 }
 
 /// Process-wide observability counters plus a bounded in-memory time series.
@@ -95,6 +107,7 @@ impl Metrics {
                 samples: VecDeque::with_capacity(MAX_SAMPLES),
                 last_db_check: None,
                 last_db_check_at: None,
+                last_maintenance: None,
             }),
         }
     }
@@ -130,6 +143,19 @@ impl Metrics {
 
     pub(crate) fn last_db_check(&self) -> Option<DbCheck> {
         self.state.lock().ok().and_then(|s| s.last_db_check.clone())
+    }
+
+    pub(crate) fn last_maintenance(&self) -> Option<MaintenanceInfo> {
+        self.state
+            .lock()
+            .ok()
+            .and_then(|s| s.last_maintenance.clone())
+    }
+
+    pub(crate) fn record_maintenance(&self, info: MaintenanceInfo) {
+        if let Ok(mut s) = self.state.lock() {
+            s.last_maintenance = Some(info);
+        }
     }
 
     /// Run a `PRAGMA quick_check` and cache the result. `force` re-runs even if

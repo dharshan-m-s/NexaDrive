@@ -107,6 +107,20 @@ void main() {
     expect(persisted.map((item) => item.id), <String>['active-1']);
   });
 
+  test('cancelled queued uploads leave no per-transfer bookkeeping', () async {
+    await enqueueFiles(5);
+    final ids = manager.items().map((item) => item.id).toList(growable: false);
+
+    for (final id in ids) {
+      await manager.cancel(id);
+    }
+
+    expect(manager.items().every((item) => item.state == UploadState.cancelled),
+        isTrue);
+    expect(manager.debugPendingBookkeeping, 0,
+        reason: 'completed and cancelled ids must not be retained in maps');
+  });
+
   test('delete all empties the in-memory queue and the journal', () async {
     await enqueueFiles(4);
     expect(manager.items(), hasLength(4));

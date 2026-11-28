@@ -295,7 +295,7 @@ pub(crate) struct CreateFolderRequest {
     pub(crate) path: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct StorageSummaryResponse {
     pub(crate) used_bytes: u64,
     pub(crate) file_count: u64,
@@ -303,7 +303,7 @@ pub(crate) struct StorageSummaryResponse {
     pub(crate) quota_bytes: Option<i64>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct StorageResponse {
     pub(crate) used_bytes: u64,
     pub(crate) file_count: u64,
@@ -315,7 +315,7 @@ pub(crate) struct StorageResponse {
     pub(crate) largest_files: Vec<StorageLargestFile>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct StorageTypeStat {
     pub(crate) key: String,
     pub(crate) label: String,
@@ -323,7 +323,7 @@ pub(crate) struct StorageTypeStat {
     pub(crate) count: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct StorageDayStat {
     pub(crate) date: String,
     pub(crate) label: String,
@@ -331,7 +331,7 @@ pub(crate) struct StorageDayStat {
     pub(crate) count: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct StorageSizeBand {
     pub(crate) key: String,
     pub(crate) label: String,
@@ -339,7 +339,7 @@ pub(crate) struct StorageSizeBand {
     pub(crate) bytes: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct StorageLargestFile {
     pub(crate) name: String,
     pub(crate) path: String,

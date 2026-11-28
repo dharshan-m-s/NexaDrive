@@ -98,6 +98,7 @@ class _PhotoViewerState extends State<PhotoViewer> {
   /// neighbours are dropped once the pixel budget is reached.
   final Map<String, ui.Image> _decoded = {};
   final Set<String> _inFlight = {};
+  final Set<String> _warming = <String>{};
   final Map<String, String> _errors = {};
 
   late final DownloadService _downloads = DownloadService(widget.api);
@@ -148,6 +149,9 @@ class _PhotoViewerState extends State<PhotoViewer> {
       image.dispose();
     }
     _decoded.clear();
+    _inFlight.clear();
+    _warming.clear();
+    _errors.clear();
     super.dispose();
   }
 
@@ -186,9 +190,14 @@ class _PhotoViewerState extends State<PhotoViewer> {
     if (index < 0 || index >= _photos.length) return;
     final key = _previewKey(index);
     if (widget.images.peekThumbnail(key) != null) return;
+    // Rapid swipes can ask for the same neighbour many times before the first
+    // byte request resolves. Dedupe so only one bounded fetch is in flight.
+    if (_warming.contains(key.path) || _inFlight.contains(key.path)) return;
+    _warming.add(key.path);
     widget.images
         .thumbnail(key, max: _previewMaxEdge)
-        .catchError((Object _) => ImageData(Uint8List(0), key: key));
+        .catchError((Object _) => ImageData(Uint8List(0), key: key))
+        .whenComplete(() => _warming.remove(key.path));
   }
 
   /// Loads the displayed bytes: a bounded preview, or the original when the
@@ -233,15 +242,31 @@ class _PhotoViewerState extends State<PhotoViewer> {
       // Report it. Swallowing this is what leaves the viewer stuck on the
       // placeholder and looking blurry.
       if (mounted) {
-        setState(() => _errors[path] = _decodeMessage(path, e));
+        setState(() => _recordError(path, _decodeMessage(path, e)));
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _errors[path] = _friendly(e));
+        setState(() => _recordError(path, _friendly(e)));
       }
     } finally {
       _inFlight.remove(path);
     }
+  }
+
+  /// Keeps error state to the active decode window. A library with thousands
+  /// of unreadable files must not grow an unbounded path->message map.
+  String _recordError(String path, String message) {
+    _evictStaleErrors(_current);
+    _errors[path] = message;
+    return message;
+  }
+
+  void _evictStaleErrors(int index) {
+    final keep = <String>{
+      for (var i = index - _decodeWindow; i <= index + _decodeWindow; i++)
+        if (i >= 0 && i < _photos.length) _pathAt(i),
+    };
+    _errors.removeWhere((path, _) => !keep.contains(path));
   }
 
   String _decodeMessage(String path, ImageDecodeException e) {
@@ -259,7 +284,11 @@ class _PhotoViewerState extends State<PhotoViewer> {
     for (final path in stale) {
       _decoded.remove(path)?.dispose();
     }
-    if (stale.isNotEmpty && mounted) setState(() {});
+    final errorCount = _errors.length;
+    _errors.removeWhere((path, _) => !keep.contains(path));
+    if (stale.isNotEmpty || _errors.length != errorCount) {
+      if (mounted) setState(() {});
+    }
   }
 
   /// Keeps decoded RGBA frames within [ImageDecodePolicy.decodedFramePixelBudget]
@@ -461,6 +490,9 @@ class _PhotoViewerState extends State<PhotoViewer> {
       return;
     }
     final removed = _pathAt(index);
+    widget.images.forgetPath(removed);
+    _warming.remove(removed);
+    _inFlight.remove(removed);
     widget.onDeleted?.call(removed);
     if (!mounted) return;
     if (_photos.length == 1) {
@@ -1444,6 +1476,8 @@ class _Filmstrip extends StatelessWidget {
     final end = math.min(count - 1, current + 2);
     final indices = List<int>.generate(end - start + 1, (i) => start + i);
     final duration = AppMotion.resolve(context, AppMotion.fast);
+    final thumbCacheWidth =
+        (64 * MediaQuery.devicePixelRatioOf(context)).round();
 
     return Positioned(
       left: 0,
@@ -1499,6 +1533,9 @@ class _Filmstrip extends StatelessWidget {
                                   if (bytes != null)
                                     Image.memory(
                                       bytes,
+                                      width: 64,
+                                      height: 64,
+                                      cacheWidth: thumbCacheWidth,
                                       fit: BoxFit.cover,
                                       gaplessPlayback: true,
                                     )

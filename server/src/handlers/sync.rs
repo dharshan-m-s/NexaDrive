@@ -23,6 +23,47 @@ use crate::{
     state::AppState,
 };
 
+/// Returns only fingerprint rows and tombstones newer than the client's
+/// cursor. Both tables already carry the change metadata a full manifest walk
+/// produces, so a delta never needs to touch the filesystem.
+pub(crate) async fn sync_delta_rows(
+    db: &SqlitePool,
+    user_id: Uuid,
+    since: DateTime<Utc>,
+) -> Result<(Vec<SyncEntry>, Vec<String>), AppError> {
+    let rows = sqlx::query(
+        "SELECT path,kind,size_bytes,modified_at,sha256 \
+         FROM sync_file_fingerprints \
+         WHERE user_id=$1 AND updated_at > $2 \
+         ORDER BY updated_at ASC, path ASC",
+    )
+    .bind(user_id)
+    .bind(since)
+    .fetch_all(db)
+    .await?;
+    let entries = rows
+        .into_iter()
+        .map(|row| SyncEntry {
+            path: row.get("path"),
+            kind: row.get("kind"),
+            size: row.get::<i64, _>("size_bytes").max(0) as u64,
+            modified_at: row.get("modified_at"),
+            sha256: row.get("sha256"),
+        })
+        .collect();
+
+    let tombstones = sqlx::query_scalar(
+        "SELECT path FROM sync_tombstones \
+         WHERE user_id=$1 AND deleted_at > $2 \
+         ORDER BY deleted_at ASC, path ASC",
+    )
+    .bind(user_id)
+    .bind(since)
+    .fetch_all(db)
+    .await?;
+    Ok((entries, tombstones))
+}
+
 pub(crate) async fn sync_delta(
     State(state): State<AppState>,
     axum::extract::Extension(user_id): axum::extract::Extension<Uuid>,
@@ -32,41 +73,23 @@ pub(crate) async fn sync_delta(
         .since
         .parse::<DateTime<Utc>>()
         .map_err(|_| AppError::BadRequest("Invalid sync cursor".into()))?;
-    let full = sync_manifest(
-        State(state.clone()),
-        axum::extract::Extension(user_id),
-        Query(SyncManifestQuery {
-            device_id: query.device_id,
-            device_name: query.device_name,
-            platform: query.platform,
-        }),
+    // Device registration is identical to the manifest path: bounded,
+    // multi-byte-safe name, the same platform normalisation, and the same
+    // refresh/adopt/mint rules.
+    let device_name = normalize_device_name(query.device_name.as_deref());
+    let platform = normalize_platform(query.platform.as_deref());
+    let device_id = resolve_sync_device(
+        &state.db,
+        user_id,
+        query.device_id,
+        &device_name,
+        platform.as_deref(),
     )
-    .await?
-    .0;
-    let changed_paths: std::collections::HashSet<String> =
-        sqlx::query("SELECT path FROM sync_file_fingerprints WHERE user_id=$1 AND updated_at > $2")
-            .bind(user_id)
-            .bind(since)
-            .fetch_all(&state.db)
-            .await?
-            .into_iter()
-            .map(|r| r.get::<String, _>("path"))
-            .collect();
-    let entries = full
-        .entries
-        .into_iter()
-        .filter(|entry| changed_paths.contains(&entry.path))
-        .collect::<Vec<_>>();
-    let tombstone_rows = sqlx::query(
-        "SELECT path FROM sync_tombstones WHERE user_id=$1 AND deleted_at > $2 ORDER BY deleted_at ASC"
-    ).bind(user_id).bind(since).fetch_all(&state.db).await?;
-    let tombstones = tombstone_rows
-        .into_iter()
-        .map(|r| r.get::<String, _>("path"))
-        .collect();
+    .await?;
+    let (entries, tombstones) = sync_delta_rows(&state.db, user_id, since).await?;
     Ok(Json(SyncManifestResponse {
-        device_id: full.device_id,
-        server_time: full.server_time,
+        device_id,
+        server_time: Utc::now(),
         entries,
         tombstones,
     }))
@@ -78,18 +101,7 @@ pub(crate) async fn sync_manifest(
     Query(query): Query<SyncManifestQuery>,
 ) -> Result<Json<SyncManifestResponse>, AppError> {
     let scan_started = Utc::now();
-    let device_name = query
-        .device_name
-        .as_deref()
-        .unwrap_or("NexaDrive desktop")
-        .trim();
-    let device_name: String = if device_name.is_empty() {
-        "NexaDrive desktop".to_string()
-    } else {
-        // Bounded, multi-byte safe: a device name is user-visible metadata and
-        // must never be able to bloat a row or panic on a UTF-8 boundary.
-        device_name.chars().take(64).collect()
-    };
+    let device_name = normalize_device_name(query.device_name.as_deref());
     // A device re-announcing itself keeps its id (and therefore its identity
     // in the Sync Center list); a revoked or unknown id is re-registered, so a
     // revocation never bricks a machine's sync permanently. The platform is
@@ -443,6 +455,19 @@ pub(crate) async fn sync_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Bounded, multi-byte-safe device name shared by manifest and delta.
+///
+/// User-visible metadata must never bloat a row or panic on a UTF-8 boundary,
+/// and both endpoints must register the same device row for the same input.
+pub(crate) fn normalize_device_name(raw: Option<&str>) -> String {
+    let name = raw.unwrap_or("NexaDrive desktop").trim();
+    if name.is_empty() {
+        "NexaDrive desktop".to_string()
+    } else {
+        name.chars().take(64).collect()
+    }
+}
+
 /// Normalises a client-reported platform string to a small known set, so the
 /// device list can render a correct icon and an arbitrary client string can
 /// never reach the UI.
@@ -461,6 +486,188 @@ pub(crate) fn normalize_platform(raw: Option<&str>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{config::Config, logbuf::LogBuffer, metrics::Metrics, state::AppState};
+    use axum::extract::Extension;
+    use chrono::Duration as ChronoDuration;
+    use sqlx::sqlite::SqlitePoolOptions;
+    use std::{collections::HashMap, path::PathBuf, sync::Arc};
+
+    async fn delta_test_db() -> SqlitePool {
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::query("CREATE TABLE sync_devices (id UUID PRIMARY KEY, user_id UUID NOT NULL, name TEXT NOT NULL, platform TEXT, last_seen_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+            .execute(&db).await.unwrap();
+        sqlx::query("CREATE TABLE sync_file_fingerprints (user_id UUID NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, size_bytes BIGINT NOT NULL, modified_at TIMESTAMPTZ, sha256 TEXT, last_seen_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL, PRIMARY KEY(user_id,path))")
+            .execute(&db).await.unwrap();
+        sqlx::query("CREATE TABLE sync_tombstones (user_id UUID NOT NULL, path TEXT NOT NULL, deleted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(user_id,path))")
+            .execute(&db).await.unwrap();
+        db
+    }
+
+    fn delta_test_state(db: SqlitePool, root: PathBuf) -> AppState {
+        AppState {
+            db,
+            storage_root: Arc::new(root),
+            instance_id: Uuid::new_v4(),
+            started_at: Utc::now(),
+            login_attempts: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            share_download_attempts: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            public_url: None,
+            thumb_cache: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            thumb_locks: Arc::new(crate::singleflight::KeyedLocks::new()),
+            config: Arc::new(Config::from_env()),
+            metrics: Arc::new(Metrics::new()),
+            logs: LogBuffer::new(),
+            console_attempts: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            storage_cache: Arc::new(std::sync::Mutex::new(None)),
+            storage_scan_lock: Arc::new(tokio::sync::Mutex::new(())),
+            user_storage_cache: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            user_insights_cache: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            user_storage_locks: Arc::new(crate::singleflight::KeyedLocks::new()),
+            upload_slots: Arc::new(tokio::sync::Semaphore::new(1)),
+            upload_locks: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            upload_hashers: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            quota_cache: Arc::new(std::sync::Mutex::new(HashMap::new())),
+            quota_refresh_locks: Arc::new(crate::singleflight::KeyedLocks::new()),
+        }
+    }
+
+    async fn insert_fingerprint(
+        db: &SqlitePool,
+        user: Uuid,
+        path: &str,
+        size: i64,
+        updated_at: DateTime<Utc>,
+    ) {
+        sqlx::query("INSERT INTO sync_file_fingerprints (user_id,path,kind,size_bytes,modified_at,sha256,last_seen_at,created_at,updated_at) VALUES ($1,$2,'file',$3,$4,$5,$6,$6,$7)")
+            .bind(user)
+            .bind(path)
+            .bind(size)
+            .bind(updated_at)
+            .bind(Some("abc123"))
+            .bind(updated_at)
+            .bind(updated_at)
+            .execute(db)
+            .await
+            .unwrap();
+    }
+
+    /// The old delta called the full manifest first. That created the user's
+    /// storage root even when no sync had ever run; this test would fail on
+    /// that behaviour and proves the delta works from database rows alone.
+    #[tokio::test]
+    async fn delta_returns_changed_rows_and_tombstones_without_walking_disk() {
+        let db = delta_test_db().await;
+        let user = uid(7);
+        let root = std::env::temp_dir().join(format!("nexadrive-delta-{}", Uuid::new_v4()));
+        let state = delta_test_state(db.clone(), root.clone());
+        let since = Utc::now() - ChronoDuration::hours(1);
+        let old = since - ChronoDuration::hours(1);
+        let now = Utc::now();
+
+        insert_fingerprint(&db, user, "changed.txt", 12, now).await;
+        insert_fingerprint(&db, user, "unchanged.txt", 3, old).await;
+        insert_fingerprint(&db, uid(9), "other-user.txt", 5, now).await;
+        sqlx::query("INSERT INTO sync_tombstones (user_id,path,deleted_at) VALUES ($1,$2,$3)")
+            .bind(user)
+            .bind("gone.txt")
+            .bind(now)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO sync_tombstones (user_id,path,deleted_at) VALUES ($1,$2,$3)")
+            .bind(user)
+            .bind("long-gone.txt")
+            .bind(old)
+            .execute(&db)
+            .await
+            .unwrap();
+
+        let response = sync_delta(
+            State(state),
+            Extension(user),
+            Query(SyncDeltaQuery {
+                device_id: Some(uid(1)),
+                device_name: Some("delta device".into()),
+                platform: Some("linux".into()),
+                since: since.to_rfc3339(),
+            }),
+        )
+        .await
+        .unwrap()
+        .0;
+
+        assert_eq!(response.device_id, uid(1));
+        assert!(response.server_time >= since);
+        assert_eq!(response.entries.len(), 1);
+        assert_eq!(response.entries[0].path, "changed.txt");
+        assert_eq!(response.entries[0].size, 12);
+        assert_eq!(response.entries[0].sha256.as_deref(), Some("abc123"));
+        assert_eq!(response.tombstones, vec!["gone.txt".to_string()]);
+        assert!(
+            !fs::try_exists(&root).await.unwrap(),
+            "delta must not create or walk the storage root"
+        );
+    }
+
+    #[tokio::test]
+    async fn delta_registers_and_refreshes_device_metadata_like_manifest() {
+        let db = delta_test_db().await;
+        let user = uid(7);
+        let device = uid(1);
+        let state = delta_test_state(
+            db.clone(),
+            std::env::temp_dir().join("nexadrive-delta-unused"),
+        );
+        let since = Utc::now() - ChronoDuration::hours(1);
+        let long_name = "é".repeat(100);
+
+        let cases: Vec<(&str, &str)> = vec![(long_name.as_str(), "Win32"), ("short", "darwin")];
+        for (name, platform) in cases {
+            let _ = sync_delta(
+                State(state.clone()),
+                Extension(user),
+                Query(SyncDeltaQuery {
+                    device_id: Some(device),
+                    device_name: Some(name.to_string()),
+                    platform: Some(platform.to_string()),
+                    since: since.to_rfc3339(),
+                }),
+            )
+            .await
+            .unwrap();
+        }
+
+        let row = sqlx::query("SELECT name, platform FROM sync_devices WHERE id=$1 AND user_id=$2")
+            .bind(device)
+            .bind(user)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(row.get::<String, _>("name"), "short");
+        assert_eq!(
+            row.get::<Option<String>, _>("platform").as_deref(),
+            Some("macos")
+        );
+
+        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sync_devices WHERE user_id=$1")
+            .bind(user)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(count, 1, "both calls must refresh the same device row");
+    }
+
+    #[test]
+    fn device_names_are_bounded_without_splitting_a_character() {
+        let name = normalize_device_name(Some(&"é".repeat(100)));
+        assert_eq!(name.chars().count(), 64);
+        assert_eq!(normalize_device_name(None), "NexaDrive desktop");
+        assert_eq!(normalize_device_name(Some("   ")), "NexaDrive desktop");
+    }
 
     // ------------------------------------------------------------ sync devices
     // Duplicate "NexaDrive desktop" rows came from two syncs racing on a fresh

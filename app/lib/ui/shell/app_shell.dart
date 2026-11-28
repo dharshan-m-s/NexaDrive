@@ -291,6 +291,7 @@ class _AppShellState extends State<AppShell>
       await widget.session.clear();
     } catch (_) {}
     await _purgeLocalCaches();
+    _invalidatePages();
     if (!mounted || !context.mounted) return;
     _toast('Session expired. Please sign in again.');
     unawaited(_resetToRoute(
@@ -1045,6 +1046,7 @@ class _AppShellState extends State<AppShell>
     await BackgroundTransferService.cancel();
     await api.logout();
     await _purgeLocalCaches();
+    _invalidatePages();
     if (!mounted) return;
     unawaited(_resetToRoute(
       MaterialPageRoute<void>(

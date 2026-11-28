@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'api.dart';
 import 'download_service.dart';
 import 'foreground_transfer_service.dart';
+import 'temp_cleanup.dart';
 
 /// State of one durable download. Only queued work may be driven by a worker.
 enum DurableDownloadState {
@@ -319,6 +320,27 @@ class DurableDownloadManager {
   final Map<String, DateTime> _lastPersisted = <String, DateTime>{};
   final Map<String, Completer<void>> _waiters = <String, Completer<void>>{};
   final Map<String, Object?> _terminal = <String, Object?>{};
+  final Map<String, Timer> _terminalTimers = <String, Timer>{};
+
+  /// Drops per-transfer bookkeeping once a transfer is no longer active.
+  void _forgetAux(String id) {
+    _cancelledIds.remove(id);
+    _lastPersisted.remove(id);
+    _cancelTokens.remove(id);
+    _progressCallbacks.remove(id);
+    _timeouts.remove(id);
+    // `_terminal` has its own one-minute expiry managed by `_finish`; dropping
+    // it here would leave a completed result pinned forever.
+  }
+
+  /// Only used by regression tests that prove per-transfer maps stay bounded.
+  @visibleForTesting
+  int get debugPendingBookkeeping =>
+      _cancelledIds.length +
+      _lastPersisted.length +
+      _cancelTokens.length +
+      _progressCallbacks.length +
+      _timeouts.length;
 
   final Completer<void> _readyCompleter = Completer<void>();
 
@@ -412,6 +434,17 @@ class DurableDownloadManager {
   Future<void> _loadFromJournal() async {
     final loaded = await store.load();
     _items.clear();
+    _active.clear();
+    _cancelledIds.clear();
+    _lastPersisted.clear();
+    _cancelTokens.clear();
+    _progressCallbacks.clear();
+    _timeouts.clear();
+    for (final timer in _terminalTimers.values) {
+      timer.cancel();
+    }
+    _terminalTimers.clear();
+    _terminal.clear();
     for (final item in loaded) {
       if (item.state.isTerminal) {
         await store.remove(item.id);
@@ -443,8 +476,10 @@ class DurableDownloadManager {
     await ready;
     if (_api == null) throw StateError('The download queue has no API client');
     final now = DateTime.now();
+    final transferId = id ?? DateTime.now().microsecondsSinceEpoch.toString();
+    _forgetAux(transferId);
     final item = DurableDownloadItem(
-      id: id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+      id: transferId,
       remotePath: remotePath,
       targetPath: targetPath,
       received: 0,
@@ -501,12 +536,15 @@ class DurableDownloadManager {
   /// Cancels a transfer and removes its partial file. The ledger lease is
   /// released by the worker's `finally` even if no chunk is in flight.
   Future<void> cancel(String id) async {
-    _cancelledIds.add(id);
     final item = _items[id];
     if (item == null) {
       _finish(id, const SaveCancelled());
+      _forgetAux(id);
       return;
     }
+    // Only an active worker can observe this marker. Cancelling a queued or
+    // paused row completes immediately, so no marker should be retained.
+    if (_active.contains(id)) _cancelledIds.add(id);
     final cancelled = item.copyWith(state: DurableDownloadState.cancelled);
     _items[id] = cancelled;
     await _persist(cancelled);
@@ -515,6 +553,7 @@ class DurableDownloadManager {
       _items.remove(id);
       await store.remove(id);
       _finish(id, const SaveCancelled());
+      _forgetAux(id);
     }
   }
 
@@ -526,6 +565,7 @@ class DurableDownloadManager {
             item.state != DurableDownloadState.cancelled)) {
       return;
     }
+    _forgetAux(id);
     final queued =
         item.copyWith(state: DurableDownloadState.queued, clearError: true);
     _items[id] = queued;
@@ -540,16 +580,18 @@ class DurableDownloadManager {
     await ready;
     final ids = _items.keys.toList(growable: false);
     for (final item in _items.values.toList(growable: false)) {
-      _cancelledIds.add(item.id);
       await _deletePart(item);
     }
     _items.clear();
     _cancelTokens.clear();
     _progressCallbacks.clear();
     _timeouts.clear();
+    _cancelledIds.clear();
+    _lastPersisted.clear();
     await store.clear();
     for (final id in ids) {
       _finish(id, const SaveCancelled());
+      _forgetAux(id);
     }
     _releaseOwner();
   }
@@ -665,6 +707,9 @@ class DurableDownloadManager {
     final onProgress = _progressCallbacks[queued.id];
     final timeout = _timeouts[queued.id] ?? const Duration(minutes: 30);
     final part = File(_partPath(item));
+    // A crash between chunks leaves the resume file behind. Tracking it lets
+    // the periodic janitor reclaim it even if the journal is later cleared.
+    await TempCleanup.track(part.path);
     final target = File(item.targetPath);
     StreamSubscription<List<int>>? subscription;
     IOSink? sink;
@@ -777,6 +822,7 @@ class DurableDownloadManager {
       }
       if (await target.exists()) await target.delete();
       await part.rename(target.path);
+      unawaited(TempCleanup.forget(part.path));
       final done = (_items[item.id] ?? item).copyWith(
         state: DurableDownloadState.completed,
         received: received,
@@ -786,16 +832,17 @@ class DurableDownloadManager {
       _items[item.id] = done;
       await store.remove(item.id);
       _finish(item.id, null);
+      _forgetAux(item.id);
     } catch (error) {
       final live = _items[item.id];
       if (error is SaveCancelled ||
           live?.state == DurableDownloadState.cancelled ||
           _cancelledIds.contains(item.id)) {
-        _cancelledIds.remove(item.id);
         await _deletePart(item);
         _items.remove(item.id);
         await store.remove(item.id);
         _finish(item.id, const SaveCancelled());
+        _forgetAux(item.id);
       } else if (error is _DownloadPaused) {
         _finish(item.id, error);
       } else {
@@ -821,6 +868,8 @@ class DurableDownloadManager {
       _cancelTokens.remove(queued.id);
       _progressCallbacks.remove(queued.id);
       _timeouts.remove(queued.id);
+      _cancelledIds.remove(queued.id);
+      _lastPersisted.remove(queued.id);
       lease.release();
     }
   }
@@ -891,8 +940,12 @@ class DurableDownloadManager {
     } else {
       waiter?.completeError(error);
     }
+    _terminalTimers.remove(id)?.cancel();
     _terminal[id] = error;
-    Timer(const Duration(minutes: 1), () => _terminal.remove(id));
+    _terminalTimers[id] = Timer(const Duration(minutes: 1), () {
+      _terminal.remove(id);
+      _terminalTimers.remove(id);
+    });
   }
 
   String _partPath(DurableDownloadItem item) {
@@ -905,6 +958,7 @@ class DurableDownloadManager {
     try {
       final part = File(_partPath(item));
       if (await part.exists()) await part.delete();
+      unawaited(TempCleanup.forget(part.path));
     } catch (_) {}
   }
 

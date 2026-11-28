@@ -71,6 +71,10 @@ class UploadManager extends ChangeNotifier {
   /// The queue of this process. One instance, shared by every screen.
   static UploadManager? _current;
 
+  /// The already-created queue, if any. Used by cache maintenance so a sweep
+  /// never bootstraps a manager that the app is not using.
+  static UploadManager? get liveCurrent => _current;
+
   /// The process-wide upload queue.
   ///
   /// The manager is created lazily because it needs a file to write its
@@ -169,6 +173,19 @@ class UploadManager extends ChangeNotifier {
   /// When the last journal line for an item was written, so progress is not
   /// written on every single chunk.
   final Map<String, DateTime> _lastPersisted = <String, DateTime>{};
+
+  /// Drops all bookkeeping that only existed while [id] was in flight.
+  ///
+  /// Without this, a process that uploads thousands of files kept one
+  /// `DateTime` and potentially one cancellation marker per completed upload.
+  void _forgetAux(String id) {
+    _lastPersisted.remove(id);
+    _cancelled.remove(id);
+  }
+
+  /// Only used by regression tests that prove these maps stay bounded.
+  @visibleForTesting
+  int get debugPendingBookkeeping => _lastPersisted.length + _cancelled.length;
 
   /// How many files may be transferred at the same time.
   int concurrency = 3;
@@ -297,6 +314,9 @@ class UploadManager extends ChangeNotifier {
         restorable.map((UploadItem item) => MapEntry(item.id, item)),
       );
     _waiting.clear();
+    _active.clear();
+    _cancelled.clear();
+    _lastPersisted.clear();
     for (final item in _items.values) {
       // A transfer that was running when the app died is picked back up.
       // The server holds the authoritative offset, so the worker asks for it
@@ -540,7 +560,10 @@ class UploadManager extends ChangeNotifier {
   Future<void> cancel(String id) async {
     final item = _items[id];
     if (item == null || item.state == UploadState.completed) return;
-    _cancelled.add(id);
+    // Only a live worker can observe this marker. Queued, failed and paused
+    // transfers are cancelled immediately below, so keeping an id here would
+    // retain it for the lifetime of the process.
+    if (_active.contains(id)) _cancelled.add(id);
     _waiting.remove(id);
     final cancelled = item.copyWith(
       state: UploadState.cancelled,
@@ -557,6 +580,10 @@ class UploadManager extends ChangeNotifier {
       // The server cleans up on its own once the session expires.
     }
     _deleteTemporarySource(cancelled);
+    // `_persist` just refreshed the timestamp. Only a live worker still needs
+    // the cancellation marker; every other path is terminal here.
+    _lastPersisted.remove(id);
+    if (!_active.contains(id)) _cancelled.remove(id);
   }
 
   /// Puts a failed transfer back in the queue.
@@ -631,13 +658,13 @@ class UploadManager extends ChangeNotifier {
     if (item == null) return;
     _waiting.remove(id);
     _items.remove(id);
-    _lastPersisted.remove(id);
+    _forgetAux(id);
     final hasSession = item.transferred > 0 ||
         item.state == UploadState.uploading ||
         item.state == UploadState.retrying ||
         item.state == UploadState.failed;
     if (item.state != UploadState.completed && hasSession) {
-      _cancelled.add(id);
+      if (_active.contains(id)) _cancelled.add(id);
       unawaited(_cancelRemote(_api, id));
     }
     await _store.remove(id);
@@ -652,6 +679,7 @@ class UploadManager extends ChangeNotifier {
         .toList(growable: false);
     for (final item in done) {
       _items.remove(item.id);
+      _forgetAux(item.id);
       await _store.remove(item.id);
       if (item.temporarySource) _deleteTemporarySource(item);
     }
@@ -712,7 +740,7 @@ class UploadManager extends ChangeNotifier {
     _items.clear();
     _waiting.clear();
     for (final item in removed) {
-      _lastPersisted.remove(item.id);
+      _forgetAux(item.id);
     }
 
     final api = _api;
@@ -724,7 +752,7 @@ class UploadManager extends ChangeNotifier {
           (item.state != UploadState.queued &&
               item.state != UploadState.cancelled);
       if (item.state != UploadState.completed && hasSession) {
-        _cancelled.add(item.id);
+        if (_active.contains(item.id)) _cancelled.add(item.id);
         cancelIds.add(item.id);
       }
       if (item.temporarySource) _deleteTemporarySource(item);
@@ -1049,6 +1077,7 @@ class UploadManager extends ChangeNotifier {
     );
     _items[id] = done;
     await _persist(done);
+    _forgetAux(id);
     _notify();
     _emitEvent(
       UploadEvent(
@@ -1175,6 +1204,12 @@ class UploadManager extends ChangeNotifier {
   /// resumable is never touched.
   static const Duration _orphanSourceAge = Duration(minutes: 30);
 
+  /// Re-runs the startup scratch cleanup from the periodic cache sweep.
+  Future<void> pruneScratchFiles() async {
+    await _cleanupOwnedFolderCache();
+    await _cleanupLegacySharedImports();
+  }
+
   Future<void> _cleanupOwnedFolderCache() async {
     try {
       final temp = await getTemporaryDirectory();
@@ -1267,6 +1302,7 @@ class UploadManager extends ChangeNotifier {
       _active.add(id);
       unawaited(_run(id).whenComplete(() {
         _active.remove(id);
+        _forgetAux(id);
         _pump();
         _notify();
       }));
@@ -1344,6 +1380,10 @@ class UploadManager extends ChangeNotifier {
     _notifyTimer = null;
     _ownerTimer?.cancel();
     _ownerTimer = null;
+    _waiting.clear();
+    _active.clear();
+    _cancelled.clear();
+    _lastPersisted.clear();
     unawaited(_eventController.close());
     unawaited(_store.dispose());
     super.dispose();

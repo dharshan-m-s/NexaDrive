@@ -655,4 +655,41 @@ void main() {
       );
     });
   });
+
+  group('cached manifest retention', () {
+    const ttl = Duration(days: 7);
+
+    test('recently saved manifests are valid 304 fallbacks', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = UpdatePreferences(await SharedPreferences.getInstance());
+      final now = DateTime.now();
+      prefs.saveManifest(UpdateManifest.fromJsonString(_manifestJson('1.2.0')));
+      expect(prefs.manifestFresh(maxAge: ttl, now: now), isTrue);
+      expect(prefs.cachedManifest(maxAge: ttl, now: now)?.version.toString(),
+          '1.2.0');
+    });
+
+    test('aged manifests are ignored even when validators remain', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final prefs = UpdatePreferences(await SharedPreferences.getInstance());
+      final now = DateTime.now();
+      prefs.saveManifest(UpdateManifest.fromJsonString(_manifestJson('1.2.0')));
+      prefs.manifestCachedAt = now.subtract(const Duration(days: 30));
+      prefs.etag = 'W/"old"';
+      expect(prefs.manifestFresh(maxAge: ttl, now: now), isFalse);
+      expect(prefs.cachedManifest(maxAge: ttl, now: now), isNull);
+    });
+
+    test('older installs fall back to the last check time', () async {
+      final now = DateTime.now();
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'nexadrive_update_last_check':
+            now.subtract(const Duration(days: 1)).toUtc().toIso8601String(),
+        'nexadrive_update_manifest_json': _manifestJson('1.2.0'),
+      });
+      final prefs = UpdatePreferences(await SharedPreferences.getInstance());
+      expect(prefs.manifestFresh(maxAge: ttl, now: now), isTrue);
+      expect(prefs.cachedManifest(maxAge: ttl, now: now), isNotNull);
+    });
+  });
 }

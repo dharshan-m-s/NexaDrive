@@ -26,7 +26,9 @@ pub(crate) async fn track_metrics(
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u64>().ok());
     let response = next.run(request).await;
-    if path == "/api/uploads/chunk" || !response.status().is_success() {
+    // Chunk uploads already emit a compact debug line in the handler; logging
+    // every successful chunk here duplicated the same line at info level.
+    if !response.status().is_success() {
         info!(
             %method,
             %path,

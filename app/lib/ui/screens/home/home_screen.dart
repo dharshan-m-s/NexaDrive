@@ -9,8 +9,10 @@ import '../../../../core/models/file_entry.dart';
 import '../../../../core/utils/file_kind.dart';
 import '../../../../core/utils/format.dart';
 import '../../../services/api.dart';
+import '../../../services/cache_policy.dart';
 import '../../../services/image_pipeline.dart';
 import '../../../services/session.dart';
+import '../../../services/timed_flag_set.dart';
 import '../../../services/upload_manager.dart';
 import '../../navigation/file_opener.dart';
 import '../../widgets/nexa_components.dart';
@@ -48,7 +50,9 @@ class _HomeScreenState extends State<HomeScreen> {
   List<FileEntry> _recent = const [];
   List<FileEntry> _photos = const [];
   List<Map<String, dynamic>> _shared = const [];
-  final Set<String> _failedPhotoThumbs = <String>{};
+  final TimedFlagSet<String> _failedPhotoThumbs = TimedFlagSet<String>(
+    ttlProvider: () => CachePolicy.failureMemoryTtl,
+  );
   final Set<String> _loadingPhotoThumbs = <String>{};
 
   /// Thumbnail cache for the small photo strip on the dashboard.
@@ -84,6 +88,8 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _failedPhotoThumbs.clear();
+      _loadingPhotoThumbs.clear();
     });
     try {
       final results = await Future.wait<Object>([

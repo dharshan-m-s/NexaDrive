@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import '../../../../core/design/app_typography.dart';
 import '../../../../core/models/file_entry.dart';
 import '../../../../core/utils/format.dart';
 import '../../../services/api.dart';
+import '../../../services/temp_cleanup.dart';
 import '../../widgets/download_to_view.dart';
 import '../../widgets/nexa_components.dart';
 
@@ -88,9 +90,10 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
       }
       final directory = await getTemporaryDirectory();
       localFile = File(
-        '${directory.path}/nexadrive-${DateTime.now().microsecondsSinceEpoch}.pdf',
+        '${directory.path}/nexadrive-pdf-${DateTime.now().microsecondsSinceEpoch}.pdf',
       );
       _localPdfPath = localFile.path;
+      await TempCleanup.track(localFile.path);
       // The HTTP body is streamed to disk. pdfium opens that file directly,
       // avoiding a full Uint8List plus the renderer's native document copy.
       await widget.api.downloadToFile(widget.file.path, localFile.path);
@@ -127,6 +130,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     } catch (_) {
       // The OS removes the temporary file later if it is already gone/in use.
     }
+    unawaited(TempCleanup.forget(path));
   }
 
   @override

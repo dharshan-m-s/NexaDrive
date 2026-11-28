@@ -20,6 +20,9 @@ use crate::{
     state::AppState,
 };
 
+/// Keeps deep pagination from turning an audit query into an unbounded scan.
+const MAX_AUDIT_OFFSET: i64 = 10_000;
+
 pub(crate) async fn list_audit(
     State(state): State<AppState>,
     axum::extract::Extension(admin_id): axum::extract::Extension<Uuid>,
@@ -35,19 +38,25 @@ pub(crate) async fn list_audit(
         .get("offset")
         .and_then(|v| v.parse::<i64>().ok())
         .unwrap_or(0)
-        .max(0);
+        .clamp(0, MAX_AUDIT_OFFSET);
     let action = query
         .get("action")
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty() && v.len() <= 64);
+    let outcome = query
+        .get("outcome")
+        .map(|v| v.trim().to_string())
+        .filter(|v| matches!(v.as_str(), "success" | "denied" | "failed"));
     let rows = sqlx::query(
         "SELECT a.id, a.action, a.path, a.target, a.outcome, a.detail, a.created_at, \
          u.username AS actor \
          FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id \
          WHERE ($1 IS NULL OR a.action = $1) \
-         ORDER BY a.created_at DESC LIMIT $2 OFFSET $3",
+           AND ($2 IS NULL OR a.outcome = $2) \
+         ORDER BY a.created_at DESC LIMIT $3 OFFSET $4",
     )
     .bind(action.as_deref())
+    .bind(outcome.as_deref())
     .bind(limit)
     .bind(offset)
     .fetch_all(&state.db)

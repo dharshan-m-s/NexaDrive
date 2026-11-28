@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'services/api.dart';
 import 'services/app_lock.dart';
 import 'services/background_transfer_service.dart';
+import 'services/cache_maintenance.dart';
 import 'services/session.dart';
 import 'core/design/app_motion.dart';
 import 'core/design/app_scroll.dart';
@@ -47,6 +48,11 @@ Future<void> main() async {
   PaintingBinding.instance.imageCache
     ..maximumSizeBytes = 64 * 1024 * 1024
     ..maximumSize = 200;
+
+  // Load the selected cache lifetime and remove expired caches and temp files
+  // left behind if the previous run was killed. Best-effort: startup must never
+  // fail because a stale file is locked.
+  await CacheMaintenance.start();
 
   final session = Session();
   await session.load();

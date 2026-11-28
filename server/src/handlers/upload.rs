@@ -9,7 +9,7 @@ use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 use sqlx::{Row, sqlite::SqlitePool};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -17,8 +17,9 @@ use std::{
 use tokio::{
     fs,
     io::{AsyncSeekExt, AsyncWriteExt, BufWriter},
+    sync::{OwnedSemaphorePermit, Semaphore},
 };
-use tracing::{error, info};
+use tracing::{debug, error};
 use uuid::Uuid;
 
 use crate::{
@@ -27,7 +28,7 @@ use crate::{
     handlers::{admin::audit, storage::tree_stats},
     models::{ChunkQuery, FileEntry, UploadStatusQuery},
     paths::{safe_relative_path, user_root},
-    state::{AppState, QuotaCacheEntry},
+    state::{AppState, QuotaCacheEntry, TimedUploadLock},
 };
 
 /// Marker embedded in the file name of a partially uploaded file.
@@ -37,18 +38,53 @@ use crate::{
 /// the user or counted against their quota.
 pub(crate) const UPLOAD_STAGING_MARKER: &str = ".nexadrive-upload-";
 
-/// How long a cached "bytes used" reading is trusted.
-///
-/// The quota check used to walk the user's whole tree on every single upload,
-/// which made a bulk upload quadratic and could fail outright when the tree
-/// changed underneath the walk.
-const QUOTA_CACHE_TTL: Duration = Duration::from_secs(5);
-
 /// How long a client may wait for an upload slot before the server sheds the
 /// request with 503 (which clients treat as retryable).
 const UPLOAD_SLOT_WAIT: Duration = Duration::from_secs(120);
 
-type UploadLocks = Arc<std::sync::Mutex<HashMap<Uuid, Arc<tokio::sync::Mutex<()>>>>>;
+/// Takes a global upload slot, shedding the request after the wait deadline.
+/// Both multipart and chunk uploads use this so a client cannot open more
+/// concurrent streams than the server can handle.
+async fn acquire_upload_slot(state: &AppState) -> Result<OwnedSemaphorePermit, AppError> {
+    acquire_upload_slot_with_timeout(&state.upload_slots, UPLOAD_SLOT_WAIT).await
+}
+
+async fn acquire_upload_slot_with_timeout(
+    slots: &Arc<Semaphore>,
+    wait: Duration,
+) -> Result<OwnedSemaphorePermit, AppError> {
+    tokio::time::timeout(wait, slots.clone().acquire_owned())
+        .await
+        .map_err(|_| AppError::ServiceUnavailable)?
+        .map_err(|_| AppError::ServiceUnavailable)
+}
+
+/// SHA-256 updated as bytes arrive, so finalization never has to re-read the
+/// staged file just to compute its checksum.
+struct StreamingHasher {
+    hasher: Sha256,
+    bytes: u64,
+}
+
+impl StreamingHasher {
+    fn new() -> Self {
+        Self {
+            hasher: Sha256::new(),
+            bytes: 0,
+        }
+    }
+
+    fn update(&mut self, chunk: &[u8]) {
+        self.bytes = self.bytes.saturating_add(chunk.len() as u64);
+        self.hasher.update(chunk);
+    }
+
+    fn finish(self) -> String {
+        format!("{:x}", self.hasher.finalize())
+    }
+}
+
+type UploadLocks = Arc<std::sync::Mutex<HashMap<Uuid, TimedUploadLock>>>;
 
 /// Owned per-upload lock that also removes its idle map entry on drop.
 ///
@@ -72,7 +108,7 @@ impl Drop for UploadLockGuard {
         };
         if locks
             .get(&self.upload_id)
-            .is_some_and(|lock| Arc::strong_count(lock) == 1)
+            .is_some_and(|entry| Arc::strong_count(&entry.lock) == 1)
         {
             locks.remove(&self.upload_id);
         }
@@ -88,9 +124,12 @@ async fn lock_upload(state: &AppState, upload_id: Uuid) -> Result<UploadLockGuar
     let locks = state.upload_locks.clone();
     let lock = {
         let mut map = locks.lock().map_err(|_| AppError::Internal)?;
-        map.entry(upload_id)
-            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
-            .clone()
+        let entry = map.entry(upload_id).or_insert_with(|| TimedUploadLock {
+            lock: Arc::new(tokio::sync::Mutex::new(())),
+            last_used: Instant::now(),
+        });
+        entry.last_used = Instant::now();
+        entry.lock.clone()
     };
     let guard = lock.lock_owned().await;
     Ok(UploadLockGuard {
@@ -98,6 +137,19 @@ async fn lock_upload(state: &AppState, upload_id: Uuid) -> Result<UploadLockGuar
         upload_id,
         guard: Some(guard),
     })
+}
+
+/// Reclaims upload-lock entries abandoned by cancelled requests.
+pub(crate) fn prune_idle_upload_locks(locks: &UploadLocks, max_age: Duration) -> usize {
+    let Ok(mut map) = locks.lock() else {
+        return 0;
+    };
+    let now = Instant::now();
+    let before = map.len();
+    map.retain(|_, entry| {
+        now.duration_since(entry.last_used) <= max_age || Arc::strong_count(&entry.lock) > 1
+    });
+    before - map.len()
 }
 
 /// Whether a directory entry is a partially uploaded file rather than a real
@@ -201,7 +253,7 @@ async fn used_bytes(state: &AppState, user_id: Uuid) -> Result<u64, AppError> {
             .map(|entry| (entry.at, entry.cutoff.clone(), entry.bytes))
     };
     if let Some((at, cutoff, bytes)) = cached
-        && at.elapsed() < QUOTA_CACHE_TTL
+        && at.elapsed() < state.config.quota_cache_ttl
     {
         let extra = bytes_completed_since(&state.db, user_id, &cutoff).await?;
         return Ok(bytes.saturating_add(extra));
@@ -210,6 +262,28 @@ async fn used_bytes(state: &AppState, user_id: Uuid) -> Result<u64, AppError> {
 }
 
 async fn uncached_used_bytes(state: &AppState, user_id: Uuid) -> Result<u64, AppError> {
+    // A burst of uploads from one account must cause one tree walk, not one
+    // walk per request. The key is the user id, so no global scan is shared
+    // between accounts.
+    let _refresh = state.quota_refresh_locks.lock(user_id).await?;
+    let cached = {
+        let Ok(guard) = state.quota_cache.lock() else {
+            return uncached_used_bytes_after_lock(state, user_id).await;
+        };
+        guard
+            .get(&user_id)
+            .map(|entry| (entry.at, entry.cutoff.clone(), entry.bytes))
+    };
+    if let Some((at, cutoff, bytes)) = cached
+        && at.elapsed() < state.config.quota_cache_ttl
+    {
+        let extra = bytes_completed_since(&state.db, user_id, &cutoff).await?;
+        return Ok(bytes.saturating_add(extra));
+    }
+    uncached_used_bytes_after_lock(state, user_id).await
+}
+
+async fn uncached_used_bytes_after_lock(state: &AppState, user_id: Uuid) -> Result<u64, AppError> {
     let root = user_root(state, user_id);
     // The cutoff is taken *before* the walk so anything that lands during the
     // walk is added back by `bytes_completed_since`.
@@ -257,8 +331,17 @@ pub(crate) async fn ensure_quota(
 pub(crate) async fn upload_file(
     State(state): State<AppState>,
     axum::extract::Extension(user_id): axum::extract::Extension<Uuid>,
+    headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Json<FileEntry>, AppError> {
+    // Multipart transfers occupy the same finite slot pool as chunk uploads.
+    let _permit = acquire_upload_slot(&state).await?;
+    // Content-Length includes multipart framing, so using it as the declared
+    // size is slightly conservative — the safe direction for a quota check.
+    let declared_length = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u64>().ok());
     let mut target_path: Option<String> = None;
     let mut upload_id: Option<Uuid> = None;
     let mut result: Option<FileEntry> = None;
@@ -303,6 +386,14 @@ pub(crate) async fn upload_file(
             return Ok(Json(FileEntry { name: Path::new(&path).file_name().unwrap_or_default().to_string_lossy().to_string(), path, kind: "file".into(), size, modified_at: Some(Utc::now()) }));
         }
 
+        // Reject a transfer that cannot fit before any of its bytes are
+        // streamed to disk. The final check after writing is still kept.
+        if let Some(length) = declared_length
+            && let Err(e) = ensure_quota(&state, user_id, length, Some(upload_id)).await
+        {
+            return Err(e);
+        }
+
         let folder = safe_relative_path(target_path.as_deref().unwrap_or(""))?;
         require_write_access(&state, user_id, &folder).await?;
         let filename = Path::new(field.file_name().unwrap_or("file.bin"))
@@ -330,19 +421,19 @@ pub(crate) async fn upload_file(
 
         let staging = staging_path(&absolute, &upload_id);
         let mut file = fs::File::create(&staging).await?;
-        let mut size = 0u64;
+        let mut hasher = StreamingHasher::new();
         let mut write_failed = false;
         while let Some(chunk) = field
             .chunk()
             .await
             .map_err(|e| AppError::BadRequest(e.to_string()))?
         {
-            size = size.saturating_add(chunk.len() as u64);
             if let Err(e) = file.write_all(&chunk).await {
                 write_failed = true;
                 error!(error = %e, "upload write failed");
                 break;
             }
+            hasher.update(&chunk);
         }
         if write_failed {
             drop(file);
@@ -352,9 +443,11 @@ pub(crate) async fn upload_file(
         file.flush().await?;
         file.sync_all().await?;
         drop(file);
+        let size = hasher.bytes;
+        let checksum = hasher.finish();
 
-        sqlx::query("UPDATE upload_jobs SET size_bytes=$1,status='staging',updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3")
-            .bind(size as i64).bind(upload_id).bind(user_id).execute(&state.db).await?;
+        sqlx::query("UPDATE upload_jobs SET size_bytes=$1,status='staging',checksum_sha256=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$3 AND user_id=$4")
+            .bind(size as i64).bind(&checksum).bind(upload_id).bind(user_id).execute(&state.db).await?;
         if let Err(e) = ensure_quota(&state, user_id, size, Some(upload_id)).await {
             let _ = fs::remove_file(&staging).await;
             sqlx::query("UPDATE upload_jobs SET status='failed',last_error=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3")
@@ -369,13 +462,17 @@ pub(crate) async fn upload_file(
             return Err(e);
         }
 
-        sqlx::query("UPDATE upload_jobs SET status='completed', bytes_received=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3")
-            .bind(size as i64).bind(upload_id).bind(user_id).execute(&state.db).await?;
+        // Short, DB-only sequence: no network I/O happens inside this
+        // transaction. The file is already safely in place.
+        let mut tx = state.db.begin().await?;
+        sqlx::query("UPDATE upload_jobs SET status='completed', bytes_received=$1, checksum_sha256=$2, updated_at=CURRENT_TIMESTAMP, last_error=NULL WHERE id=$3 AND user_id=$4")
+            .bind(size as i64).bind(&checksum).bind(upload_id).bind(user_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM sync_tombstones WHERE user_id=$1 AND path=$2")
             .bind(user_id)
             .bind(&relative_text)
-            .execute(&state.db)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
         audit(&state.db, user_id, "upload", Some(&relative_text)).await?;
         result = Some(FileEntry {
             name: filename,
@@ -410,11 +507,7 @@ pub(crate) async fn upload_chunk(
     let _upload_guard = lock_upload(&state, upload_id).await?;
 
     // The server, not the client, decides how many transfers run at once.
-    let permit = tokio::time::timeout(UPLOAD_SLOT_WAIT, state.upload_slots.clone().acquire_owned())
-        .await
-        .map_err(|_| AppError::ServiceUnavailable)?
-        .map_err(|_| AppError::ServiceUnavailable)?;
-    let _permit = permit;
+    let _permit = acquire_upload_slot(&state).await?;
 
     let folder = safe_relative_path(&query.path)?;
     require_write_access(&state, user_id, &folder).await?;
@@ -490,6 +583,9 @@ pub(crate) async fn upload_chunk(
     {
         return Err(AppError::BadRequest("Chunk exceeds total file size".into()));
     }
+    // Reject before reading the body if the declared file cannot fit. The
+    // final check after the last chunk is still authoritative.
+    ensure_quota(&state, user_id, total, Some(upload_id)).await?;
 
     let staging = staging_path(&absolute, &upload_id);
 
@@ -502,6 +598,11 @@ pub(crate) async fn upload_chunk(
     let staging_len = fs::metadata(&staging).await.map(|m| m.len()).unwrap_or(0);
     let mut received = received;
     if staging_len != received {
+        // Bytes on disk and in the journal disagree, so any in-memory hash
+        // no longer describes the file we will finish with.
+        if let Ok(mut guard) = state.upload_hashers.lock() {
+            guard.remove(&upload_id);
+        }
         if staging_len > received {
             // Bytes the server never confirmed: drop them and let the client
             // re-send from the confirmed offset.
@@ -528,6 +629,19 @@ pub(crate) async fn upload_chunk(
         });
     }
 
+    // Hash as the body arrives. A resumed upload reuses the hasher left by
+    // the previous chunk; when it is missing (restart, older job, reconciled
+    // staging file), the final checksum falls back to one streaming read.
+    let mut streaming_hash = if offset == 0 {
+        Some(Sha256::new())
+    } else {
+        state
+            .upload_hashers
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.remove(&upload_id))
+    };
+
     let mut file = fs::OpenOptions::new()
         .write(true)
         .truncate(false)
@@ -542,6 +656,9 @@ pub(crate) async fn upload_chunk(
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| AppError::BadRequest(e.to_string()))?;
         file.write_all(&chunk).await?;
+        if let Some(hasher) = streaming_hash.as_mut() {
+            hasher.update(&chunk);
+        }
         written = written.saturating_add(chunk.len() as u64);
     }
     if expected_length.is_some_and(|n| n != written) {
@@ -551,7 +668,7 @@ pub(crate) async fn upload_chunk(
     }
     file.flush().await?;
     let new_received = received.saturating_add(written);
-    info!(
+    debug!(
         upload_id = %upload_id,
         offset,
         bytes_received = written,
@@ -571,9 +688,17 @@ pub(crate) async fn upload_chunk(
     }
 
     if new_received > total {
+        if let Ok(mut guard) = state.upload_hashers.lock() {
+            guard.remove(&upload_id);
+        }
         return Err(AppError::BadRequest("Upload exceeds declared size".into()));
     }
     if new_received < total {
+        if let Some(hasher) = streaming_hash
+            && let Ok(mut guard) = state.upload_hashers.lock()
+        {
+            guard.insert(upload_id, hasher);
+        }
         sqlx::query("UPDATE upload_jobs SET bytes_received=$1,size_bytes=$1,status='receiving',updated_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=$2 AND user_id=$3")
             .bind(new_received as i64).bind(upload_id).bind(user_id).execute(&state.db).await?;
         return Ok(Json(
@@ -581,8 +706,16 @@ pub(crate) async fn upload_chunk(
         ));
     }
 
-    // The file is complete: verify it, then move it into place atomically.
-    let checksum = sha256_file(&staging).await?;
+    // The file is complete: use the streaming checksum when available. A
+    // resumed transfer without a live hasher is the only case that re-reads
+    // the staged file once.
+    if let Ok(mut guard) = state.upload_hashers.lock() {
+        guard.remove(&upload_id);
+    }
+    let checksum = match streaming_hash {
+        Some(hasher) => format!("{:x}", hasher.finalize()),
+        None => sha256_file(&staging).await?,
+    };
     if let Err(e) = replace_file(&staging, &absolute).await {
         sqlx::query("UPDATE upload_jobs SET status='failed',last_error=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3")
             .bind(e.to_string()).bind(upload_id).bind(user_id).execute(&state.db).await?;
@@ -632,6 +765,9 @@ pub(crate) async fn cancel_upload(
     let absolute = user_root(&state, user_id).join(&relative);
     let staging = staging_path(&absolute, &upload_id);
     let _ = fs::remove_file(&staging).await;
+    if let Ok(mut guard) = state.upload_hashers.lock() {
+        guard.remove(&upload_id);
+    }
     sqlx::query("UPDATE upload_jobs SET status='failed',last_error='cancelled',updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND user_id=$2")
         .bind(upload_id)
         .bind(user_id)
@@ -745,17 +881,15 @@ pub(crate) async fn cleanup_stale_uploads(
     root: &Path,
     ttl_hours: i64,
 ) -> Result<(), std::io::Error> {
-    let live: Vec<String> = sqlx::query(
+    // HashSet lookups keep orphan cleanup O(1) per staging file even when a
+    // busy server has thousands of live transfers.
+    let live: HashSet<Uuid> = sqlx::query(
         "SELECT id FROM upload_jobs WHERE status IN ('receiving','staging') AND updated_at > datetime('now', ?)",
     )
     .bind(format!("-{ttl_hours} hours"))
     .fetch_all(db)
     .await
-    .map(|rows| {
-        rows.into_iter()
-            .map(|r| r.get::<Uuid, _>("id").to_string())
-            .collect()
-    })
+    .map(|rows| rows.into_iter().map(|r| r.get::<Uuid, _>("id")).collect())
     .unwrap_or_default();
 
     let mut stack = vec![root.to_path_buf()];
@@ -782,7 +916,7 @@ pub(crate) async fn cleanup_stale_uploads(
                 continue;
             }
             let keep = staging_upload_id(&name)
-                .map(|id| live.iter().any(|l| l == &id.to_string()))
+                .map(|id| live.contains(&id))
                 .unwrap_or(false);
             if !keep {
                 let _ = fs::remove_file(path).await;
@@ -801,6 +935,7 @@ pub(crate) async fn sweep_expired_uploads(
     db: &SqlitePool,
     root: &Path,
     ttl_hours: i64,
+    hashers: &std::sync::Mutex<HashMap<Uuid, Sha256>>,
 ) -> Result<u64, Box<dyn std::error::Error>> {
     let rows = sqlx::query(
         "SELECT id, user_id, path FROM upload_jobs WHERE status IN ('receiving','staging') AND updated_at <= datetime('now', ?)",
@@ -818,6 +953,9 @@ pub(crate) async fn sweep_expired_uploads(
             let staging = staging_path(&absolute, &id);
             let _ = fs::remove_file(&staging).await;
         }
+        if let Ok(mut guard) = hashers.lock() {
+            guard.remove(&id);
+        }
         sqlx::query("UPDATE upload_jobs SET status='failed',last_error='expired',updated_at=CURRENT_TIMESTAMP WHERE id=$1")
             .bind(id)
             .execute(db)
@@ -829,6 +967,9 @@ pub(crate) async fn sweep_expired_uploads(
         .bind(format!("-{ttl_hours} hours"))
         .execute(db)
         .await?;
+    // A crash can leave a staging file whose job row was never written or was
+    // deleted. Those orphans have no live/recent job, so remove them too.
+    cleanup_stale_uploads(db, root, ttl_hours).await?;
     Ok(expired)
 }
 
@@ -842,7 +983,13 @@ mod tests {
         let locks: UploadLocks = Arc::new(std::sync::Mutex::new(HashMap::new()));
         let id = Uuid::new_v4();
         let lock = Arc::new(tokio::sync::Mutex::new(()));
-        locks.lock().unwrap().insert(id, lock.clone());
+        locks.lock().unwrap().insert(
+            id,
+            TimedUploadLock {
+                lock: lock.clone(),
+                last_used: Instant::now(),
+            },
+        );
         let guard = UploadLockGuard {
             locks: locks.clone(),
             upload_id: id,
@@ -858,7 +1005,13 @@ mod tests {
         let locks: UploadLocks = Arc::new(std::sync::Mutex::new(HashMap::new()));
         let id = Uuid::new_v4();
         let lock = Arc::new(tokio::sync::Mutex::new(()));
-        locks.lock().unwrap().insert(id, lock.clone());
+        locks.lock().unwrap().insert(
+            id,
+            TimedUploadLock {
+                lock: lock.clone(),
+                last_used: Instant::now(),
+            },
+        );
         let waiter = lock.clone();
         let first = UploadLockGuard {
             locks: locks.clone(),
@@ -874,6 +1027,21 @@ mod tests {
         };
         drop(second);
         assert!(!locks.lock().unwrap().contains_key(&id));
+    }
+
+    #[test]
+    fn idle_upload_locks_are_pruned() {
+        let locks: UploadLocks = Arc::new(std::sync::Mutex::new(HashMap::new()));
+        let id = Uuid::new_v4();
+        locks.lock().unwrap().insert(
+            id,
+            TimedUploadLock {
+                lock: Arc::new(tokio::sync::Mutex::new(())),
+                last_used: Instant::now() - Duration::from_secs(3600),
+            },
+        );
+        assert_eq!(prune_idle_upload_locks(&locks, Duration::from_secs(60)), 1);
+        assert!(locks.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -920,5 +1088,85 @@ mod tests {
         let target = Path::new("/srv/user/docs/report.pdf");
         let staging = staging_path(target, &Uuid::new_v4());
         assert!(staging.file_name().unwrap().to_string_lossy().len() > 40);
+    }
+
+    #[tokio::test]
+    async fn a_streaming_hash_matches_a_file_hash() {
+        let dir = std::env::temp_dir().join(format!("nexadrive-hash-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).await.unwrap();
+        let file = dir.join("blob.bin");
+        let mut expected = Sha256::new();
+        for part in [&b"hello "[..], &b"streaming "[..], &b"world"[..]] {
+            fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&file)
+                .await
+                .unwrap()
+                .write_all(part)
+                .await
+                .unwrap();
+            expected.update(part);
+        }
+        let mut streamed = StreamingHasher::new();
+        streamed.update(b"hello ");
+        streamed.update(b"streaming ");
+        streamed.update(b"world");
+        let bytes = streamed.bytes;
+        let hash = streamed.finish();
+        assert_eq!(hash, format!("{:x}", expected.finalize()));
+        assert_eq!(bytes, fs::metadata(&file).await.unwrap().len());
+        assert_eq!(hash, sha256_file(&file).await.unwrap());
+        let _ = fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn orphan_staging_files_are_removed_while_live_ones_are_kept() {
+        use sqlx::sqlite::SqlitePoolOptions;
+
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE TABLE upload_jobs (id UUID PRIMARY KEY, status TEXT, updated_at TIMESTAMPTZ)",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!("nexadrive-orphans-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).await.unwrap();
+
+        let live = Uuid::new_v4();
+        let orphan = Uuid::new_v4();
+        sqlx::query("INSERT INTO upload_jobs (id,status,updated_at) VALUES ($1,'receiving',CURRENT_TIMESTAMP)")
+            .bind(live)
+            .execute(&db)
+            .await
+            .unwrap();
+        let live_staging = staging_path(&dir.join("live.bin"), &live);
+        let orphan_staging = staging_path(&dir.join("orphan.bin"), &orphan);
+        fs::write(&live_staging, b"live").await.unwrap();
+        fs::write(&orphan_staging, b"orphan").await.unwrap();
+
+        cleanup_stale_uploads(&db, &dir, 24).await.unwrap();
+        assert!(fs::try_exists(&live_staging).await.unwrap());
+        assert!(!fs::try_exists(&orphan_staging).await.unwrap());
+        let _ = fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn exhausted_upload_slots_are_shed() {
+        let slots = Arc::new(Semaphore::new(1));
+        let _permit = slots.clone().acquire_owned().await.unwrap();
+        let result = acquire_upload_slot_with_timeout(&slots, Duration::from_millis(10)).await;
+        assert!(matches!(result, Err(AppError::ServiceUnavailable)));
+        drop(_permit);
+        assert!(
+            acquire_upload_slot_with_timeout(&slots, Duration::from_millis(10))
+                .await
+                .is_ok()
+        );
     }
 }

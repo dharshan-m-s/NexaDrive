@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,7 @@ import '../../../../core/design/app_typography.dart';
 import '../../../../core/models/file_entry.dart';
 import '../../../../core/utils/format.dart';
 import '../../../../services/api.dart';
+import '../../../../services/temp_cleanup.dart';
 import '../../widgets/nexa_components.dart';
 
 /// In-app text reader for .txt/.md/.log/.json and source files.
@@ -46,6 +48,7 @@ class _TextViewerScreenState extends State<TextViewerScreen> {
       temporary = File(
         '${directory.path}/nexadrive-text-${DateTime.now().microsecondsSinceEpoch}.tmp',
       );
+      await TempCleanup.track(temporary.path);
       // Stream the response to disk first so a unexpectedly large file cannot
       // fill the Dart heap before its actual size is checked.
       await widget.api.downloadToFile(widget.file.path, temporary.path);
@@ -65,9 +68,11 @@ class _TextViewerScreenState extends State<TextViewerScreen> {
       if (!mounted) return;
       setState(() => _error = e.toString());
     } finally {
+      final path = temporary?.path;
       try {
         await temporary?.delete();
       } catch (_) {}
+      if (path != null) unawaited(TempCleanup.forget(path));
     }
   }
 
