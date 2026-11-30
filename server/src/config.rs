@@ -1,4 +1,7 @@
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 /// All environment-driven configuration, read once at startup.
 ///
@@ -86,6 +89,17 @@ where
         .unwrap_or(default)
 }
 
+/// Scratch files live beside `STORAGE_ROOT`, not inside it, so backups never
+/// archive regenerable previews. For the installed service this resolves to
+/// `$NEXADRIVE_HOME/temp/thumbnails`, which is already writable under
+/// `ProtectSystem=strict`.
+fn default_thumbnail_temp_dir(storage_root: &Path) -> PathBuf {
+    match storage_root.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join("temp/thumbnails"),
+        _ => PathBuf::from("temp/thumbnails"),
+    }
+}
+
 impl Config {
     pub(crate) fn from_env() -> Self {
         let console_bind_addr = std::env::var("CONSOLE_BIND_ADDR")
@@ -93,12 +107,15 @@ impl Config {
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| "127.0.0.1:8090".into());
+        let storage_root =
+            PathBuf::from(std::env::var("STORAGE_ROOT").unwrap_or_else(|_| "./storage".into()));
+        let thumbnail_temp_dir = std::env::var("THUMBNAIL_TEMP_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| default_thumbnail_temp_dir(&storage_root));
         Self {
             database_path: std::env::var("DATABASE_PATH")
                 .unwrap_or_else(|_| "./data/nexadrive.db".into()),
-            storage_root: PathBuf::from(
-                std::env::var("STORAGE_ROOT").unwrap_or_else(|_| "./storage".into()),
-            ),
+            storage_root,
             bind_addr: std::env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".into()),
             public_url: std::env::var("PUBLIC_URL")
                 .ok()
@@ -147,9 +164,7 @@ impl Config {
                 64,
                 4096,
             ) as u64,
-            thumbnail_temp_dir: PathBuf::from(
-                std::env::var("THUMBNAIL_TEMP_DIR").unwrap_or_else(|_| "./temp/thumbnails".into()),
-            ),
+            thumbnail_temp_dir,
             thumb_cache_ttl: Duration::from_secs(parse_bounded(
                 std::env::var("THUMB_CACHE_TTL_SECONDS").ok(),
                 600,
@@ -282,5 +297,17 @@ mod tests {
         assert!(!is_loopback_bind("[::]:8090"));
         assert!(!is_loopback_bind("example.com:8090"));
         assert!(!is_loopback_bind("8090"));
+    }
+
+    #[test]
+    fn thumbnail_scratch_defaults_beside_storage_root() {
+        assert_eq!(
+            default_thumbnail_temp_dir(&PathBuf::from("./storage")),
+            PathBuf::from("./temp/thumbnails")
+        );
+        assert_eq!(
+            default_thumbnail_temp_dir(&PathBuf::from("/opt/nexadrive/storage")),
+            PathBuf::from("/opt/nexadrive/temp/thumbnails")
+        );
     }
 }
