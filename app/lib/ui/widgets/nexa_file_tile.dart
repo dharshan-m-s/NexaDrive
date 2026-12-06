@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
+import '../../core/design/app_motion.dart';
 import '../../core/design/app_typography.dart';
 import '../../core/models/file_entry.dart';
 import '../../core/utils/format.dart';
@@ -168,8 +169,9 @@ class _FileLeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget artwork;
     if (thumbnail != null) {
-      return ClipRRect(
+      artwork = ClipRRect(
         borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
         child: Image.memory(
           thumbnail!,
@@ -184,8 +186,17 @@ class _FileLeading extends StatelessWidget {
           errorBuilder: (_, __, ___) => _glyph(context),
         ),
       );
+    } else {
+      artwork = _glyph(context);
     }
-    return _glyph(context);
+    // Crossfade between the glyph placeholder and the loaded preview so a
+    // lazily loaded thumbnail appears smoothly instead of popping in.
+    return AnimatedSwitcher(
+      duration: AppMotion.fast,
+      switchInCurve: AppMotion.enter,
+      switchOutCurve: AppMotion.exit,
+      child: artwork,
+    );
   }
 
   Widget _glyph(BuildContext context) => SizedBox(
@@ -317,16 +328,21 @@ class NexaFileGridTile extends StatelessWidget {
                         borderRadius: BorderRadius.circular(
                           AppDimens.radiusStandard,
                         ),
-                        child: hasPreview
-                            ? Image.memory(
-                                thumbnail!,
-                                fit: BoxFit.cover,
-                                cacheWidth: _gridDecodeWidth(context).round(),
-                                gaplessPlayback: true,
-                                errorBuilder: (_, __, ___) =>
-                                    _previewArtwork(context),
-                              )
-                            : _previewArtwork(context),
+                        child: AnimatedSwitcher(
+                          duration: AppMotion.fast,
+                          switchInCurve: AppMotion.enter,
+                          switchOutCurve: AppMotion.exit,
+                          child: hasPreview
+                              ? Image.memory(
+                                  thumbnail!,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: _gridDecodeWidth(context).round(),
+                                  gaplessPlayback: true,
+                                  errorBuilder: (_, __, ___) =>
+                                      _previewArtwork(context),
+                                )
+                              : _previewArtwork(context),
+                        ),
                       ),
                     ),
                     if (selected)

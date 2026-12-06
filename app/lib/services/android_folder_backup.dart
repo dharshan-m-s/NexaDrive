@@ -351,26 +351,76 @@ class AndroidFolderBackup {
     }
   }
 
+  /// Lists a stored folder source, re-asking for access when the stored SAF
+  /// tree is no longer readable (the user revoked the grant in settings or
+  /// denied the original picker).
+  ///
+  /// A missing tree used to fail the whole sync. Now the folder is re-picked
+  /// through the system picker — which asks for permission again — and the
+  /// stored record is updated to the new tree URI. Returns null only when
+  /// the re-selection is cancelled.
+  Future<({String uri, Map<String, dynamic> payload})?> _listFolderSource(
+    String uri,
+  ) async {
+    Map<String, dynamic>? payload;
+    try {
+      payload = await _channel.invokeMapMethod<String, dynamic>(
+        'listFolder',
+        <String, Object>{'uri': uri},
+      );
+    } catch (_) {
+      // The stored tree can no longer be read (for example the user revoked
+      // its permission in settings). Fall through to the re-pick below.
+    }
+    if (payload != null && payload['files'] is List) {
+      return (uri: uri, payload: payload);
+    }
+    final newUri = await _channel.invokeMethod<String>('pickFolder');
+    if (newUri == null || newUri.isEmpty) return null;
+    await _replaceFolderUri(uri, newUri);
+    Map<String, dynamic>? retry;
+    try {
+      retry = await _channel.invokeMapMethod<String, dynamic>(
+        'listFolder',
+        <String, Object>{'uri': newUri},
+      );
+    } catch (_) {
+      // The re-picked tree could not be listed either.
+      return null;
+    }
+    if (retry == null || retry['files'] is! List) return null;
+    return (uri: newUri, payload: retry);
+  }
+
+  /// Replaces a stored folder record's URI after a re-pick, so later syncs
+  /// and the Sync Center read the new tree.
+  Future<void> _replaceFolderUri(String oldUri, String newUri) async {
+    final records = List<Map<String, String>>.of(await folderRecords());
+    final index = records.indexWhere((entry) => entry['uri'] == oldUri);
+    if (index < 0) return;
+    records[index] = {...records[index], 'uri': newUri};
+    await _saveFolderRecords(records);
+  }
+
   Future<({int uploaded, int checked, int errors})> _syncOneFolder({
     required Map<String, String> folder,
     required Map<String, Map<String, dynamic>> state,
     required Set<String> createdFolders,
     required void Function(String)? onProgress,
   }) async {
-    final uri = folder['uri']!;
+    final folderUri = folder['uri']!;
     final sourceName = folder['name']!;
     final rootName = folder['remoteName']!;
     onProgress?.call('Scanning $sourceName…');
-    final payload = await _channel.invokeMapMethod<String, dynamic>(
-      'listFolder',
-      <String, Object>{'uri': uri},
-    );
-    if (payload == null || payload['files'] is! List) {
+    final source = await _listFolderSource(folderUri);
+    if (source == null) {
       throw StateError(
         '“$sourceName” is no longer accessible. Remove it and add it again.',
       );
     }
-    final rawFiles = payload['files'] as List;
+    // The uri may have been re-picked if the stored tree lost its permission.
+    final uri = source.uri;
+    final rawFiles = source.payload['files'] as List;
     await _ensureRemoteFolder(rootName, createdFolders);
     var uploaded = 0;
     var errors = 0;

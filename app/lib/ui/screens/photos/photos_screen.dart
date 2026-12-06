@@ -276,7 +276,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
     // Interactive pinching is inverted relative to layout density: fingers
     // coming together (scale < 1) reveal more columns, spreading shows fewer.
     if (!scale.isFinite || scale <= 0) return;
-    final columns = NexaGridLayout.clamp((base / scale).round());
+    final columns = NexaGridLayout.columnsFor(base, scale);
     if (columns == _gridColumns) return;
     setState(() => _gridColumns = columns);
     AppHaptics.selection();

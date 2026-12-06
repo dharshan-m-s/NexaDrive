@@ -31,6 +31,7 @@ import '../../widgets/nexa_file_glyph.dart';
 import '../../widgets/nexa_file_tile.dart';
 import '../../widgets/nexa_layout_picker.dart';
 import '../../widgets/nexa_loading_state.dart';
+import '../../widgets/nexa_motion.dart';
 import '../../widgets/nexa_page.dart';
 import '../../widgets/nexa_scroll_aware_header.dart';
 import '../../widgets/nexa_sheet.dart';
@@ -128,6 +129,11 @@ class _FilesScreenState extends State<FilesScreen> {
   bool _thumbRefreshScheduled = false;
   bool _isScrolling = false;
 
+  /// Bumped whenever the loaded folder's thumbnail state is disposed, so
+  /// in-flight thumbnail loads for the folder that was left are dropped
+  /// instead of being cached for a folder that no longer exists.
+  int _thumbGeneration = 0;
+
   @override
   void initState() {
     super.initState();
@@ -141,6 +147,7 @@ class _FilesScreenState extends State<FilesScreen> {
   @override
   void dispose() {
     _selectionAutoScroller?.stopAutoScroll();
+    _clearFolderThumbs();
     _busyDownloads.clear();
     _loadingThumbs.clear();
     super.dispose();
@@ -202,21 +209,67 @@ class _FilesScreenState extends State<FilesScreen> {
     }
   }
 
+  /// How many previewable tiles are primed as soon as a folder loads, so
+  /// the first screenful paints without waiting for scroll frames.
+  static const int _thumbPrimeWindow = 12;
+
+  bool _isPreviewable(FileEntry entry) =>
+      entry.category == Category.image ||
+      entry.category == Category.video ||
+      entry.category == Category.pdf;
+
   void _prefetchThumbnails() {
     // Images, videos and PDFs all have bounded server-rendered previews.
     // Audio, documents and folders keep their glyph treatment.
-    final previewable = _items
-        .where(
-          (e) =>
-              e.category == Category.image ||
-              e.category == Category.video ||
-              e.category == Category.pdf,
-        )
-        .take(60)
-        .toList(growable: false);
-    for (final entry in previewable) {
-      unawaited(_ensureThumb(entry));
+    //
+    // Only a small window is primed here; the rest load lazily as tiles
+    // scroll into view (see [_primeThumbFor]), so a folder with many
+    // pictures does not fire every preview request at once.
+    var primed = 0;
+    for (final entry in _items) {
+      if (primed >= _thumbPrimeWindow) break;
+      if (_isPreviewable(entry)) {
+        unawaited(_ensureThumb(entry));
+        primed++;
+      }
     }
+  }
+
+  /// Asks the pipeline to load [entry]'s preview. Tiles call this for the
+  /// entries they build, so scrolling a folder loads every remaining
+  /// picture on demand instead of showing a fixed subset.
+  void _primeThumbFor(FileEntry entry) {
+    if (!_isPreviewable(entry)) return;
+    unawaited(_ensureThumb(entry));
+  }
+
+  /// Disposes the thumbnail state of the folder currently loaded.
+  ///
+  /// In-memory preview bytes for the folder we are leaving are dropped
+  /// (the disk-backed thumbnail cache still serves them if the folder is
+  /// opened again), and in-flight requests for those paths are invalidated
+  /// so they cannot repopulate the cache after the folder was left.
+  void _clearFolderThumbs() {
+    _thumbGeneration++;
+    for (final entry in _items) {
+      final path = entry.path;
+      _images.forgetPath(path);
+      _noThumbnail.remove(path);
+      _loadingThumbs.remove(path);
+      _thumbKeys.remove(path);
+    }
+    _noThumbnail.clear();
+    _loadingThumbs.clear();
+    _thumbKeys.clear();
+  }
+
+  /// Moves to [path] and loads it. Leaving the previous folder disposes
+  /// its thumbnails so the app stays lightweight.
+  void _navigateToPath(String path) {
+    if (path == _path) return;
+    _clearFolderThumbs();
+    setState(() => _path = path);
+    load();
   }
 
   ImageKey _thumbKey(FileEntry entry) => _thumbKeys.putIfAbsent(
@@ -248,8 +301,15 @@ class _FilesScreenState extends State<FilesScreen> {
     final key = _thumbKey(entry);
     if (_images.peekThumbnail(key) != null) return;
     _loadingThumbs.add(entry.path);
+    final generation = _thumbGeneration;
     try {
       await _images.thumbnail(key);
+      if (generation != _thumbGeneration) {
+        // The folder was left while this preview was in flight. Drop the
+        // orphaned bytes so leaving a folder really disposes its previews.
+        _images.forgetPath(entry.path);
+        return;
+      }
       _scheduleThumbRefresh();
     } on ThumbnailUnavailable {
       if (mounted) {
@@ -578,6 +638,7 @@ class _FilesScreenState extends State<FilesScreen> {
     }
     if (_hoveredEntry?.path == item.path) return;
     setState(() => _hoveredEntry = item);
+    _primeThumbFor(item);
   }
 
   void _toast(String message) {
@@ -692,7 +753,7 @@ class _FilesScreenState extends State<FilesScreen> {
     // Interactive pinching is inverted relative to layout density: fingers
     // coming together (scale < 1) reveal more columns, spreading shows fewer.
     if (!scale.isFinite || scale <= 0) return;
-    final columns = NexaGridLayout.clamp((base / scale).round());
+    final columns = NexaGridLayout.columnsFor(base, scale);
     if (columns == _gridColumns) return;
     setState(() => _gridColumns = columns);
     AppHaptics.selection();
@@ -935,8 +996,7 @@ class _FilesScreenState extends State<FilesScreen> {
     }
     if (_path.isNotEmpty) {
       final slash = _path.lastIndexOf('/');
-      setState(() => _path = slash < 0 ? '' : _path.substring(0, slash));
-      load();
+      _navigateToPath(slash < 0 ? '' : _path.substring(0, slash));
       return true;
     }
     widget.onBackAtRoot?.call();
@@ -949,8 +1009,7 @@ class _FilesScreenState extends State<FilesScreen> {
       return;
     }
     if (entry.isFolder) {
-      setState(() => _path = entry.path);
-      load();
+      _navigateToPath(entry.path);
       return;
     }
     _openFile(entry);
@@ -1623,12 +1682,7 @@ class _FilesScreenState extends State<FilesScreen> {
               selecting: _selecting,
               selectedCount: _selected.length,
               accent: Theme.of(context).colorScheme.primary,
-              onBackToRoot: _path.isEmpty
-                  ? null
-                  : () {
-                      setState(() => _path = '');
-                      load();
-                    },
+              onBackToRoot: _path.isEmpty ? null : () => _navigateToPath(''),
               onExitSelection: _exitSelection,
               onToggleView: () => _setGrid(!_grid),
               isGrid: _grid,
@@ -1673,10 +1727,7 @@ class _FilesScreenState extends State<FilesScreen> {
               _Breadcrumb(
                 path: _path,
                 accent: Theme.of(context).colorScheme.primary,
-                onBreadcrumb: (p) {
-                  setState(() => _path = p);
-                  load();
-                },
+                onBreadcrumb: (p) => _navigateToPath(p),
               ),
             if (!_selecting && !_loading && _error == null && _items.isNotEmpty)
               _FileFilterBar(
@@ -1848,17 +1899,23 @@ class _FilesScreenState extends State<FilesScreen> {
             itemCount: sorted.length,
             itemBuilder: (context, index) {
               final entry = sorted[index];
-              return NexaFileGridTile(
-                key: _keyForFileCell(entry.path, grid: true),
-                entry: entry,
-                thumbnail: _thumbFor(entry),
-                selected: _selected.contains(entry.path),
-                selecting: _selecting,
-                onTap: _handleEntryTap,
-                onLongPress: () => _beginDragSelection(entry.path),
-                onSecondaryTap: (item) => _showFileMenu(context, item),
-                onHoverEnter: _setHoveredEntry,
-                onHoverExit: () => _setHoveredEntry(null),
+              // Sliver grids build only visible (and cache-extent) items, so
+              // this starts each picture's preview the first time its tile
+              // scrolls into view.
+              _primeThumbFor(entry);
+              return NexaElasticPress(
+                child: NexaFileGridTile(
+                  key: _keyForFileCell(entry.path, grid: true),
+                  entry: entry,
+                  thumbnail: _thumbFor(entry),
+                  selected: _selected.contains(entry.path),
+                  selecting: _selecting,
+                  onTap: _handleEntryTap,
+                  onLongPress: () => _beginDragSelection(entry.path),
+                  onSecondaryTap: (item) => _showFileMenu(context, item),
+                  onHoverEnter: _setHoveredEntry,
+                  onHoverExit: () => _setHoveredEntry(null),
+                ),
               );
             },
           ),
@@ -1896,29 +1953,34 @@ class _FilesScreenState extends State<FilesScreen> {
           itemCount: section.$2.length,
           itemBuilder: (context, index) {
             final entry = section.$2[index];
+            _primeThumbFor(entry);
             final selected = _selected.contains(entry.path);
-            return NexaFileTile(
-              key: _keyForFileCell(entry.path, grid: false),
-              entry: entry,
-              thumbnail: _thumbFor(entry),
-              selected: selected,
-              selecting: _selecting,
-              onTap: _handleEntryTap,
-              onLongPress: () => _beginDragSelection(entry.path),
-              onSecondaryTap: (item) => _showFileMenu(context, item),
-              onHoverEnter: _setHoveredEntry,
-              onHoverExit: () => _setHoveredEntry(null),
-              onSelectToggle: () => _toggleSelect(entry.path),
-              trailing: _selecting
-                  ? null
-                  : IconButton(
-                      tooltip: 'More options',
-                      icon: Icon(
-                        Icons.more_horiz_rounded,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+            return NexaElasticPress(
+              scale: false,
+              tintColor: Theme.of(context).colorScheme.primaryContainer,
+              child: NexaFileTile(
+                key: _keyForFileCell(entry.path, grid: false),
+                entry: entry,
+                thumbnail: _thumbFor(entry),
+                selected: selected,
+                selecting: _selecting,
+                onTap: _handleEntryTap,
+                onLongPress: () => _beginDragSelection(entry.path),
+                onSecondaryTap: (item) => _showFileMenu(context, item),
+                onHoverEnter: _setHoveredEntry,
+                onHoverExit: () => _setHoveredEntry(null),
+                onSelectToggle: () => _toggleSelect(entry.path),
+                trailing: _selecting
+                    ? null
+                    : IconButton(
+                        tooltip: 'More options',
+                        icon: Icon(
+                          Icons.more_horiz_rounded,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                        onPressed: () => _showFileMenu(context, entry),
                       ),
-                      onPressed: () => _showFileMenu(context, entry),
-                    ),
+              ),
             );
           },
           separatorBuilder: (context, index) => Divider(

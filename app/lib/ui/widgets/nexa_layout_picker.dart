@@ -15,6 +15,19 @@ abstract final class NexaGridLayout {
 
   static String label(int columns) =>
       columns == 1 ? '1 column' : '$columns columns';
+
+  /// Maps a pinch [scale] back to a column count from the [base] captured
+  /// when the gesture started.
+  ///
+  /// One shared code path for every pinch (Files, Photos) so zooming out and
+  /// in lands on the same column counts everywhere; the ratio is rounded
+  /// before clamping, so a column count only changes when the rounded
+  /// target actually changes.
+  static int columnsFor(double base, double scale) {
+    final ratio = base / scale;
+    if (!ratio.isFinite) return maxColumns;
+    return clamp(ratio.round());
+  }
 }
 
 /// Presents the same calm, direct layout control everywhere a grid appears.
