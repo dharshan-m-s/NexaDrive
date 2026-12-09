@@ -180,9 +180,11 @@ const THUMB_TOOL_TIMEOUT: Duration = Duration::from_secs(20);
 const THUMB_TOOL_MAX_STDOUT: usize = 8 * 1024 * 1024;
 /// Decoders are given real limits. A hostile image must not be able to claim
 /// gigapixel dimensions and allocate until the process dies.
-const THUMB_MAX_SOURCE_DIMENSION: u32 = 8192;
-const THUMB_MAX_SOURCE_PIXELS: u64 = 16_000_000;
-const THUMB_MAX_DECODE_BYTES: u64 = 96 * 1024 * 1024;
+const THUMB_MAX_SOURCE_DIMENSION: u32 = 16384;
+// ~67M pixels: the largest RGB buffer this budget can hold
+// (67,108,864 * 3 bytes <= THUMB_MAX_DECODE_BYTES).
+const THUMB_MAX_SOURCE_PIXELS: u64 = 67_108_864;
+const THUMB_MAX_DECODE_BYTES: u64 = 256 * 1024 * 1024;
 fn thumbnail_limits() -> Limits {
     let mut limits = Limits::default();
     limits.max_image_width = Some(THUMB_MAX_SOURCE_DIMENSION);
@@ -192,10 +194,13 @@ fn thumbnail_limits() -> Limits {
 }
 
 fn check_decoded_size(img: &image::DynamicImage) -> Result<(), AppError> {
-    let pixels = u64::from(img.width()).saturating_mul(u64::from(img.height()));
-    if img.width() > THUMB_MAX_SOURCE_DIMENSION
-        || img.height() > THUMB_MAX_SOURCE_DIMENSION
-        || pixels > THUMB_MAX_SOURCE_PIXELS
+    check_decoded_dimensions(img.width(), img.height())
+}
+
+fn check_decoded_dimensions(width: u32, height: u32) -> Result<(), AppError> {
+    if width > THUMB_MAX_SOURCE_DIMENSION
+        || height > THUMB_MAX_SOURCE_DIMENSION
+        || u64::from(width).saturating_mul(u64::from(height)) > THUMB_MAX_SOURCE_PIXELS
     {
         return Err(AppError::UnsupportedMedia);
     }
@@ -378,10 +383,21 @@ pub(crate) async fn thumbnail(
     Ok(thumb_response(bytes))
 }
 
+/// Produces a photo thumbnail, falling back to an external scale-down for
+/// images the in-process decoder refuses (beyond the hard limits), so any
+/// image still gets a bounded thumbnail.
+async fn photo_thumbnail(path: &Path, max: u32) -> Result<Arc<[u8]>, AppError> {
+    match photo_thumbnail_inprocess(path, max).await {
+        Ok(bytes) => Ok(bytes),
+        Err(AppError::UnsupportedMedia) => photo_thumbnail_scaled(path, max).await,
+        Err(error) => Err(error),
+    }
+}
+
 /// Decodes a photo with hard limits and encodes the preview off the async
 /// runtime. Phone photos carry EXIF orientation, which must be applied before
 /// the thumbnail is cut.
-async fn photo_thumbnail(path: &Path, max: u32) -> Result<Arc<[u8]>, AppError> {
+async fn photo_thumbnail_inprocess(path: &Path, max: u32) -> Result<Arc<[u8]>, AppError> {
     let path = path.to_path_buf();
     tokio::task::spawn_blocking(move || {
         let mut reader = ImageReader::open(&path).map_err(|_| AppError::UnsupportedMedia)?;
@@ -399,6 +415,27 @@ async fn photo_thumbnail(path: &Path, max: u32) -> Result<Arc<[u8]>, AppError> {
     })
     .await
     .map_err(|_| AppError::Internal)?
+}
+
+/// Scales a photo that exceeds the in-process decode limits down with an
+/// external tool. The tool writes a bounded JPEG to stdout, so a huge source
+/// costs a small thumbnail instead of a full decode of the original.
+async fn photo_thumbnail_scaled(path: &Path, max: u32) -> Result<Arc<[u8]>, AppError> {
+    let mut args: Vec<String> = Vec::new();
+    args.push(path.to_string_lossy().into_owned());
+    args.push("-resize".to_string());
+    args.push(format!("{max}x{max}"));
+    args.push("-quality".to_string());
+    args.push("84".to_string());
+    args.push("-format".to_string());
+    args.push("jpeg".to_string());
+    args.push("-".to_string());
+    let refs: Vec<&str> = args.iter().map(|arg| arg.as_str()).collect();
+    let (status, bytes) = run_preview_tool("convert", &refs).await?;
+    if !status.success() {
+        return Err(AppError::UnsupportedMedia);
+    }
+    Ok(Arc::from(bytes))
 }
 
 fn encode_thumbnail(
@@ -596,10 +633,13 @@ mod tests {
 
     #[test]
     fn decoded_images_are_bounded_before_encoding() {
-        let wide = image::DynamicImage::new_rgb8(THUMB_MAX_SOURCE_DIMENSION + 1, 1);
-        assert!(check_decoded_size(&wide).is_err());
-        let huge = image::DynamicImage::new_rgb8(5000, 5000);
-        assert!(check_decoded_size(&huge).is_err());
+        assert!(check_decoded_dimensions(THUMB_MAX_SOURCE_DIMENSION + 1, 1).is_err());
+        assert!(check_decoded_dimensions(1, THUMB_MAX_SOURCE_DIMENSION + 1).is_err());
+        // 5000x5000 = 25M pixels and 8000x6000 = 48M pixels are now allowed.
+        assert!(check_decoded_dimensions(5000, 5000).is_ok());
+        assert!(check_decoded_dimensions(8000, 6000).is_ok());
+        // 9000x7500 = 67.5M pixels exceeds the pixel budget.
+        assert!(check_decoded_dimensions(9000, 7500).is_err());
         let fine = image::DynamicImage::new_rgb8(2048, 2048);
         assert!(check_decoded_size(&fine).is_ok());
     }
