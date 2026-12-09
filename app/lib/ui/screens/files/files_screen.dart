@@ -209,10 +209,6 @@ class _FilesScreenState extends State<FilesScreen> {
     }
   }
 
-  /// How many previewable tiles are primed as soon as a folder loads, so
-  /// the first screenful paints without waiting for scroll frames.
-  static const int _thumbPrimeWindow = 12;
-
   bool _isPreviewable(FileEntry entry) =>
       entry.category == Category.image ||
       entry.category == Category.video ||
@@ -222,15 +218,12 @@ class _FilesScreenState extends State<FilesScreen> {
     // Images, videos and PDFs all have bounded server-rendered previews.
     // Audio, documents and folders keep their glyph treatment.
     //
-    // Only a small window is primed here; the rest load lazily as tiles
-    // scroll into view (see [_primeThumbFor]), so a folder with many
-    // pictures does not fire every preview request at once.
-    var primed = 0;
+    // Every previewable entry is primed here, so a folder shows thumbnails
+    // without waiting for scroll frames; tiles also start their own
+    // preview when they scroll into view (see [_primeThumbFor]).
     for (final entry in _items) {
-      if (primed >= _thumbPrimeWindow) break;
       if (_isPreviewable(entry)) {
         unawaited(_ensureThumb(entry));
-        primed++;
       }
     }
   }
