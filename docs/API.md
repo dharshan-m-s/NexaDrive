@@ -191,11 +191,12 @@ is served with `Content-Disposition: inline`. HTML, SVG and JavaScript are alway
 ### GET `/api/files/thumbnail?path=&max=`
 
 Server-generated JPEG preview for images, videos and PDFs. Images are decoded
-in-process; video and PDF previews require optional `ffmpeg` / `pdftoppm` on the
-server and render the first frame/page. Returns `415` when no preview can be
-produced (unsupported format, missing tool or decode failure), so the client can
-fall back to a type glyph. Thumbnails are the one response allowed private
-browser caching.
+in-process; images beyond the decode budget are scaled down with optional
+ImageMagick (`convert`). Video and PDF previews require optional `ffmpeg` /
+`pdftoppm` on the server and render the first frame/page. Returns `415` when
+no preview can be produced (unsupported format, missing tool or decode
+failure), so the client can fall back to a type glyph. Thumbnails are the
+one response allowed private browser caching.
 
 ### DELETE `/api/files?path=Documents/report.pdf`
 
