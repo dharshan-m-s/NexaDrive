@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:nexadrive/core/models/file_entry.dart';
 import 'package:nexadrive/ui/widgets/nexa_file_tile.dart';
+import 'package:nexadrive/ui/widgets/nexa_thumb_type_badge.dart';
 
 Uint8List _tinyJpeg() => Uint8List.fromList(
       img.encodeJpg(img.Image(width: 2, height: 2)),
@@ -75,4 +76,50 @@ void main() {
       );
     });
   }
+
+  testWidgets('list tile preview marks a video with a play icon',
+      (tester) async {
+    final entry = FileEntry(
+      name: 'clip.mp4',
+      path: 'clip.mp4',
+      type: 'file',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NexaFileTile(
+            entry: entry,
+            thumbnail: _tinyJpeg(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NexaThumbTypeBadge), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+  });
+
+  testWidgets('list tile preview marks a pdf with its format mark',
+      (tester) async {
+    final entry = FileEntry(
+      name: 'report.pdf',
+      path: 'report.pdf',
+      type: 'file',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NexaFileTile(
+            entry: entry,
+            thumbnail: _tinyJpeg(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NexaThumbTypeBadge), findsOneWidget);
+    expect(find.text('PDF'), findsOneWidget);
+  });
 }

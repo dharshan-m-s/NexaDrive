@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Standard Android runtime permission for folder access. The native
+         host requests it through a MethodChannel so the system dialog
+         (with "Allow only this time") appears when folder access is needed. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>
     <!-- Ongoing transfer notification (Android 13+) and data-sync foreground
          service (Android 14+). The service runs only while work is active. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -32,7 +36,8 @@
         android:label="${appLabel}"
         android:name="${applicationName}"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:requestLegacyExternalStorage="true">
         <!-- Keep the default renderer consistent across supported devices. -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"

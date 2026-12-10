@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import 'android_storage_permission.dart';
+
 /// One file inside a picked folder.
 class FolderFile {
   const FolderFile({
@@ -84,6 +86,8 @@ class SingleFileUploadPicker {
     if (!Platform.isAndroid) {
       throw UnsupportedError('The direct document picker is Android-only');
     }
+    // Folder/file access needs the standard storage runtime permission.
+    await AndroidStoragePermission.ensureForFolderAccess();
     final rawFiles = await _channel.invokeListMethod<dynamic>(method);
     if (rawFiles == null) return null;
     final files = <FolderFile>[];
@@ -149,6 +153,8 @@ class FolderUploadPicker {
   }
 
   Future<FolderSelection?> _pickAndroid() async {
+    // Folder access needs the standard storage runtime permission.
+    await AndroidStoragePermission.ensureForFolderAccess();
     final uri = await _channel.invokeMethod<String>('pickFolder');
     if (uri == null) return null;
     final payload =

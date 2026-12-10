@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import 'android_storage_permission.dart';
 import 'api.dart';
 import 'content_source.dart';
 import 'upload_manager.dart';
@@ -114,6 +115,8 @@ class AndroidFolderBackup {
   }
 
   Future<String?> pickAndAddFolder() async {
+    // Folder access needs the standard storage runtime permission.
+    await AndroidStoragePermission.ensureForFolderAccess();
     final uri = await _channel.invokeMethod<String>('pickFolder');
     if (uri == null || uri.isEmpty) return null;
 
@@ -375,6 +378,8 @@ class AndroidFolderBackup {
     if (payload != null && payload['files'] is List) {
       return (uri: uri, payload: payload);
     }
+    // Re-picking the folder is folder access and needs the storage permission.
+    await AndroidStoragePermission.ensureForFolderAccess();
     final newUri = await _channel.invokeMethod<String>('pickFolder');
     if (newUri == null || newUri.isEmpty) return null;
     await _replaceFolderUri(uri, newUri);

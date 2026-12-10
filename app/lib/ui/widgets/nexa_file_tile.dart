@@ -7,6 +7,7 @@ import '../../core/design/app_typography.dart';
 import '../../core/models/file_entry.dart';
 import '../../core/utils/format.dart';
 import 'nexa_file_glyph.dart';
+import 'nexa_thumb_type_badge.dart';
 
 /// Continuous file row and media-library grid item.
 ///
@@ -191,12 +192,31 @@ class _FileLeading extends StatelessWidget {
     }
     // Crossfade between the glyph placeholder and the loaded preview so a
     // lazily loaded thumbnail appears smoothly instead of popping in.
-    return AnimatedSwitcher(
+    final content = AnimatedSwitcher(
       duration: AppMotion.fast,
       switchInCurve: AppMotion.enter,
       switchOutCurve: AppMotion.exit,
       child: artwork,
     );
+    // A loaded preview replaces the type glyph, so mark the media kind on
+    // the preview to keep the type visible without the file extension.
+    if (thumbnail != null) {
+      return SizedBox(
+        width: AppDimens.iconTile,
+        height: AppDimens.iconTile,
+        child: Stack(
+          children: [
+            Positioned.fill(child: content),
+            Positioned(
+              top: AppDimens.space4,
+              left: AppDimens.space4,
+              child: NexaThumbTypeBadge(entry: entry),
+            ),
+          ],
+        ),
+      );
+    }
+    return content;
   }
 
   Widget _glyph(BuildContext context) => SizedBox(
@@ -360,6 +380,12 @@ class NexaFileGridTile extends StatelessWidget {
                             ),
                           ),
                         ),
+                      ),
+                    if (hasPreview)
+                      Positioned(
+                        top: AppDimens.space4,
+                        left: AppDimens.space4,
+                        child: NexaThumbTypeBadge(entry: entry),
                       ),
                     if (selecting)
                       Positioned(
