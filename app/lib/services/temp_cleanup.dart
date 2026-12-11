@@ -18,6 +18,12 @@ import 'package:path_provider/path_provider.dart';
 class TempCleanup {
   TempCleanup._();
 
+  /// Paths of files that belong to an operation that is still active.
+  /// A file that is still being written by an upload or download is never
+  /// considered abandoned just because its age passed the retention
+  /// period.
+  static final Set<String> _activePaths = <String>{};
+
   static const Duration defaultMaxAge = Duration(hours: 24);
   static const int maxEntries = 512;
 
@@ -98,6 +104,21 @@ class TempCleanup {
     );
   }
 
+  /// Registers [path] as belonging to a still-active operation.
+  static void registerActive(String path) {
+    _activePaths.add(path);
+  }
+
+  /// Stops protecting [path] once its operation finished.
+  static void unregisterActive(String path) {
+    _activePaths.remove(path);
+  }
+
+  /// Whether [path] belongs to a still-active operation.
+  static bool isActive(String path) {
+    return _activePaths.contains(path);
+  }
+
   /// Removes stale tracked entries. Exposed with an injectable directory so
   /// the pruning policy can be tested without touching real app data.
   static Future<void> sweepJournal({
@@ -115,7 +136,7 @@ class TempCleanup {
           kept.add(entry);
           continue;
         }
-        if (isManagedPath(entry.path)) {
+        if (isManagedPath(entry.path) && !isActive(entry.path)) {
           await _delete(File(entry.path));
         }
       }
@@ -134,7 +155,7 @@ class TempCleanup {
     try {
       if (!await directory.exists()) return;
       await for (final entity in directory.list(followLinks: false)) {
-        if (!isManagedPath(entity.path)) continue;
+        if (!isManagedPath(entity.path) || isActive(entity.path)) continue;
         final modified = await entity.stat().then((s) => s.modified);
         if (DateTime.now().difference(modified) < maxAge) continue;
         await _delete(entity);

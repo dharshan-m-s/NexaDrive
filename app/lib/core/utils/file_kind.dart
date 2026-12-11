@@ -47,7 +47,14 @@ abstract final class FileKind {
     'heif',
     'tif',
     'tiff',
-    'svg'
+    'svg',
+    'avif',
+    'raw',
+    'cr2',
+    'cr3',
+    'dng',
+    'nef',
+    'arw'
   };
   static const Set<String> _video = {
     'mp4',
@@ -67,10 +74,18 @@ abstract final class FileKind {
     'ogg',
     'opus',
     'aiff',
+    'midi',
     'wma'
   };
-  static const Set<String> _doc = {'doc', 'docx', 'odt', 'rtf', 'pages'};
-  static const Set<String> _sheet = {'xls', 'xlsx', 'ods', 'csv'};
+  static const Set<String> _doc = {
+    'doc',
+    'docx',
+    'odt',
+    'rtf',
+    'pages',
+    'epub'
+  };
+  static const Set<String> _sheet = {'xls', 'xlsx', 'ods', 'csv', 'tsv'};
   static const Set<String> _slides = {'ppt', 'pptx', 'odp', 'key'};
   static const Set<String> _text = {
     'txt',
@@ -107,6 +122,8 @@ abstract final class FileKind {
     'hpp',
     'sh',
     'sql',
+    'kt',
+    'swift',
   };
   static const Set<String> _archive = {
     'zip',
@@ -117,7 +134,8 @@ abstract final class FileKind {
     'rar',
     'bz2',
     'xz',
-    'zst'
+    'zst',
+    'iso'
   };
 
   /// Returns the lowercase extension without the leading dot.

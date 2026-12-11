@@ -710,6 +710,7 @@ class DurableDownloadManager {
     // A crash between chunks leaves the resume file behind. Tracking it lets
     // the periodic janitor reclaim it even if the journal is later cleared.
     await TempCleanup.track(part.path);
+    TempCleanup.registerActive(part.path);
     final target = File(item.targetPath);
     StreamSubscription<List<int>>? subscription;
     IOSink? sink;
@@ -871,6 +872,7 @@ class DurableDownloadManager {
       _cancelledIds.remove(queued.id);
       _lastPersisted.remove(queued.id);
       lease.release();
+      TempCleanup.unregisterActive(part.path);
     }
   }
 

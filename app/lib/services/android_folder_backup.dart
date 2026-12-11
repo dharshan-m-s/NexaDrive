@@ -6,9 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-import 'android_storage_permission.dart';
 import 'api.dart';
 import 'content_source.dart';
+import 'folder_access_policy.dart';
 import 'upload_manager.dart';
 import 'upload_item.dart';
 
@@ -115,10 +115,16 @@ class AndroidFolderBackup {
   }
 
   Future<String?> pickAndAddFolder() async {
-    // Folder access needs the standard storage runtime permission.
-    await AndroidStoragePermission.ensureForFolderAccess();
     final uri = await _channel.invokeMethod<String>('pickFolder');
     if (uri == null || uri.isEmpty) return null;
+    // Ongoing access requires the persistable URI grant to exist; take it
+    // from the picked URI and verify. A provider that cannot keep the
+    // grant means the folder cannot be used for ongoing backup.
+    if (await FolderAccessPolicy.mode() == FolderAccessMode.ongoing) {
+      final granted = await _channel.invokeMethod<bool>(
+          'takeFolderPermission', <String, Object>{'uri': uri});
+      if (granted != true) return null;
+    }
 
     Map<String, dynamic>? payload;
     try {
@@ -192,6 +198,20 @@ class AndroidFolderBackup {
     } catch (_) {
       // The user may already have revoked the grant, or the native host may
       // be an older build. Removing the backup source must still complete.
+    }
+  }
+
+  /// Whether a persisted read grant exists for [uri].
+  ///
+  /// This verifies the actual URI permission (SAF), not any runtime
+  /// storage permission.
+  Future<bool> hasPersistedPermission(String uri) async {
+    try {
+      final granted = await _channel.invokeMethod<bool>(
+          'hasFolderPermission', <String, Object>{'uri': uri});
+      return granted ?? false;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -378,8 +398,6 @@ class AndroidFolderBackup {
     if (payload != null && payload['files'] is List) {
       return (uri: uri, payload: payload);
     }
-    // Re-picking the folder is folder access and needs the storage permission.
-    await AndroidStoragePermission.ensureForFolderAccess();
     final newUri = await _channel.invokeMethod<String>('pickFolder');
     if (newUri == null || newUri.isEmpty) return null;
     await _replaceFolderUri(uri, newUri);
@@ -601,6 +619,16 @@ class AndroidFolderBackup {
       var errors = 0;
       var checked = 0;
       for (final folder in records) {
+        if (await FolderAccessPolicy.mode() == FolderAccessMode.ongoing &&
+            !(await hasPersistedPermission(folder['uri']!))) {
+          // The persisted grant is missing: the folder was moved, deleted
+          // or the access was revoked. Keep the configuration, but do not
+          // pretend the source is readable.
+          errors++;
+          onProgress?.call(
+              'Access to folder "${folder['name']}" was revoked. Re-select it in Sync Center.');
+          continue;
+        }
         try {
           final result = await _syncOneFolder(
             folder: folder,

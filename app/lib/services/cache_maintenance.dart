@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/rendering.dart';
-
 import 'cache_policy.dart';
 import 'image_pipeline.dart';
 import 'temp_cleanup.dart';
@@ -38,10 +36,14 @@ class CacheMaintenance {
     if (_sweeping) return;
     _sweeping = true;
     try {
-      // Decoded frames can always be rebuilt from the byte caches. Never call
-      // `clearLiveImages()` here: that would detach images currently on screen.
+      // Decoded frames can always be rebuilt from the byte caches. Never
+      // call `clearLiveImages()` here: that would detach images currently
+      // on screen. Flutter's own image cache eviction (via
+      // PaintingBinding.instance.imageCache) already reclaims memory under
+      // its own limits; clearing it on a timer would needlessly re-decode
+      // every visible image.
       ImageRepository.pruneAll();
-      PaintingBinding.instance.imageCache.clear();
+      ImageRepository.enforceGlobalMemoryBudget();
       await Future.wait<void>(<Future<void>>[
         TempCleanup.sweep(maxAge: CachePolicy.tempTtl),
         ThumbnailCache.prune(maxAge: CachePolicy.current.value),

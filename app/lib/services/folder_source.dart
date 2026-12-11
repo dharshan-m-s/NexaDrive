@@ -5,7 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
-import 'android_storage_permission.dart';
+import 'folder_access_policy.dart';
 
 /// One file inside a picked folder.
 class FolderFile {
@@ -86,8 +86,6 @@ class SingleFileUploadPicker {
     if (!Platform.isAndroid) {
       throw UnsupportedError('The direct document picker is Android-only');
     }
-    // Folder/file access needs the standard storage runtime permission.
-    await AndroidStoragePermission.ensureForFolderAccess();
     final rawFiles = await _channel.invokeListMethod<dynamic>(method);
     if (rawFiles == null) return null;
     final files = <FolderFile>[];
@@ -153,10 +151,9 @@ class FolderUploadPicker {
   }
 
   Future<FolderSelection?> _pickAndroid() async {
-    // Folder access needs the standard storage runtime permission.
-    await AndroidStoragePermission.ensureForFolderAccess();
     final uri = await _channel.invokeMethod<String>('pickFolder');
     if (uri == null) return null;
+    if (!(await ensureOngoingFolderAccess(uri))) return null;
     final payload =
         await _channel.invokeMapMethod<String, dynamic>('listFolder', {
       'uri': uri,
@@ -185,6 +182,26 @@ class FolderUploadPicker {
       files: files,
       root: payload['root'] as String?,
     );
+  }
+
+  /// Confirms the picked folder is usable for this access mode.
+  ///
+  /// In ongoing mode the persistable URI permission must exist; the Dart
+  /// side takes it via the `takeFolderPermission` method of the folder
+  /// picker channel and then verifies the grant. In session mode no
+  /// persistable grant is requested, so any picked folder is usable.
+  static Future<bool> ensureOngoingFolderAccess(String uri) async {
+    if (await FolderAccessPolicy.mode() != FolderAccessMode.ongoing) {
+      return true;
+    }
+    try {
+      final granted = await const MethodChannel('nexadrive/folder_picker')
+          .invokeMethod<bool>(
+              'takeFolderPermission', <String, Object>{'uri': uri});
+      return granted ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Walks [root] and returns every file below it.

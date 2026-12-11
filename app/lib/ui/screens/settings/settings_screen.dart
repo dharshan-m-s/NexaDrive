@@ -12,6 +12,7 @@ import '../../../services/cache_maintenance.dart';
 import '../../../services/cache_policy.dart';
 import '../../../services/session.dart';
 import 'security_screen.dart';
+import 'storage_cache_screen.dart';
 import '../../../update/update_controller.dart';
 import '../../widgets/nexa_grouped_list.dart';
 import '../../widgets/nexa_list_tile.dart';
@@ -376,6 +377,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle:
                     'Clear regenerable files after ${CachePolicy.label(_cacheRetention)}',
                 onTap: () => _changeCacheRetention(context),
+              ),
+              NexaListTile(
+                icon: Icons.storage_rounded,
+                title: 'Storage & cache',
+                subtitle: 'Measured disk usage and cleanup',
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const StorageCacheScreen(),
+                    ),
+                  );
+                },
               ),
               NexaListTile(
                 icon: Icons.security_rounded,

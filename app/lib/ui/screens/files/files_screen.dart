@@ -134,6 +134,23 @@ class _FilesScreenState extends State<FilesScreen> {
   /// instead of being cached for a folder that no longer exists.
   int _thumbGeneration = 0;
 
+  /// Upper bound on concurrent thumbnail requests, so a large folder
+  /// never floods the network with simultaneous preview requests.
+  static const int maxConcurrentThumbRequests = 4;
+
+  int _thumbRequestsInFlight = 0;
+  final List<Completer<void>> _thumbRequestWaiters = <Completer<void>>[];
+
+  /// Waits for a free thumbnail request slot.
+  Future<void> _awaitThumbRequestSlot() {
+    if (_thumbRequestsInFlight < maxConcurrentThumbRequests) {
+      return Future<void>.value();
+    }
+    final completer = Completer<void>();
+    _thumbRequestWaiters.add(completer);
+    return completer.future;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -198,7 +215,8 @@ class _FilesScreenState extends State<FilesScreen> {
         _thumbKeys.clear();
         _loading = false;
       });
-      _prefetchThumbnails();
+      // Thumbnails load lazily: sliver item builders prime only the items
+      // that are visible (plus the sliver cache extent) as they build.
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -213,20 +231,6 @@ class _FilesScreenState extends State<FilesScreen> {
       entry.category == Category.image ||
       entry.category == Category.video ||
       entry.category == Category.pdf;
-
-  void _prefetchThumbnails() {
-    // Images, videos and PDFs all have bounded server-rendered previews.
-    // Audio, documents and folders keep their glyph treatment.
-    //
-    // Every previewable entry is primed here, so a folder shows thumbnails
-    // without waiting for scroll frames; tiles also start their own
-    // preview when they scroll into view (see [_primeThumbFor]).
-    for (final entry in _items) {
-      if (_isPreviewable(entry)) {
-        unawaited(_ensureThumb(entry));
-      }
-    }
-  }
 
   /// Asks the pipeline to load [entry]'s preview. Tiles call this for the
   /// entries they build, so scrolling a folder loads every remaining
@@ -294,6 +298,8 @@ class _FilesScreenState extends State<FilesScreen> {
     final key = _thumbKey(entry);
     if (_images.peekThumbnail(key) != null) return;
     _loadingThumbs.add(entry.path);
+    await _awaitThumbRequestSlot();
+    _thumbRequestsInFlight++;
     final generation = _thumbGeneration;
     try {
       await _images.thumbnail(key);
@@ -312,6 +318,10 @@ class _FilesScreenState extends State<FilesScreen> {
     } catch (_) {
     } finally {
       _loadingThumbs.remove(entry.path);
+      _thumbRequestsInFlight--;
+      if (_thumbRequestWaiters.isNotEmpty) {
+        _thumbRequestWaiters.removeAt(0).complete();
+      }
     }
   }
 

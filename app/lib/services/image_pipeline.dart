@@ -125,15 +125,15 @@ class ImageRepository {
     this.api, {
     this.diskCache,
     this.maxThumbBytes = 24 * 1024 * 1024,
-    this.maxOriginalBytes = 64 * 1024 * 1024,
+    this.maxOriginalBytes = 16 * 1024 * 1024,
     this.maxThumbEntries = 256,
     this.maxOriginalEntries = 6,
     Duration? thumbnailTtl,
     Duration? originalTtl,
     Duration? failureTtl,
-  })  : thumbnailTtl = thumbnailTtl ?? CachePolicy.thumbnailMemoryTtl,
-        originalTtl = originalTtl ?? CachePolicy.originalMemoryTtl,
-        failureTtl = failureTtl ?? CachePolicy.failureMemoryTtl {
+  })  : _thumbnailTtlOverride = thumbnailTtl,
+        _originalTtlOverride = originalTtl,
+        _failureTtlOverride = failureTtl {
     _instances.add(WeakReference(this));
   }
 
@@ -153,9 +153,20 @@ class ImageRepository {
   final int maxOriginalEntries;
 
   /// Time budgets for regenerable in-memory bytes and failure records.
-  final Duration thumbnailTtl;
-  final Duration originalTtl;
-  final Duration failureTtl;
+  ///
+  /// When no override was supplied the current [CachePolicy] values are
+  /// used, so changing the retention setting immediately affects existing
+  /// repositories instead of freezing the TTL captured at construction.
+  final Duration? _thumbnailTtlOverride;
+  final Duration? _originalTtlOverride;
+  final Duration? _failureTtlOverride;
+
+  Duration get thumbnailTtl =>
+      _thumbnailTtlOverride ?? CachePolicy.thumbnailMemoryTtl;
+  Duration get originalTtl =>
+      _originalTtlOverride ?? CachePolicy.originalMemoryTtl;
+  Duration get failureTtl =>
+      _failureTtlOverride ?? CachePolicy.failureMemoryTtl;
 
   /// Live repositories, so a global sweep can expire their caches without
   /// keeping dead screens alive.
@@ -296,6 +307,7 @@ class ImageRepository {
         maxBytes: maxOriginalBytes,
       );
       _failedOriginals.remove(key);
+      enforceGlobalMemoryBudget();
       return ImageData(bytes, key: key);
     } catch (e) {
       _rememberFailure(_failedOriginals, key);
@@ -317,7 +329,7 @@ class ImageRepository {
     final disk = diskCache;
     final namespace = api.session.cacheNamespace;
     if (disk != null) {
-      final cached = disk.readSync(namespace, _diskKey(resolved));
+      final cached = await disk.read(namespace, _diskKey(resolved));
       if (cached != null) {
         _thumbs.put(
           resolved,
@@ -325,6 +337,7 @@ class ImageRepository {
           maxEntries: maxThumbEntries,
           maxBytes: maxThumbBytes,
         );
+        enforceGlobalMemoryBudget();
         return ImageData(cached, key: resolved);
       }
     }
@@ -339,6 +352,7 @@ class ImageRepository {
       );
       _failedThumbs.remove(resolved);
       unawaited(disk?.write(namespace, _diskKey(resolved), bytes));
+      enforceGlobalMemoryBudget();
       return ImageData(bytes, key: resolved);
     } on ApiException catch (e) {
       _rememberFailure(_failedThumbs, resolved);
@@ -355,8 +369,50 @@ class ImageRepository {
   String _diskKey(ImageKey key) =>
       '${key.rendition.name}|${key.maxEdge}|${key.fingerprint}|${key.path}';
 
+  /// Central memory budget shared by every live repository, so the
+  /// aggregate in-memory consumption stays bounded no matter how many
+  /// repositories (screens) exist.
+  static const int globalThumbBytes = 32 * 1024 * 1024;
+  static const int globalOriginalBytes = 16 * 1024 * 1024;
+
+  /// Re-budgets every live repository against the central limits.
+  ///
+  /// Each repository is trimmed only by the amount needed to bring the
+  /// aggregate back under the global budget, preserving per-repository
+  /// LRU order (least recently used entries go first).
+  static void enforceGlobalMemoryBudget() {
+    final repos = <ImageRepository>[];
+    for (final reference in _instances) {
+      final repo = reference.target;
+      if (repo != null) repos.add(repo);
+    }
+    var thumbTotal = 0;
+    var originalTotal = 0;
+    for (final repo in repos) {
+      thumbTotal += repo._thumbs.bytes;
+      originalTotal += repo._originals.bytes;
+    }
+    for (final repo in repos) {
+      final thumbAllowance =
+          globalThumbBytes - (thumbTotal - repo._thumbs.bytes);
+      if (thumbAllowance < repo._thumbs.bytes) {
+        repo._thumbs.trimToBytes(
+          thumbAllowance < 0 ? 0 : thumbAllowance,
+        );
+      }
+      final originalAllowance =
+          globalOriginalBytes - (originalTotal - repo._originals.bytes);
+      if (originalAllowance < repo._originals.bytes) {
+        repo._originals.trimToBytes(
+          originalAllowance < 0 ? 0 : originalAllowance,
+        );
+      }
+    }
+  }
+
   /// Expires cached bytes and failures across every live repository.
   static void pruneAll() {
+    enforceGlobalMemoryBudget();
     final stale = <WeakReference<ImageRepository>>[];
     for (final reference in _instances) {
       final repo = reference.target;
@@ -442,6 +498,23 @@ class _LruByteCache {
     final stale = _entries.keys.where(test).toList(growable: false);
     for (final key in stale) {
       remove(key);
+    }
+  }
+
+  /// Trims this cache down to [maxBytes] by dropping least recently used
+  /// entries first.
+  void trimToBytes(int maxBytes) {
+    while (_entries.isNotEmpty && _bytes > maxBytes) {
+      final oldest = _entries.keys.first;
+      remove(oldest);
+    }
+  }
+
+  /// Trims this cache down to [maxEntries] by dropping least recently
+  /// used entries first.
+  void trimToEntries(int maxEntries) {
+    while (_entries.length > maxEntries && _entries.isNotEmpty) {
+      remove(_entries.keys.first);
     }
   }
 

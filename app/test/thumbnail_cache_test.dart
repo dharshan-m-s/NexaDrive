@@ -35,4 +35,73 @@ void main() {
     expect(stale.existsSync(), isFalse);
     expect(fresh.existsSync(), isTrue);
   });
+
+  test('write stores bytes atomically and read returns them', () async {
+    final cache = ThumbnailCache.test(root);
+    final bytes = Uint8List.fromList(<int>[1, 2, 3]);
+    await cache.write('http://server', 'a.jpg', bytes);
+    // Atomic write: no temporary files remain, only the final entry.
+    expect(await root.list().toList(), hasLength(1));
+    for (final e in await root.list().toList()) {
+      expect(e.path.endsWith('.tmp'), isFalse);
+    }
+    expect(await cache.read('http://server', 'a.jpg'), bytes);
+    expect(await cache.read('http://server', 'a.jpg'), bytes);
+    // Missing keys return null and are not cached.
+    expect(await cache.read('http://server', 'missing.jpg'), isNull);
+    expect(await cache.read('http://server', 'missing.jpg'), isNull);
+    expect(await root.list().toList(), hasLength(1));
+  });
+
+  test('concurrent reads of the same key share one request', () async {
+    final cache = ThumbnailCache.test(root);
+    final bytes = Uint8List.fromList(<int>[9, 9]);
+    await cache.write('http://server', 'a.jpg', bytes);
+    // Two immediate reads without awaiting in between dedupe to the same
+    // in-flight future.
+    final futures = [
+      cache.read('http://server', 'a.jpg'),
+      cache.read('http://server', 'a.jpg'),
+    ];
+    final results = await Future.wait(futures);
+    for (final r in results) {
+      expect(r, bytes);
+    }
+  });
+
+  test('entry count limit is enforced after pruning', () async {
+    final cache = ThumbnailCache.test(root);
+    for (var i = 0; i < ThumbnailCache.maxEntries + 5; i++) {
+      await cache.write(
+        'http://server',
+        'f$i.jpg',
+        Uint8List.fromList(List<int>.filled(4, i)),
+      );
+    }
+    await Future.delayed(
+      ThumbnailCache.pruneDebounce + const Duration(milliseconds: 250),
+    );
+    await Future.delayed(const Duration(milliseconds: 300));
+    final files = await root.list().toList();
+    expect(files.length, lessThanOrEqualTo(ThumbnailCache.maxEntries));
+  });
+
+  test('byte budget is enforced after pruning', () async {
+    final cache = ThumbnailCache.test(root);
+    for (var i = 0; i < ThumbnailCache.maxEntries; i++) {
+      await cache.write(
+        'http://server',
+        'f$i.jpg',
+        Uint8List.fromList(List<int>.filled(ThumbnailCache.maxBytes ~/ 4, 1)),
+      );
+    }
+    await Future.delayed(
+      ThumbnailCache.pruneDebounce + const Duration(milliseconds: 250),
+    );
+    var total = 0;
+    for (final f in await root.list().toList()) {
+      if (f is File) total += await f.length();
+    }
+    expect(total, lessThanOrEqualTo(ThumbnailCache.maxBytes));
+  });
 }

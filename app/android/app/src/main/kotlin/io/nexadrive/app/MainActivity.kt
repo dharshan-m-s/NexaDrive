@@ -1,13 +1,11 @@
 package io.nexadrive.app
 
-import android.Manifest
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageInstaller
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -76,9 +74,6 @@ class MainActivity : FlutterFragmentActivity() {
     /// The pending result of the multiple-document picker.
     private var pendingFilesResult: MethodChannel.Result? = null
 
-    /// The pending Dart result of a storage permission request.
-    private var pendingPermissionResult: MethodChannel.Result? = null
-
     private var pendingSharedFiles: List<Map<String, Any?>> = emptyList()
     private var shareIntentChannel: MethodChannel? = null
 
@@ -135,14 +130,14 @@ class MainActivity : FlutterFragmentActivity() {
                 "openSource" -> openSource(call.argument<String>("uri"), call.argument<Number>("offset")?.toLong(), result)
                 "readSourceChunk" -> readSourceChunk(call.argument<String>("sessionId"), call.argument<Number>("length")?.toInt(), result)
                 "closeSource" -> closeSource(call.argument<String>("sessionId"), result)
-                else -> result.notImplemented()
-            }
-        }
-
-        MethodChannel(messenger, PERMISSIONS_CHANNEL).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "hasPermission" -> result.success(hasStoragePermission())
-                "requestPermission" -> requestStoragePermission(result)
+                "hasFolderPermission" -> hasFolderPermission(
+                    call.argument<String>("uri"),
+                    result,
+                )
+                "takeFolderPermission" -> takeFolderPermission(
+                    call.argument<String>("uri"),
+                    result,
+                )
                 else -> result.notImplemented()
             }
         }
@@ -688,71 +683,56 @@ class MainActivity : FlutterFragmentActivity() {
             result.success(null)
             return
         }
-        // Keep read access across restarts so a queued folder upload can still
-        // stream from the tree after the app is killed and reopened.
-        try {
-            contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-        } catch (_: SecurityException) {
-            result.error(
-                "persist_failed",
-                "This folder provider cannot keep access after NexaDrive closes. Choose a folder from Android Files.",
-                null,
-            )
-            return
-        }
+        // The folder tree access itself is granted by the document picker
+        // (read permission on the returned URI). Whether the grant is kept
+        // for later restarts is decided by the Dart-side folder access
+        // choice (session vs. ongoing backup) via the folder picker channel.
         result.success(uri.toString())
     }
 
-    // ------------------------------------------------------------- permissions
+
+    // ------------------------------------------------- folder access policy
 
     /**
-     * Whether the standard storage runtime permission is granted.
-     *
-     * minSdk is 24, so the API 23+ check is always available.
+     * Whether a persisted read grant exists for [uri].
      */
-    private fun hasStoragePermission(): Boolean {
-        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
-            PackageManager.PERMISSION_GRANTED
+    private fun hasFolderPermission(uri: String?, result: MethodChannel.Result) {
+        if (uri.isNullOrBlank()) {
+            result.error("invalid", "No folder URI was supplied", null)
+            return
+        }
+        try {
+            val target = android.net.Uri.parse(uri)
+            val granted = contentResolver.persistedUriPermissions.any {
+                it.uri == target && it.isReadPermission
+            }
+            result.success(granted)
+        } catch (e: Exception) {
+            result.error("check_failed", e.message ?: "The folder access grant could not be checked", null)
+        }
     }
 
     /**
-     * Asks for the storage runtime permission through the system dialog.
-     *
-     * The pending Dart result is completed when the user answers, so the
-     * Dart side blocks until the dialog is resolved.
+     * Takes a persistable read grant for [uri] if the provider allows it.
      */
-    private fun requestStoragePermission(result: MethodChannel.Result) {
-        if (hasStoragePermission()) {
-            result.success(true)
+    private fun takeFolderPermission(uri: String?, result: MethodChannel.Result) {
+        if (uri.isNullOrBlank()) {
+            result.error("invalid", "No folder URI was supplied", null)
             return
         }
-        if (pendingPermissionResult != null) {
-            result.error("busy", "A permission request is already pending", null)
-            return
+        try {
+            val target = android.net.Uri.parse(uri)
+            contentResolver.takePersistableUriPermission(
+                target,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+            val granted = contentResolver.persistedUriPermissions.any {
+                it.uri == target && it.isReadPermission
+            }
+            result.success(granted)
+        } catch (e: Exception) {
+            result.error("take_failed", e.message ?: "The folder access grant could not be taken", null)
         }
-        pendingPermissionResult = result
-        requestPermissions(
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE),
-            STORAGE_PERMISSION_REQUEST_CODE,
-        )
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode != STORAGE_PERMISSION_REQUEST_CODE) return
-        val result = pendingPermissionResult
-        pendingPermissionResult = null
-        if (result == null) return
-        val granted = grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED
-        result.success(granted)
     }
 
     // ------------------------------------------------------------- updater
@@ -971,8 +951,6 @@ class MainActivity : FlutterFragmentActivity() {
         private const val SHARE_IMPORTS_KEY = "pending"
         private const val PICK_FILES_REQUEST_CODE = 7412
         private const val PICK_IMAGES_REQUEST_CODE = 7413
-        private const val STORAGE_PERMISSION_REQUEST_CODE = 7414
-        private const val PERMISSIONS_CHANNEL = "nexadrive/permissions"
         const val ACTION_INSTALL_STATUS = "io.nexadrive.app.INSTALL_STATUS"
     }
 }
