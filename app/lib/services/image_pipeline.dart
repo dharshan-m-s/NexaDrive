@@ -377,36 +377,49 @@ class ImageRepository {
 
   /// Re-budgets every live repository against the central limits.
   ///
-  /// Each repository is trimmed only by the amount needed to bring the
-  /// aggregate back under the global budget, preserving per-repository
-  /// LRU order (least recently used entries go first).
+  /// The budget is genuinely global: entries are dropped in global
+  /// least-recently-used order across all repositories, so one
+  /// repository's more recently used images are not evicted while
+  /// another repository's older images are kept.
   static void enforceGlobalMemoryBudget() {
     final repos = <ImageRepository>[];
     for (final reference in _instances) {
       final repo = reference.target;
       if (repo != null) repos.add(repo);
     }
-    var thumbTotal = 0;
-    var originalTotal = 0;
-    for (final repo in repos) {
-      thumbTotal += repo._thumbs.bytes;
-      originalTotal += repo._originals.bytes;
-    }
-    for (final repo in repos) {
-      final thumbAllowance =
-          globalThumbBytes - (thumbTotal - repo._thumbs.bytes);
-      if (thumbAllowance < repo._thumbs.bytes) {
-        repo._thumbs.trimToBytes(
-          thumbAllowance < 0 ? 0 : thumbAllowance,
-        );
+    _trimGlobalBudget(
+      repos.map((repo) => repo._thumbs).toList(),
+      globalThumbBytes,
+    );
+    _trimGlobalBudget(
+      repos.map((repo) => repo._originals).toList(),
+      globalOriginalBytes,
+    );
+  }
+
+  static int _totalBytes(List<_LruByteCache> caches) =>
+      caches.fold<int>(0, (sum, cache) => sum + cache.bytes);
+
+  /// Drops the globally least recently used entries until the
+  /// aggregate of [caches] fits [budget].
+  static void _trimGlobalBudget(List<_LruByteCache> caches, int budget) {
+    while (_totalBytes(caches) > budget) {
+      _LruByteCache? target;
+      ImageKey? targetKey;
+      DateTime? targetTime;
+      for (final cache in caches) {
+        if (cache.length == 0) continue;
+        final key = cache.firstKey();
+        if (key == null) continue;
+        final time = cache.lastUsedAt(key);
+        if (targetTime == null || time.isBefore(targetTime)) {
+          targetTime = time;
+          target = cache;
+          targetKey = key;
+        }
       }
-      final originalAllowance =
-          globalOriginalBytes - (originalTotal - repo._originals.bytes);
-      if (originalAllowance < repo._originals.bytes) {
-        repo._originals.trimToBytes(
-          originalAllowance < 0 ? 0 : originalAllowance,
-        );
-      }
+      if (target == null || targetKey == null) break;
+      target.remove(targetKey);
     }
   }
 
@@ -456,6 +469,13 @@ class _LruByteCache {
 
   int get bytes => _bytes;
   int get length => _entries.length;
+
+  /// The least recently used key, or null when the cache is empty.
+  ImageKey? firstKey() => _entries.isEmpty ? null : _entries.keys.first;
+
+  /// Last-use time of [key].
+  DateTime lastUsedAt(ImageKey key) =>
+      _lastUsed[key] ?? DateTime.fromMillisecondsSinceEpoch(0);
 
   Uint8List? get(ImageKey key) {
     final value = _entries.remove(key);

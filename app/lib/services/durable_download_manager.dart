@@ -458,6 +458,10 @@ class DurableDownloadManager {
         await _persist(current);
       }
       _items[current.id] = current;
+      // A transfer that was interrupted by a process death may own a
+      // `.part` file on disk. Protect it from cleanup until the
+      // operation finishes in this process.
+      TempCleanup.registerActive(_partPath(current));
     }
     if (!_readyCompleter.isCompleted) _readyCompleter.complete();
   }

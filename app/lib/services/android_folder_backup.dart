@@ -382,25 +382,57 @@ class AndroidFolderBackup {
   /// through the system picker — which asks for permission again — and the
   /// stored record is updated to the new tree URI. Returns null only when
   /// the re-selection is cancelled.
+  /// Classifies a folder-listing failure.
+  ///
+  /// Only permission-type failures (revoked SAF grant, missing persisted
+  /// grant) may justify re-picking the folder. Network errors, invalid
+  /// URIs and general provider I/O must not trigger a picker.
+  static bool _isPermissionFailure(Object error) {
+    if (error is PlatformException) {
+      final code = error.code.toLowerCase();
+      return code.contains('permission') ||
+          code.contains('security') ||
+          code.contains('denied');
+    }
+    return false;
+  }
+
   Future<({String uri, Map<String, dynamic> payload})?> _listFolderSource(
     String uri,
   ) async {
     Map<String, dynamic>? payload;
+    Object? error;
     try {
       payload = await _channel.invokeMapMethod<String, dynamic>(
         'listFolder',
         <String, Object>{'uri': uri},
       );
-    } catch (_) {
-      // The stored tree can no longer be read (for example the user revoked
-      // its permission in settings). Fall through to the re-pick below.
+    } catch (e) {
+      error = e;
     }
     if (payload != null && payload['files'] is List) {
       return (uri: uri, payload: payload);
     }
+    // Decide whether the failure is a permission problem that
+    // justifies re-picking the folder.
+    var mayRePick = error != null && _isPermissionFailure(error);
+    if (!mayRePick && !await hasPersistedPermission(uri)) {
+      // No persisted grant: the configured tree is not accessible.
+      mayRePick = true;
+    }
+    if (!mayRePick) {
+      // The provider failed for another reason (network error,
+      // invalid URI, general provider I/O). Never silently re-pick.
+      return null;
+    }
+    // In session-only mode a temporary grant may have expired; the
+    // user must re-select, so do not replace the stored source.
+    final mode = await FolderAccessPolicy.mode();
+    if (mode != FolderAccessMode.ongoing) return null;
     final newUri = await _channel.invokeMethod<String>('pickFolder');
     if (newUri == null || newUri.isEmpty) return null;
-    await _replaceFolderUri(uri, newUri);
+    // Validate the new tree before replacing the stored URI, so an
+    // invalid replacement preserves the old config.
     Map<String, dynamic>? retry;
     try {
       retry = await _channel.invokeMapMethod<String, dynamic>(
@@ -412,6 +444,7 @@ class AndroidFolderBackup {
       return null;
     }
     if (retry == null || retry['files'] is! List) return null;
+    await _replaceFolderUri(uri, newUri);
     return (uri: newUri, payload: retry);
   }
 

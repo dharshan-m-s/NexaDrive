@@ -10,6 +10,7 @@ import '../../../services/api.dart';
 import '../../../services/app_lock.dart';
 import '../../../services/cache_maintenance.dart';
 import '../../../services/cache_policy.dart';
+import '../../../services/folder_access_policy.dart';
 import '../../../services/session.dart';
 import 'security_screen.dart';
 import 'storage_cache_screen.dart';
@@ -48,6 +49,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  FolderAccessMode? _folderAccessMode;
   final AppLockService _appLock = AppLockService();
   bool? _appLockEnabled;
   bool _reduceAnimations = AppMotion.appReducedMotion;
@@ -56,6 +58,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    FolderAccessPolicy.mode().then((mode) {
+      if (mounted) setState(() => _folderAccessMode = mode);
+    });
     CachePolicy.current.addListener(_onCachePolicyChanged);
     if (Platform.isAndroid) {
       _appLock.isEnabled().then((value) {
@@ -372,6 +377,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               NexaListTile(
+                icon: Icons.folder_shared_outlined,
+                title: 'Folder access mode',
+                subtitle: _folderAccessLabel(),
+                onTap: () => _changeFolderAccessMode(context),
+              ),
+              NexaListTile(
                 icon: Icons.cached_rounded,
                 title: 'Cache retention',
                 subtitle:
@@ -529,6 +540,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  String _folderAccessLabel() {
+    final mode = _folderAccessMode;
+    return mode == FolderAccessMode.session ? 'Session' : 'Ongoing';
+  }
+
+  Future<void> _changeFolderAccessMode(BuildContext context) async {
+    final choice = await showDialog<FolderAccessMode>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Folder access mode'),
+        content: const Text(
+          'Ongoing keeps the selected folder access granted after the '
+          'app process ends. Session lets the access end when the app '
+          'process is killed, and the folder must be selected again '
+          'next launch.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                Navigator.of(context).pop(FolderAccessMode.ongoing),
+            child: const Text('Ongoing'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.of(context).pop(FolderAccessMode.session),
+            child: const Text('Session'),
+          ),
+        ],
+      ),
+    );
+    if (choice != null) {
+      await FolderAccessPolicy.setMode(choice);
+      if (mounted) {
+        setState(() => _folderAccessMode = choice);
+      }
+    }
   }
 
   String _themeLabel(String mode) {

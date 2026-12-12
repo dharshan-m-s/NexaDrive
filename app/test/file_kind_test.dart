@@ -70,6 +70,73 @@ void main() {
     expect(FileKind.formatOf('A.PDF'), FileFormat.pdf);
   });
 
+  test('mimeFor maps known extensions and falls back to octet-stream', () {
+    expect(
+      FileKind.mimeFor(name: 'app.apk', type: 'file'),
+      'application/vnd.android.package-archive',
+    );
+    expect(
+      FileKind.mimeFor(name: 'book.epub', type: 'file'),
+      'application/epub+zip',
+    );
+    expect(
+      FileKind.mimeFor(name: 'doc.docx', type: 'file'),
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    expect(
+      FileKind.mimeFor(name: 'font.ttf', type: 'file'),
+      'font/ttf',
+    );
+    expect(
+      FileKind.mimeFor(name: 'font.woff2', type: 'file'),
+      'font/woff2',
+    );
+    expect(
+      FileKind.mimeFor(name: 'model.obj', type: 'file'),
+      'model/obj',
+    );
+    expect(
+      FileKind.mimeFor(name: 'model.stl', type: 'file'),
+      'model/stl',
+    );
+    expect(
+      FileKind.mimeFor(name: 'model.blend', type: 'file'),
+      'model/blend',
+    );
+    expect(
+      FileKind.mimeFor(name: 'model.fbx', type: 'file'),
+      'application/x-fbx',
+    );
+    expect(
+      FileKind.mimeFor(name: 'cad.dwg', type: 'file'),
+      'application/autodesk.dwg',
+    );
+    expect(
+      FileKind.mimeFor(name: 'cad.step', type: 'file'),
+      'application/step',
+    );
+    expect(
+      FileKind.mimeFor(name: 'data.db', type: 'file'),
+      'application/x-sqlite3',
+    );
+    expect(
+      FileKind.mimeFor(name: 'cert.pem', type: 'file'),
+      'application/x-pem-file',
+    );
+    expect(
+      FileKind.mimeFor(name: 'ca.crt', type: 'file'),
+      'application/x-x509-ca-cert',
+    );
+    expect(
+      FileKind.mimeFor(name: 'mystery.zzz', type: 'file'),
+      'application/octet-stream',
+    );
+    expect(
+      FileKind.mimeFor(name: 'folder', type: 'folder'),
+      'application/vnd.nexadrive.folder',
+    );
+  });
+
   test('format marks identify each format family', () {
     expect(FileKind.formatMark(FileFormat.pdf), 'PDF');
     expect(FileKind.formatMark(FileFormat.word), 'DOC');

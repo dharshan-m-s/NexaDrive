@@ -145,27 +145,126 @@ abstract final class FileKind {
     return filename.substring(i + 1).toLowerCase();
   }
 
+  /// Accurate MIME types for every known extension. Unknown or
+  /// unregistered extensions fall back to 'application/octet-stream'.
+  static const Map<String, String> _mimeByExtension = <String, String>{
+    // Images.
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+    'png': 'image/png',
+    'gif': 'image/gif',
+    'webp': 'image/webp',
+    'bmp': 'image/bmp',
+    'tif': 'image/tiff',
+    'tiff': 'image/tiff',
+    'heic': 'image/heic',
+    'heif': 'image/heif',
+    'svg': 'image/svg+xml',
+    'avif': 'image/avif',
+    'raw': 'image/x-raw',
+    'cr2': 'image/x-raw',
+    'cr3': 'image/x-raw',
+    'dng': 'image/x-raw',
+    'nef': 'image/x-raw',
+    'arw': 'image/x-raw',
+    // Videos.
+    'mp4': 'video/mp4',
+    'mov': 'video/quicktime',
+    'mkv': 'video/x-matroska',
+    'webm': 'video/webm',
+    'avi': 'video/x-msvideo',
+    'm4v': 'video/x-m4v',
+    '3gp': 'video/3gpp',
+    // Audio.
+    'mp3': 'audio/mpeg',
+    'aac': 'audio/aac',
+    'm4a': 'audio/mp4',
+    'wav': 'audio/wav',
+    'flac': 'audio/flac',
+    'ogg': 'audio/ogg',
+    'opus': 'audio/ogg',
+    'aiff': 'audio/aiff',
+    'midi': 'audio/midi',
+    'wma': 'audio/x-ms-wma',
+    // Documents and spreadsheets.
+    'pdf': 'application/pdf',
+    'doc': 'application/msword',
+    'docx':
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'odt': 'application/vnd.oasis.opendocument.text',
+    'rtf': 'application/rtf',
+    'epub': 'application/epub+zip',
+    'xls': 'application/vnd.ms-excel',
+    'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'ods': 'application/vnd.oasis.opendocument.spreadsheet',
+    'csv': 'text/csv',
+    'tsv': 'text/tab-separated-values',
+    // Presentations.
+    'ppt': 'application/vnd.ms-powerpoint',
+    'pptx':
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'odp': 'application/vnd.oasis.opendocument.presentation',
+    // Text and code.
+    'txt': 'text/plain',
+    'md': 'text/markdown',
+    'markdown': 'text/markdown',
+    'log': 'text/plain',
+    'nfo': 'text/plain',
+    'ini': 'text/plain',
+    'cfg': 'text/plain',
+    'conf': 'text/plain',
+    'toml': 'text/plain',
+    'json': 'application/json',
+    'xml': 'text/xml',
+    'yaml': 'text/yaml',
+    'yml': 'text/yaml',
+    'html': 'text/html',
+    'htm': 'text/html',
+    'css': 'text/css',
+    'js': 'text/javascript',
+    'jsx': 'text/javascript',
+    'ts': 'text/plain',
+    'tsx': 'text/plain',
+    'sql': 'text/sql',
+    // Archives.
+    'zip': 'application/zip',
+    'tar': 'application/x-tar',
+    'gz': 'application/gzip',
+    'tgz': 'application/gzip',
+    '7z': 'application/x-7z-compressed',
+    'rar': 'application/vnd.rar',
+    'bz2': 'application/x-bzip2',
+    'xz': 'application/x-xz',
+    'zst': 'application/zstd',
+    'iso': 'application/x-iso',
+    // Android packages.
+    'apk': 'application/vnd.android.package-archive',
+    'aab': 'application/vnd.android.package-archive',
+    'xapk': 'application/vnd.android.package-archive',
+    // Fonts.
+    'ttf': 'font/ttf',
+    'otf': 'font/otf',
+    'woff': 'font/woff',
+    'woff2': 'font/woff2',
+    // 3D models.
+    'obj': 'model/obj',
+    'stl': 'model/stl',
+    'blend': 'model/blend',
+    'fbx': 'application/x-fbx',
+    // CAD.
+    'dwg': 'application/autodesk.dwg',
+    'step': 'application/step',
+    // Other known types.
+    'sqlite': 'application/x-sqlite3',
+    'db': 'application/x-sqlite3',
+    'pem': 'application/x-pem-file',
+    'crt': 'application/x-x509-ca-cert',
+  };
+
   static String mimeFor({required String name, required String type}) {
     if (type == 'folder') return 'application/vnd.nexadrive.folder';
     final e = ext(name);
-    if (_images.contains(e)) {
-      if (e == 'svg') return 'image/svg+xml';
-      if (e == 'heic' || e == 'heif') return 'image/heic';
-      if (e == 'webp') return 'image/webp';
-      if (e == 'bmp') return 'image/bmp';
-      if (e == 'tif' || e == 'tiff') return 'image/tiff';
-      if (e == 'gif') return 'image/gif';
-      return 'image/jpeg';
-    }
-    if (_video.contains(e)) return 'video/mp4';
-    if (_audio.contains(e)) return 'audio/mpeg';
-    if (e == 'pdf') return 'application/pdf';
-    if (_doc.contains(e)) return 'application/msword';
-    if (_sheet.contains(e)) return 'application/vnd.ms-excel';
-    if (_slides.contains(e)) return 'application/vnd.ms-powerpoint';
-    if (_code.contains(e) || _text.contains(e)) return 'text/plain';
-    if (_archive.contains(e)) return 'application/zip';
-    return 'application/octet-stream';
+    return _mimeByExtension[e] ?? 'application/octet-stream';
   }
 
   static Category category({required String name, required String type}) {

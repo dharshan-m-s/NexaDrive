@@ -119,6 +119,22 @@ class TempCleanup {
     return _activePaths.contains(path);
   }
 
+  /// Whether [path] is protected from cleanup because a still-active
+  /// operation owns it.
+  static bool isProtectedPath(String path) => isActive(path);
+
+  /// Whether any active path lies under [path].
+  ///
+  /// A directory that contains an active file must never be recursively
+  /// deleted.
+  static bool containsActiveUnder(String path) {
+    final prefix = '$path${Platform.pathSeparator}';
+    for (final active in _activePaths) {
+      if (active.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
   /// Removes stale tracked entries. Exposed with an injectable directory so
   /// the pruning policy can be tested without touching real app data.
   static Future<void> sweepJournal({
@@ -136,9 +152,14 @@ class TempCleanup {
           kept.add(entry);
           continue;
         }
-        if (isManagedPath(entry.path) && !isActive(entry.path)) {
-          await _delete(File(entry.path));
+        if (!isManagedPath(entry.path)) continue;
+        // Only delete when the file is not part of a still-active
+        // operation. A protected file stays tracked until its
+        // operation finishes and the path is unregistered.
+        if (await SafeDeleter.deleteFileIfEligible(File(entry.path))) {
+          continue;
         }
+        kept.add(entry);
       }
       while (kept.length > maxEntries) {
         kept.removeAt(0);
@@ -158,7 +179,16 @@ class TempCleanup {
         if (!isManagedPath(entity.path) || isActive(entity.path)) continue;
         final modified = await entity.stat().then((s) => s.modified);
         if (DateTime.now().difference(modified) < maxAge) continue;
-        await _delete(entity);
+        // Recheck eligibility immediately before deletion.
+        if (entity is File) {
+          if (!await SafeDeleter.deleteFileIfEligible(File(entity.path))) {
+            continue;
+          }
+        } else if (entity is Directory) {
+          if (!await SafeDeleter.deleteDirectoryIfEligible(entity)) continue;
+        } else {
+          continue;
+        }
       }
     } catch (_) {}
   }
@@ -181,12 +211,6 @@ class TempCleanup {
     } catch (_) {
       return null;
     }
-  }
-
-  static Future<void> _delete(FileSystemEntity entity) async {
-    try {
-      if (await entity.exists()) await entity.delete(recursive: true);
-    } catch (_) {}
   }
 
   static Future<List<_Entry>> _readJournal(File file) async {
@@ -231,4 +255,73 @@ class _Entry {
 
   final String path;
   final DateTime createdAt;
+}
+
+/// Shared safe-deletion policy used by every cleanup entry point.
+///
+/// Every deletion rechecks immediately before deleting that the target is
+/// not an active operation path and that no ancestor directory contains an
+/// active path. Cleanup therefore never removes an upload, download,
+/// staging or resumable file that a still-running operation owns.
+class SafeDeleter {
+  /// Deletes [file] only when it is not an active operation path.
+  ///
+  /// Eligibility is rechecked immediately before the delete, so a path
+  /// that becomes active between the check and the delete is not removed.
+  static Future<bool> deleteFileIfEligible(File file) async {
+    try {
+      if (!await file.exists()) {
+        return false;
+      }
+      if (TempCleanup.isActive(file.path)) {
+        return false;
+      }
+      // Recheck after the async gap: the path may have become active in
+      // the meantime.
+      if (!await file.exists()) {
+        return false;
+      }
+      if (TempCleanup.isActive(file.path)) {
+        return false;
+      }
+      await file.delete();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Recursively deletes [dir] only when no active path lies under it.
+  static Future<bool> deleteDirectoryIfEligible(Directory dir) async {
+    try {
+      if (!await dir.exists()) {
+        return false;
+      }
+      if (TempCleanup.isActive(dir.path) ||
+          TempCleanup.containsActiveUnder(dir.path)) {
+        return false;
+      }
+      // Recheck children immediately before the recursive delete.
+      final children = await dir.list(followLinks: false).toList();
+      for (final child in children) {
+        if (TempCleanup.isActive(child.path)) {
+          return false;
+        }
+        if (child is Directory && TempCleanup.containsActiveUnder(child.path)) {
+          return false;
+        }
+      }
+      if (!await dir.exists()) {
+        return false;
+      }
+      if (TempCleanup.isActive(dir.path) ||
+          TempCleanup.containsActiveUnder(dir.path)) {
+        return false;
+      }
+      await dir.delete(recursive: true);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 }

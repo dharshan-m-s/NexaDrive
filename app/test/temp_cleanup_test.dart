@@ -112,4 +112,33 @@ void main() {
     await TempCleanup.sweepPrefixes(root, maxAge: Duration.zero);
     expect(file.existsSync(), isFalse);
   });
+
+  test('an active stale managed file survives the sweep', () async {
+    final old = await staleFile('.nexadrive-download-old.tmp');
+    TempCleanup.registerActive(old.path);
+    await TempCleanup.sweepPrefixes(root, maxAge: Duration.zero);
+    expect(old.existsSync(), isTrue);
+  });
+
+  test('an active durable download part survives the sweep', () async {
+    final part = await staleFile(
+      '.photo.jpg.nexadrive-123e4567-e89b-12d3-a456-426614174000.part',
+    );
+    TempCleanup.registerActive(part.path);
+    await TempCleanup.sweepPrefixes(root, maxAge: Duration.zero);
+    expect(part.existsSync(), isTrue);
+  });
+
+  test('a directory containing an active file is not recursively deleted',
+      () async {
+    final dir = Directory('${root.path}/nested');
+    await dir.create();
+    final inner = await staleFile('nested/.nexadrive-stage-x.tmp');
+    final other = await staleFile('nexadrive-pdf-old.pdf');
+    TempCleanup.registerActive(inner.path);
+    await TempCleanup.sweepPrefixes(root, maxAge: Duration.zero);
+    expect(other.existsSync(), isFalse);
+    expect(inner.existsSync(), isTrue);
+    expect(await dir.exists(), isTrue);
+  });
 }

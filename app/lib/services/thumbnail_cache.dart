@@ -54,6 +54,13 @@ class ThumbnailCache {
   final Map<String, Future<Uint8List?>> _pendingReads =
       <String, Future<Uint8List?>>{};
 
+  /// Serializes writes per cache key, so two writes for the same key
+  /// cannot interleave their temporary files or rename twice.
+  final Map<String, Future<void>> _writeChain = <String, Future<void>>{};
+
+  /// Monotonic counter used to give each temporary file a unique name.
+  static int _tempCounter = 0;
+
   static Future<ThumbnailCache> open({
     Duration maxAge = defaultMaxAge,
   }) async {
@@ -131,20 +138,35 @@ class ThumbnailCache {
 
   /// Atomically stores [bytes] for (serverUrl, path).
   ///
-  /// The bytes go to a temporary file first; only a fully written file is
-  /// renamed into place, so an interrupted write never leaves a partial
-  /// cache entry under its final name.
-  Future<void> write(String serverUrl, String path, Uint8List bytes) async {
-    final file = File(_fileFor(serverUrl, path));
-    final temp = File('${file.path}.tmp');
+  /// The bytes go to a uniquely named temporary file first; only a fully
+  /// written file is renamed into place, so an interrupted write never
+  /// leaves a partial cache entry under its final name. Writes for the
+  /// same key are serialized so simultaneous writes cannot overwrite
+  /// each other's temporary file.
+  Future<void> write(String serverUrl, String path, Uint8List bytes) {
+    final key = _fileFor(serverUrl, path);
+    final previous = _writeChain[key] ?? Future<void>.value();
+    final future = previous.then((_) => _writeBytes(key, bytes));
+    future.whenComplete(() => _scheduleShrink());
+    _writeChain[key] = future;
+    return future;
+  }
+
+  Future<void> _writeBytes(String key, Uint8List bytes) async {
+    final file = File(key);
+    _tempCounter++;
+    final temp = File('$key.tmp$_tempCounter');
     try {
       await temp.writeAsBytes(bytes, flush: true);
-      if (await file.exists()) {
-        await file.delete();
-      }
+      // rename replaces an existing destination, so the final entry
+      // never has a missing window.
       await temp.rename(file.path);
-    } catch (_) {}
-    _scheduleShrink();
+    } catch (_) {
+      // A failed write must not leave its temporary file behind.
+      try {
+        if (await temp.exists()) await temp.delete();
+      } catch (_) {}
+    }
   }
 
   /// Deletes every cached thumbnail. Used on sign-out so a shared device
@@ -179,6 +201,9 @@ class ThumbnailCache {
       final entries = <(File, int, DateTime)>[];
       for (final e in (await _dir.list().toList())) {
         if (e is! File) continue;
+        // Never prune a temporary file that belongs to an in-flight
+        // write; only completed cache entries are managed.
+        if (e.path.contains('.tmp')) continue;
         try {
           final modified = await e.lastModified();
           if (DateTime.now().difference(modified) > maxAge) {

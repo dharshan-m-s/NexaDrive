@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import 'api.dart';
 import 'content_source.dart';
 import 'foreground_transfer_service.dart';
+import 'temp_cleanup.dart';
 import 'upload_item.dart';
 import 'upload_store.dart';
 
@@ -1232,7 +1233,10 @@ class UploadManager extends ChangeNotifier {
         try {
           final modified = (await entity.stat()).modified;
           if (now.difference(modified) < _orphanSourceAge) continue;
-          await entity.delete(recursive: true);
+          // Never remove a directory that contains an active operation
+          // file; the safe policy rechecks eligibility immediately
+          // before the recursive delete.
+          await SafeDeleter.deleteDirectoryIfEligible(entity);
         } catch (_) {
           // A directory that vanished or is busy next time is harmless.
         }

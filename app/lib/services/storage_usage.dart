@@ -22,15 +22,23 @@ class StorageUsageEntry {
   /// Number of files found under this category.
   final int fileCount;
 
-  String get human {
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) {
-      final kb = (bytes / 1024).toStringAsFixed(1);
-      return '$kb KB';
-    }
+  String get human => formatBytes(bytes);
+}
+
+/// Formats [bytes] as a human-readable size: B below 1 KB, KB below
+/// 1 MB, MB below 1 GB and GB at or above 1 GB.
+String formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) {
+    final kb = (bytes / 1024).toStringAsFixed(1);
+    return '$kb KB';
+  }
+  if (bytes < 1024 * 1024 * 1024) {
     final mb = (bytes / (1024 * 1024)).toStringAsFixed(1);
     return '$mb MB';
   }
+  final gb = (bytes / (1024 * 1024 * 1024)).toStringAsFixed(1);
+  return '$gb GB';
 }
 
 /// Measured local disk usage, split by category.
@@ -45,6 +53,9 @@ class StorageUsage {
   final int totalBytes;
 
   int get totalFiles => entries.fold<int>(0, (sum, e) => sum + e.fileCount);
+
+  /// Human-readable form of [totalBytes].
+  String get totalHuman => formatBytes(totalBytes);
 }
 
 class _Tally {
@@ -53,6 +64,11 @@ class _Tally {
 }
 
 /// Measures real local disk usage by walking the directories the app owns.
+///
+/// Only the app-owned directories are walked recursively. The shared system
+/// temporary directory is inspected only at its top level for known
+/// NexaDrive-managed file names, so unrelated files there are never
+/// accounted for or removed.
 ///
 /// Categories:
 /// - `thumbnail_cache`: the application cache `thumbnails/` directory.
@@ -91,6 +107,17 @@ class StorageUsageService {
     ),
   ];
 
+  /// The most recent measurement, refreshed after every cleanup.
+  static StorageUsage? lastMeasurement;
+
+  /// Last time a manual "clear regenerable cache" ran.
+  static DateTime? lastCleanup;
+
+  /// Records [time] as the last manual cleanup time.
+  static void markCleanup([DateTime? time]) {
+    lastCleanup = time ?? DateTime.now();
+  }
+
   static Future<StorageUsage> measure() async {
     final cacheBase = await _safeDir(getApplicationCacheDirectory);
     final supportBase = await _safeDir(getApplicationSupportDirectory);
@@ -101,7 +128,10 @@ class StorageUsageService {
       for (final entry in categoryIds) entry.id: _Tally(),
     };
 
+    final seen = <String>{};
+
     Future<void> addFile(String path) async {
+      if (!seen.add(path)) return;
       final file = File(path);
       try {
         if (!await file.exists()) return;
@@ -115,10 +145,12 @@ class StorageUsageService {
       } catch (_) {}
     }
 
+    /// Walks [dir] recursively without following symbolic links.
     Future<void> walk(Directory dir) async {
       try {
         if (!await dir.exists()) return;
-        await for (final entity in dir.list()) {
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is Link) continue;
           if (entity is File) {
             await addFile(entity.path);
           } else if (entity is Directory) {
@@ -128,15 +160,24 @@ class StorageUsageService {
       } catch (_) {}
     }
 
+    /// Inspects only known NexaDrive-managed file names at the top level
+    /// of [dir], so unrelated files in the shared temp directories are
+    /// neither accounted for nor touched.
+    Future<void> walkManagedTopLevel(Directory dir) async {
+      try {
+        if (!await dir.exists()) return;
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is Link || entity is! File) continue;
+          if (!TempCleanup.isManagedPath(entity.path)) continue;
+          await addFile(entity.path);
+        }
+      } catch (_) {}
+    }
+
     if (cacheBase != null) await walk(cacheBase);
     if (supportBase != null) await walk(supportBase);
-    if (tempBase != null) await walk(tempBase);
-    try {
-      await for (final entity in systemTemp.list()) {
-        if (entity is File) await addFile(entity.path);
-        if (entity is Directory) await walk(entity);
-      }
-    } catch (_) {}
+    if (tempBase != null) await walkManagedTopLevel(tempBase);
+    await walkManagedTopLevel(systemTemp);
 
     final entries = categoryIds.map((entry) {
       final tally = totals[entry.id]!;
@@ -148,10 +189,12 @@ class StorageUsageService {
       );
     }).toList();
 
-    return StorageUsage(
+    final usage = StorageUsage(
       entries: entries,
       totalBytes: entries.fold<int>(0, (sum, e) => sum + e.bytes),
     );
+    lastMeasurement = usage;
+    return usage;
   }
 
   static StorageUsageEntry? _classify(
@@ -185,7 +228,8 @@ class StorageUsageService {
   }
 
   static Future<Directory?> _safeDir(
-      Future<Directory> Function() lookup) async {
+    Future<Directory> Function() lookup,
+  ) async {
     try {
       return await lookup();
     } catch (_) {
@@ -193,12 +237,45 @@ class StorageUsageService {
     }
   }
 
-  /// Last time a manual "clear regenerable cache" ran.
-  static DateTime? lastCleanup;
+  /// Lists every file under [dir], without following symbolic links.
+  static Future<List<String>> _listFiles(Directory dir) async {
+    final paths = <String>[];
+    Future<void> walk(Directory current) async {
+      try {
+        if (!await current.exists()) return;
+        await for (final entity in current.list(followLinks: false)) {
+          if (entity is Link) continue;
+          if (entity is File) {
+            paths.add(entity.path);
+          } else if (entity is Directory) {
+            await walk(entity);
+          }
+        }
+      } catch (_) {}
+    }
 
-  /// Records [time] as the last manual cleanup time.
-  static void markCleanup([DateTime? time]) {
-    lastCleanup = time ?? DateTime.now();
+    await walk(dir);
+    return paths;
+  }
+
+  /// Lists every directory under [dir] (the root excluded).
+  static Future<List<Directory>> _listDirectories(Directory dir) async {
+    final dirs = <Directory>[];
+    Future<void> walk(Directory current) async {
+      try {
+        if (!await current.exists()) return;
+        await for (final entity in current.list(followLinks: false)) {
+          if (entity is Link) continue;
+          if (entity is Directory) {
+            dirs.add(entity);
+            await walk(entity);
+          }
+        }
+      } catch (_) {}
+    }
+
+    await walk(dir);
+    return dirs;
   }
 
   /// Deletes every regenerable file: the whole application cache
@@ -206,45 +283,70 @@ class StorageUsageService {
   /// NexaDrive-managed temporary files.
   ///
   /// Persistent application data (the support directory) is never
-  /// touched.
+  /// touched. Files owned by a still-active operation are never deleted,
+  /// and a directory that contains an active file is never recursively
+  /// deleted: only eligible children are removed.
   static Future<int> clearRegenerableCache() async {
     var freed = 0;
+
+    // Application cache directory: delete eligible files individually so a
+    // directory that contains active files keeps its other children.
     final cacheBase = await _safeDir(getApplicationCacheDirectory);
     if (cacheBase != null) {
-      final entities = await cacheBase.list(recursive: true).toList();
-      var total = 0;
-      for (final entity in entities) {
-        if (entity is! File) continue;
-        if (TempCleanup.isActive(entity.path)) continue;
+      final files = await _listFiles(cacheBase);
+      for (final path in files) {
+        final file = File(path);
+        var size = 0;
         try {
-          if (await entity.exists()) total += await entity.length();
+          if (await file.exists()) size = await file.length();
         } catch (_) {}
+        // Eligibility is rechecked by the safe deleter immediately
+        // before the delete.
+        if (await SafeDeleter.deleteFileIfEligible(file)) {
+          freed += size;
+        }
       }
-      for (final entity in entities) {
-        try {
-          if (await entity.exists()) await entity.delete(recursive: true);
-        } catch (_) {}
+      // Then remove directories that hold no eligible files left. The
+      // safe directory policy refuses to remove a directory that contains
+      // an active path.
+      final dirs = await _listDirectories(cacheBase);
+      // Deepest first so children are removed before their parents.
+      dirs.sort((a, b) => b.path.length.compareTo(a.path.length));
+      for (final dir in dirs) {
+        await SafeDeleter.deleteDirectoryIfEligible(dir);
       }
-      freed = total;
     }
-    for (final lookup in <Future<Directory> Function()>[
+
+    // NexaDrive-managed temporary files in the app temp directory and in
+    // the shared system temp directory. Only known managed file names are
+    // considered, and only top-level entries are inspected.
+    for (final base in <Future<Directory> Function()>[
       getTemporaryDirectory,
       () async => Directory.systemTemp,
     ]) {
-      final base = await _safeDir(lookup);
-      if (base == null) continue;
-      await for (final entity in base.list()) {
-        if (entity is File && TempCleanup.isManagedPath(entity.path)) {
+      final baseDir = await _safeDir(base);
+      if (baseDir == null) continue;
+      try {
+        if (!await baseDir.exists()) continue;
+        final entities = await baseDir.list(followLinks: false).toList();
+        for (final entity in entities) {
+          if (entity is! File) continue;
+          if (!TempCleanup.isManagedPath(entity.path)) continue;
+          final file = File(entity.path);
+          var size = 0;
           try {
-            final file = File(entity.path);
-            if (await file.exists()) {
-              freed += await file.length();
-              await file.delete();
-            }
+            if (await file.exists()) size = await file.length();
           } catch (_) {}
+          if (await SafeDeleter.deleteFileIfEligible(file)) {
+            freed += size;
+          }
         }
-      }
+      } catch (_) {}
     }
+
+    // Refresh the measurements after the cleanup.
+    await measure();
+    markCleanup();
     return freed;
   }
 }

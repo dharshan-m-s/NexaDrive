@@ -290,6 +290,25 @@ class _FilesScreenState extends State<FilesScreen> {
     });
   }
 
+  /// Whether [entry] is still present in the currently loaded folder
+  /// listing.
+  bool _isEntryInCurrentFolder(FileEntry entry) {
+    for (final e in _items) {
+      if (e.path == entry.path) return true;
+    }
+    return false;
+  }
+
+  /// Releases a claimed thumbnail request slot: decrements the in-flight
+  /// count and wakes the next waiter, mirroring the normal request
+  /// completion path.
+  void _releaseThumbRequestSlot() {
+    _thumbRequestsInFlight--;
+    if (_thumbRequestWaiters.isNotEmpty) {
+      _thumbRequestWaiters.removeAt(0).complete();
+    }
+  }
+
   Future<void> _ensureThumb(FileEntry entry) async {
     if (_noThumbnail.contains(entry.path) ||
         _loadingThumbs.contains(entry.path)) {
@@ -297,10 +316,29 @@ class _FilesScreenState extends State<FilesScreen> {
     }
     final key = _thumbKey(entry);
     if (_images.peekThumbnail(key) != null) return;
+    // Capture the generation before waiting for a request slot: if the
+    // folder changes while we wait, the queued request is dropped.
+    final generation = _thumbGeneration;
     _loadingThumbs.add(entry.path);
     await _awaitThumbRequestSlot();
+    // Claim the slot, then re-validate: the folder may have been left
+    // or reloaded while we waited for the slot.
     _thumbRequestsInFlight++;
-    final generation = _thumbGeneration;
+    if (generation != _thumbGeneration ||
+        !mounted ||
+        !_isEntryInCurrentFolder(entry)) {
+      // The request is stale: release the claimed slot without
+      // touching the pipeline.
+      _releaseThumbRequestSlot();
+      _loadingThumbs.remove(entry.path);
+      return;
+    }
+    if (_noThumbnail.contains(entry.path) ||
+        _loadingThumbs.contains(entry.path)) {
+      // Another request took over for this path.
+      _releaseThumbRequestSlot();
+      return;
+    }
     try {
       await _images.thumbnail(key);
       if (generation != _thumbGeneration) {
@@ -317,11 +355,13 @@ class _FilesScreenState extends State<FilesScreen> {
       }
     } catch (_) {
     } finally {
-      _loadingThumbs.remove(entry.path);
-      _thumbRequestsInFlight--;
-      if (_thumbRequestWaiters.isNotEmpty) {
-        _thumbRequestWaiters.removeAt(0).complete();
+      // Only the request that still owns the folder generation may
+      // clear the loading state, so an old request cannot clear a
+      // newer request's loading flag.
+      if (generation == _thumbGeneration) {
+        _loadingThumbs.remove(entry.path);
       }
+      _releaseThumbRequestSlot();
     }
   }
 
