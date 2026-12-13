@@ -29,7 +29,7 @@ import '../../widgets/folder_picker.dart';
 import '../../widgets/nexa_action_bar.dart';
 import '../../widgets/nexa_file_glyph.dart';
 import '../../widgets/nexa_file_tile.dart';
-import '../../widgets/nexa_layout_picker.dart';
+import '../../widgets/nexa_grid_layout.dart';
 import '../../widgets/nexa_loading_state.dart';
 import '../../widgets/nexa_motion.dart';
 import '../../widgets/nexa_page.dart';
@@ -227,10 +227,21 @@ class _FilesScreenState extends State<FilesScreen> {
     }
   }
 
-  bool _isPreviewable(FileEntry entry) =>
-      entry.category == Category.image ||
-      entry.category == Category.video ||
-      entry.category == Category.pdf;
+  bool _isPreviewable(FileEntry entry) {
+    switch (entry.category) {
+      case Category.image:
+      case Category.video:
+      case Category.pdf:
+        return true;
+      case Category.document:
+        // Word, ODT, RTF, PPT, PPTX, ODP, XLS, XLSX and ODS have a
+        // server-side first-page preview through the LibreOffice
+        // conversion pipeline. CSV/TSV have no PDF conversion.
+        return !const {'csv', 'tsv'}.contains(FileKind.ext(entry.name));
+      default:
+        return false;
+    }
+  }
 
   /// Asks the pipeline to load [entry]'s preview. Tiles call this for the
   /// entries they build, so scrolling a folder loads every remaining
@@ -333,12 +344,10 @@ class _FilesScreenState extends State<FilesScreen> {
       _loadingThumbs.remove(entry.path);
       return;
     }
-    if (_noThumbnail.contains(entry.path) ||
-        _loadingThumbs.contains(entry.path)) {
-      // Another request took over for this path.
-      _releaseThumbRequestSlot();
-      return;
-    }
+    // The path is ours here: duplicates were already rejected above, and
+    // the loading marker for this path is the one this request claimed.
+    // Re-checking it would reject this very request and deadlock the
+    // pipeline (the request that owns the marker must not be rejected).
     try {
       await _images.thumbnail(key);
       if (generation != _thumbGeneration) {
@@ -638,19 +647,6 @@ class _FilesScreenState extends State<FilesScreen> {
     setState(() => _grid = grid);
     WidgetsBinding.instance.addPostFrameCallback((_) => _pruneFileCellKeys());
     unawaited(_saveViewMode(grid));
-  }
-
-  Future<void> _showGridLayoutPicker() async {
-    final selected = await showNexaGridLayoutPicker(
-      context: context,
-      columns: _gridColumns,
-      title: 'Files layout',
-      subtitle: 'Choose how many files fit across the grid.',
-    );
-    if (selected == null || !mounted || selected == _gridColumns) return;
-    setState(() => _gridColumns = selected);
-    _setGrid(true);
-    await _saveGridColumns(selected);
   }
 
   /// Keys are namespaced by view so a state cross-fade can never mix cells
@@ -1729,8 +1725,6 @@ class _FilesScreenState extends State<FilesScreen> {
               onExitSelection: _exitSelection,
               onToggleView: () => _setGrid(!_grid),
               isGrid: _grid,
-              gridColumns: _gridColumns,
-              onLayout: _showGridLayoutPicker,
               onNewFolder: _selecting ? null : _createFolder,
               onUpload: _selecting ? null : _pickAndUpload,
               onUploadFolder: _selecting ? null : _pickAndUploadFolder,
@@ -2129,7 +2123,6 @@ enum _FileHeaderAction {
   scan,
   sort,
   toggleView,
-  layout,
 }
 
 /// The compact file-browser toolbar. Upload, search and overflow actions share
@@ -2147,8 +2140,6 @@ class _ViewArea extends StatefulWidget {
   final VoidCallback onExitSelection;
   final VoidCallback onToggleView;
   final bool isGrid;
-  final int gridColumns;
-  final VoidCallback onLayout;
   final VoidCallback? onNewFolder;
   final VoidCallback? onUpload;
   final VoidCallback? onUploadFolder;
@@ -2169,8 +2160,6 @@ class _ViewArea extends StatefulWidget {
     required this.onExitSelection,
     required this.onToggleView,
     required this.isGrid,
-    required this.gridColumns,
-    required this.onLayout,
     this.onNewFolder,
     this.onUpload,
     this.onUploadFolder,
@@ -2208,8 +2197,6 @@ class _ViewAreaState extends State<_ViewArea> {
     final onExitSelection = widget.onExitSelection;
     final onToggleView = widget.onToggleView;
     final isGrid = widget.isGrid;
-    final gridColumns = widget.gridColumns;
-    final onLayout = widget.onLayout;
     final onNewFolder = widget.onNewFolder;
     final onUpload = widget.onUpload;
     final onUploadFolder = widget.onUploadFolder;
@@ -2357,9 +2344,6 @@ class _ViewAreaState extends State<_ViewArea> {
                       case _FileHeaderAction.toggleView:
                         onToggleView();
                         break;
-                      case _FileHeaderAction.layout:
-                        onLayout();
-                        break;
                     }
                   },
                   itemBuilder: (context) => [
@@ -2418,13 +2402,6 @@ class _ViewAreaState extends State<_ViewArea> {
                             ? Icons.view_list_rounded
                             : Icons.grid_view_rounded,
                         label: isGrid ? 'List view' : 'Grid view',
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: _FileHeaderAction.layout,
-                      child: _FileMenuLabel(
-                        icon: Icons.view_module_rounded,
-                        label: 'Grid layout · $gridColumns',
                       ),
                     ),
                   ],

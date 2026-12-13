@@ -28,7 +28,7 @@ import 'photo_viewer.dart';
 /// fetches the rest lazily as tiles scroll into view.
 const int _eagerThumbCount = 24;
 
-enum _PhotosMenuAction { layout, refresh }
+enum _PhotosMenuAction { refresh }
 
 class PhotosScreen extends StatefulWidget {
   final Api api;
@@ -154,18 +154,6 @@ class _PhotosScreenState extends State<PhotosScreen> {
     } catch (_) {
       // The selected density remains active for this session.
     }
-  }
-
-  Future<void> _showGridDensityPicker() async {
-    final selected = await showNexaGridLayoutPicker(
-      context: context,
-      columns: _gridColumns,
-      title: 'Gallery layout',
-      subtitle: 'Choose how many photos fit across the grid.',
-    );
-    if (selected == null || !mounted || selected == _gridColumns) return;
-    setState(() => _gridColumns = selected);
-    await _saveGridColumns(selected);
   }
 
   GlobalKey _keyForCell(String path) =>
@@ -981,17 +969,11 @@ class _PhotosScreenState extends State<PhotosScreen> {
               icon: const Icon(Icons.more_vert_rounded),
               onSelected: (action) {
                 switch (action) {
-                  case _PhotosMenuAction.layout:
-                    _showGridDensityPicker();
                   case _PhotosMenuAction.refresh:
                     load();
                 }
               },
               itemBuilder: (context) => const [
-                PopupMenuItem(
-                  value: _PhotosMenuAction.layout,
-                  child: Text('Gallery layout'),
-                ),
                 PopupMenuItem(
                   value: _PhotosMenuAction.refresh,
                   child: Text('Refresh library'),

@@ -119,3 +119,6 @@ screenshots/
 *.log
 .coverage/
 test_results/
+# --- Reference projects (read-only design references) --------------------
+# Cloned reference sources, assets and build files must not be committed.
+reference/

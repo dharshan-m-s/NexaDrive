@@ -26,8 +26,8 @@ use crate::{
     handlers::admin::audit,
     models::{PathQuery, ThumbQuery},
     paths::{
-        content_disposition, is_pdf, is_photo, is_video, mime_for_file, mime_is_safe_inline,
-        parse_byte_range, safe_relative_path, user_root,
+        content_disposition, is_office, is_pdf, is_photo, is_video, mime_for_file,
+        mime_is_safe_inline, parse_byte_range, safe_relative_path, user_root,
     },
     state::{AppState, CachedThumb},
 };
@@ -261,7 +261,8 @@ pub(crate) async fn thumbnail(
     let photo = is_photo(&absolute);
     let video = is_video(&absolute);
     let pdf = is_pdf(&absolute);
-    if !(photo || video || pdf) {
+    let office = is_office(&absolute);
+    if !(photo || video || pdf || office) {
         return Err(AppError::BadRequest(
             "Preview is not available for this file type".into(),
         ));
@@ -281,8 +282,10 @@ pub(crate) async fn thumbnail(
         "image"
     } else if video {
         "video-ffmpeg"
-    } else {
+    } else if pdf {
         "pdf-pdftoppm"
+    } else {
+        "office-libreoffice"
     };
     let key = format!(
         "{}:{}:{}:{}",
@@ -330,8 +333,15 @@ pub(crate) async fn thumbnail(
         photo_thumbnail(&absolute, max).await?
     } else if video {
         video_thumbnail(&absolute.to_string_lossy(), max).await?
-    } else {
+    } else if pdf {
         pdf_thumbnail(
+            &state.config.thumbnail_temp_dir,
+            &absolute.to_string_lossy(),
+            max,
+        )
+        .await?
+    } else {
+        office_thumbnail(
             &state.config.thumbnail_temp_dir,
             &absolute.to_string_lossy(),
             max,
@@ -608,6 +618,68 @@ async fn pdf_thumbnail(temp_root: &Path, path: &str, max: u32) -> Result<Arc<[u8
     result
 }
 
+/// Converts an Office document or presentation to PDF with LibreOffice
+/// headless, then renders the first page of that PDF. LibreOffice runs with a
+/// fixed argv (never a shell), an isolated temp directory for HOME/TMPDIR,
+/// a hard timeout and kill-on-drop.
+async fn office_thumbnail(
+    temp_root: &Path,
+    path: &str,
+    max: u32,
+) -> Result<Arc<[u8]>, AppError> {
+    // Isolated conversion directory; removed on every exit path.
+    let convert_dir: PathBuf =
+        temp_root.join(format!("nexadrive-thumb-{}", Uuid::new_v4()));
+    fs::create_dir(&convert_dir)
+        .await
+        .map_err(|_| AppError::UnsupportedMedia)?;
+    let result = convert_office_to_pdf(Path::new(path), &convert_dir).await;
+    let _ = fs::remove_dir_all(&convert_dir).await;
+    let pdf_path = result?;
+    // The converted PDF is rendered by the same first-page pipeline as
+    // native PDFs.
+    pdf_thumbnail(temp_root, &pdf_path.to_string_lossy(), max).await
+}
+
+/// Runs `libreoffice --headless --convert-to pdf` on [file] into [out_dir]
+/// and returns the produced PDF path.
+async fn convert_office_to_pdf(file: &Path, out_dir: &Path) -> Result<PathBuf, AppError> {
+    let mut command = Command::new("libreoffice");
+    command
+        .arg("--headless")
+        .arg("--nologo")
+        .arg("--convert-to")
+        .arg("pdf")
+        .arg("--outdir")
+        .arg(out_dir)
+        .arg("--")
+        .arg(file)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(Stdio::null())
+        .env("HOME", out_dir)
+        .env("TMPDIR", out_dir)
+        .kill_on_drop(true);
+    let mut child = command.spawn().map_err(|_| AppError::UnsupportedMedia)?;
+    let status = timeout(THUMB_TOOL_TIMEOUT, child.wait())
+        .await
+        .map_err(|_| AppError::UnsupportedMedia)?
+        .map_err(|_| AppError::UnsupportedMedia)?;
+    if !status.success() {
+        return Err(AppError::UnsupportedMedia);
+    }
+    let mut entries = match fs::read_dir(out_dir).await {
+        Ok(entries) => entries,
+        Err(_) => return Err(AppError::UnsupportedMedia),
+    };
+    while let Some(entry) = entries.next_entry().await? {
+        if entry.file_name().to_string_lossy().ends_with(".pdf") {
+            return Ok(entry.path());
+        }
+    }
+    Err(AppError::UnsupportedMedia)
+}
+
 fn thumb_response(bytes: Arc<[u8]>) -> Response {
     let mut headers = HeaderMap::new();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
@@ -660,5 +732,44 @@ mod tests {
         assert!(!stale.exists());
         assert!(fresh.exists());
         let _ = fs::remove_dir_all(&root).await;
+    }
+
+    fn optional_tool_exists(name: &str) -> bool {
+        std::process::Command::new(name)
+            .arg("--version")
+            .output()
+            .map(|output| output.status.success())
+            .unwrap_or(false)
+    }
+
+    #[tokio::test]
+    async fn office_thumbnail_renders_first_page() {
+        if !optional_tool_exists("libreoffice") || !optional_tool_exists("pdftoppm") {
+            // Optional preview tools are absent in this environment.
+            return;
+        }
+        let root = std::env::temp_dir().join(format!(
+            "nexadrive-office-test-{}",
+            Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let txt = root.join("note.txt");
+        std::fs::write(&txt, "Hello from NexaDrive").unwrap();
+        let converted = std::process::Command::new("libreoffice")
+            .args(["--headless", "--nologo", "--convert-to", "odt", "--outdir"])
+            .arg(&root)
+            .arg("--")
+            .arg(&txt)
+            .output()
+            .unwrap();
+        assert!(converted.status.success(), "libreoffice failed");
+        let odt = root.join("note.odt");
+        assert!(odt.exists());
+        let result = office_thumbnail(&root, &odt.to_string_lossy(), 512).await;
+        let _ = std::fs::remove_dir_all(&root);
+        let bytes = result.expect("office thumbnail should render");
+        assert!(!bytes.is_empty());
+        // The rendered preview is encoded as JPEG.
+        assert_eq!(&bytes[0..2], &[0xFF, 0xD8]);
     }
 }

@@ -102,6 +102,37 @@ pub(crate) fn is_pdf(path: &Path) -> bool {
     matches!(lower_extension(path).as_deref(), Some("pdf"))
 }
 
+/// Office documents (Word, ODT, RTF) can be converted to PDF by LibreOffice.
+pub(crate) fn is_office_doc(path: &Path) -> bool {
+    matches!(
+        lower_extension(path).as_deref(),
+        Some("doc" | "docx" | "odt" | "rtf")
+    )
+}
+
+/// Presentations (PowerPoint, OpenDocument slides) can be converted to PDF
+/// by LibreOffice; the first slide becomes the first PDF page.
+pub(crate) fn is_presentation(path: &Path) -> bool {
+    matches!(
+        lower_extension(path).as_deref(),
+        Some("ppt" | "pptx" | "odp")
+    )
+}
+
+/// Spreadsheets (XLS, XLSX, ODS) can be converted to PDF by LibreOffice,
+/// which prints the first sheet as a page.
+pub(crate) fn is_office_sheet(path: &Path) -> bool {
+    matches!(
+        lower_extension(path).as_deref(),
+        Some("xls" | "xlsx" | "ods")
+    )
+}
+
+/// Any file LibreOffice can convert to PDF for a first-page preview.
+pub(crate) fn is_office(path: &Path) -> bool {
+    is_office_doc(path) || is_presentation(path) || is_office_sheet(path)
+}
+
 /// Content-Type for a stored file. Media types the app renders or streams are
 /// returned with their real MIME type so players and viewers can handle them;
 /// everything else stays `application/octet-stream` so browsers always
@@ -410,6 +441,24 @@ mod tests {
         let d = content_disposition("résumé.pdf", false);
         assert!(d.contains("filename*=UTF-8''"));
         assert!(d.contains("attachment"));
+    }
+
+    #[test]
+    fn office_preview_type_detection() {
+        assert!(is_office_doc(Path::new("a.docx")));
+        assert!(is_office_doc(Path::new("a.ODT")));
+        assert!(is_office_doc(Path::new("a.rtf")));
+        assert!(!is_office_doc(Path::new("a.pdf")));
+        assert!(is_presentation(Path::new("b.pptx")));
+        assert!(is_presentation(Path::new("b.ppt")));
+        assert!(is_presentation(Path::new("b.odp")));
+        assert!(!is_presentation(Path::new("b.pdf")));
+        assert!(is_office_sheet(Path::new("c.xlsx")));
+        assert!(is_office(Path::new("a.docx")));
+        assert!(is_office(Path::new("b.pptx")));
+        assert!(is_office(Path::new("c.xlsx")));
+        assert!(!is_office(Path::new("d.png")));
+        assert!(!is_office(Path::new("e.csv")));
     }
 
     #[test]

@@ -30,7 +30,7 @@ export 'nexa_shared_tile.dart';
 export 'nexa_action_bar.dart';
 export 'nexa_search_field.dart';
 export 'nexa_hero.dart';
-export 'nexa_layout_picker.dart';
+export 'nexa_grid_layout.dart';
 export 'nexa_focus_block.dart';
 export 'nexa_status_pod.dart';
 export 'active_transfer_strip.dart';
