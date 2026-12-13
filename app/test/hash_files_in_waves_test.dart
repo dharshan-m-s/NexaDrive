@@ -1,11 +1,5 @@
-import 'dart:async';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nexadrive/services/android_folder_backup.dart';
-
-Future<String?> Function() syncThrowingFactory() {
-  throw StateError('sync boom');
-}
 
 void main() {
   test('maxConcurrent must be greater than zero', () async {
@@ -23,7 +17,9 @@ void main() {
   test('a task factory that throws synchronously fails only that task',
       () async {
     final factories = <Future<String?> Function()>[
-      syncThrowingFactory,
+      () {
+        throw StateError('sync boom');
+      },
       () async => 'ok-1',
       () async => 'ok-2',
     ];

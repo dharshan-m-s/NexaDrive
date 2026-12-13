@@ -334,7 +334,8 @@ class SyncManager {
   /// A force-hash request never joins a normal sync. It waits for the
   /// normal run to finish and then runs its own full verification.
   /// Multiple force-hash requests join the same force-hash run.
-  Future<SyncResult> sync({void Function(String)? onProgress, bool forceHash = false}) {
+  Future<SyncResult> sync(
+      {void Function(String)? onProgress, bool forceHash = false}) {
     final running = _inFlight;
     if (running != null) {
       if (forceHash && !_inFlightForceHash) {
@@ -359,16 +360,17 @@ class SyncManager {
     return started;
   }
 
-  Future<SyncResult> _runSync({void Function(String)? onProgress, bool forceHash = false}) async {
+  Future<SyncResult> _runSync(
+      {void Function(String)? onProgress, bool forceHash = false}) async {
     if (Platform.isAndroid) {
       // The phone backup pipeline writes ordinary files through the upload
       // API; it must not depend on the desktop sync manifest endpoint. A
       // manifest/network failure previously prevented the actual upload from
       // even starting, making Sync now appear to do nothing.
       final result = await AndroidFolderBackup(api).sync(
-            onProgress: onProgress,
-            forceHash: forceHash,
-          );
+        onProgress: onProgress,
+        forceHash: forceHash,
+      );
       // Device registration is informational only for Android backup. Keep
       // it best-effort and never let it block successful file uploads.
       try {

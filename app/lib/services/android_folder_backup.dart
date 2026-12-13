@@ -806,8 +806,9 @@ class AndroidFolderBackup {
         'uploadId': uploadId,
       };
       var current = rootName;
-      for (final segment
-          in file.relativeDirectory.split('/').where((part) => part.isNotEmpty)) {
+      for (final segment in file.relativeDirectory
+          .split('/')
+          .where((part) => part.isNotEmpty)) {
         current = '$current/$segment';
         await _ensureRemoteFolder(current, createdFolders);
       }
@@ -825,7 +826,6 @@ class AndroidFolderBackup {
     // Phase 5: enqueue every upload candidate without waiting for the
     // first one. The UploadManager owns the bounded upload workers
     // (initial concurrency 3).
-    var uploaded = 0;
     var fileErrors = 0;
     if (uploadFiles.isNotEmpty) {
       final manager = UploadManager.current;
@@ -846,7 +846,9 @@ class AndroidFolderBackup {
           );
           if (queuedId != file.uploadId) {
             file.uploadId = queuedId;
-            final record = Map<String, dynamic>.from(state[file.stateKey]);
+            final record = Map<String, dynamic>.from(
+              state[file.stateKey] ?? const <String, dynamic>{},
+            );
             record['uploadId'] = queuedId;
             state[file.stateKey] = record;
           }
@@ -855,7 +857,9 @@ class AndroidFolderBackup {
           onProgress?.call(
             'Could not queue $sourceName/${file.relative}: $error',
           );
-          final failed = Map<String, dynamic>.from(state[file.stateKey]);
+          final failed = Map<String, dynamic>.from(
+            state[file.stateKey] ?? const <String, dynamic>{},
+          );
           failed
             ..remove('pendingSha256')
             ..remove('pendingRemotePath')
@@ -898,7 +902,9 @@ class AndroidFolderBackup {
           if (error is _UploadIntegrityException) {
             // The server published bytes that differ from the pre-upload
             // hash. Drop the transfer identity so the next run retries.
-            final failed = Map<String, dynamic>.from(state[file.stateKey]);
+            final failed = Map<String, dynamic>.from(
+              state[file.stateKey] ?? const <String, dynamic>{},
+            );
             failed
               ..remove('pendingSha256')
               ..remove('pendingRemotePath')

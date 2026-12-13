@@ -192,3 +192,21 @@ was retained rather than replacing it with a new batch API.
   `android_folder_backup_fingerprint_test.dart` (destination
   matching, content mismatch, pending upload to a changed
   destination).
+
+## CI fix-up
+
+- Removed a duplicate `var uploaded = 0;` declaration in
+  `AndroidFolderBackup._syncOneFolder` (the same declaration at the top
+  of the function was kept).
+- Made the upload enqueue and phase-6 error paths null-safe when a
+  state record for a file is missing, by coalescing to an empty map
+  before `Map<String, dynamic>.from(...)`.
+- Ran the Dart formatter over the touched Dart files
+  (`android_folder_backup.dart`, `sync_service.dart`,
+  `hash_files_in_waves_test.dart`, `android_folder_backup_fingerprint_test.dart`).
+- Removed the unnecessary `dart:async` import from
+  `hash_files_in_waves_test.dart` and replaced the invalid
+  top-level `syncThrowingFactory` function declaration with an inline
+  closure in the factories list.
+- Updated `server/Cargo.lock`: `url` 2.5.8 -> 2.5.9 and
+  `form_urlencoded` 1.2.2 -> 1.2.3 (dependency audit).
