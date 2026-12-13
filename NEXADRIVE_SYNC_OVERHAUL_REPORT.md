@@ -174,3 +174,21 @@ was retained rather than replacing it with a new batch API.
 - Audio album artwork extraction is not implemented.
 - Server batch metadata endpoints for sync were not added.
 - No 1,000-file benchmark was measured in this environment.
+
+## Second pass fixes
+
+- Destination matching: reuse and unchanged classification now also
+  require the saved `remotePath` to equal the file's remote path.
+  Pending-upload identity reuse requires the same destination.
+- Thumbnail cache key now includes the file size and the
+  nanosecond-resolution modification time (seconds are still
+  included), so a file replaced within the same second gets a new
+  cache entry.
+- `hashFilesInWaves` rejects `maxConcurrent <= 0` with an
+  `ArgumentError` and converts synchronous task-factory throws into
+  an individual failed task (null) without aborting the wave.
+- New Dart tests: `hash_files_in_waves_test.dart` (validation,
+  concurrency limits, order, failure isolation, sync throw) and
+  `android_folder_backup_fingerprint_test.dart` (destination
+  matching, content mismatch, pending upload to a changed
+  destination).

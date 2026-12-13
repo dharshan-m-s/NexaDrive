@@ -62,15 +62,29 @@ Future<List<String?>> hashFilesInWaves(
   List<Future<String?> Function()> tasks, {
   int maxConcurrent = maxConcurrentHash,
 }) async {
+  if (maxConcurrent <= 0) {
+    throw ArgumentError.value(
+      maxConcurrent,
+      'maxConcurrent',
+      'must be greater than zero',
+    );
+  }
   final results = List<String?>.filled(tasks.length, null);
   var index = 0;
   while (index < tasks.length) {
     final wave = <Future<String?>>[];
-    for (var offset = 0;
-        offset < maxConcurrent && index + offset < tasks.length;
-        offset++) {
-      wave.add(tasks[index + offset]());
+    final waveIndices = <int>[];
+    while (wave.length < maxConcurrent && index < tasks.length) {
+      final taskIndex = index++;
+      try {
+        wave.add(tasks[taskIndex]());
+        waveIndices.add(taskIndex);
+      } catch (_) {
+        // A task factory that throws synchronously fails its task;
+        // the result stays null.
+      }
     }
+    if (wave.isEmpty) continue;
     final values = await Future.wait(
       wave.map((task) async {
         try {
@@ -82,12 +96,66 @@ Future<List<String?>> hashFilesInWaves(
         }
       }),
     );
-    for (var i = 0; i < wave.length; i++) {
-      results[index + i] = values[i];
+    for (var i = 0; i < waveIndices.length; i++) {
+      results[waveIndices[i]] = values[i];
     }
-    index += wave.length;
   }
   return results;
+}
+
+/// Returns the upload id of a pending upload for the same content
+/// (`hash`) at the same destination (`remotePath`), or null when none
+/// matches.
+String? matchingPendingUploadId(
+  Map<String, dynamic>? previous,
+  String hash,
+  String remotePath,
+) {
+  if (previous == null) return null;
+  if (previous['pendingSha256'] != hash) return null;
+  if (previous['pendingRemotePath'] != remotePath) return null;
+  final existingId = previous['uploadId']?.toString();
+  if (existingId == null || existingId.isEmpty) return null;
+  return existingId;
+}
+
+/// A saved fingerprint can be reused only when the saved hash, the file
+/// size and the intended remote destination path all match the file.
+bool canReuseSavedFingerprint(
+  Map<String, dynamic>? previous, {
+  required String? id,
+  required int? size,
+  required int? lastModified,
+  required String remotePath,
+}) {
+  if (previous == null) return false;
+  if (previous['sha256'] == null || id == null) return false;
+  // A zero or missing timestamp is not reliable, so the file must be
+  // rehashed.
+  if (lastModified == null || lastModified <= 0) return false;
+  // A changed destination is an upload candidate even when the content
+  // and size match.
+  if (previous['remotePath'] != remotePath) return false;
+  if ((previous['size'] as num?)?.toInt() != size) return false;
+  if (previous['lastModified'] != lastModified) return false;
+  if (previous['id'] != id) return false;
+  return true;
+}
+
+/// Returns true when the saved fingerprint confirms the file is
+/// unchanged: the saved hash equals the file's hash, the size matches
+/// and the intended remote destination path matches.
+bool confirmsUnchanged(
+  Map<String, dynamic>? previous,
+  String hash,
+  int size,
+  String remotePath,
+) {
+  if (previous == null) return false;
+  if (previous['sha256'] != hash) return false;
+  if ((previous['size'] as num?)?.toInt() != size) return false;
+  if (previous['remotePath'] != remotePath) return false;
+  return true;
 }
 
 /// Android's selected Storage Access Framework trees are one-way backup
@@ -643,7 +711,8 @@ class AndroidFolderBackup {
 
     // Phase 2: decide which files can reuse a saved fingerprint.
     // A reuse needs a saved hash, the same document identity, the same
-    // size and a known, unchanged last-modified timestamp.
+    // size, a known, unchanged last-modified timestamp and the same
+    // remote destination path.
     for (final file in files) {
       if (forceHash) {
         // Explicit full verification: hash every file again.
@@ -651,16 +720,13 @@ class AndroidFolderBackup {
         continue;
       }
       final previous = state[file.stateKey];
-      final canReuse = previous != null &&
-          previous['sha256'] != null &&
-          file.id != null &&
-          // A zero or missing timestamp is not reliable, so the file
-          // must be rehashed.
-          file.lastModified != null &&
-          file.lastModified! > 0 &&
-          (previous['size'] as num?)?.toInt() == file.size &&
-          previous['lastModified'] == file.lastModified &&
-          previous['id'] == file.id;
+      final canReuse = canReuseSavedFingerprint(
+        previous,
+        id: file.id,
+        size: file.size,
+        lastModified: file.lastModified,
+        remotePath: file.remotePath,
+      );
       if (canReuse) {
         file.hash = previous!['sha256'].toString();
       } else {
@@ -698,9 +764,12 @@ class AndroidFolderBackup {
       final hash = file.hash;
       if (hash == null) continue;
       final previous = state[file.stateKey];
-      final unchanged = previous != null &&
-          previous['sha256'] == hash &&
-          (previous['size'] as num?)?.toInt() == file.size;
+      final unchanged = confirmsUnchanged(
+        previous,
+        hash,
+        file.size,
+        file.remotePath,
+      );
       if (unchanged) {
         // The content is unchanged; only refresh the metadata record.
         state[file.stateKey] = {
@@ -715,14 +784,13 @@ class AndroidFolderBackup {
       // Upload candidate. Reuse the transfer identity when a pending
       // upload for the same bytes already exists (crash recovery).
       var uploadId = const Uuid().v4();
-      final hasMatchingPending = previous != null &&
-          previous['pendingSha256'] == hash &&
-          previous['pendingRemotePath'] == file.remotePath;
-      if (hasMatchingPending) {
-        final existingId = previous['uploadId']?.toString();
-        if (existingId != null && existingId.isNotEmpty) {
-          uploadId = existingId;
-        }
+      final existingId = matchingPendingUploadId(
+        previous,
+        hash,
+        file.remotePath,
+      );
+      if (existingId != null) {
+        uploadId = existingId;
       }
       // The stored sha256 stays null while the upload is pending: the file
       // content is not confirmed at the destination yet, so a later run

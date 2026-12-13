@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::{ExitStatus, Stdio},
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 use tokio::{
     fs,
@@ -237,6 +237,36 @@ pub(crate) async fn cleanup_stale_thumbnail_dirs(
     Ok(())
 }
 
+/// Builds the thumbnail cache key. The key includes the absolute path, the
+/// modification time (seconds and nanoseconds when available), the file
+/// size, the requested max edge and the generator identity. A file replaced
+/// within the same second therefore gets a new key.
+fn thumbnail_cache_key(
+    absolute: &Path,
+    modified: Option<SystemTime>,
+    size: u64,
+    max: u32,
+    generator: &str,
+) -> String {
+    let modified_secs = modified
+        .and_then(|m| m.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let modified_nanos = modified
+        .and_then(|m| m.duration_since(SystemTime::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!(
+        "{}:{}:{}:{}:{}:{}",
+        absolute.to_string_lossy(),
+        modified_secs,
+        modified_nanos,
+        size,
+        max,
+        generator
+    )
+}
+
 /// Serves a small JPEG thumbnail, generated server-side and kept in a bounded
 /// in-memory cache. Images are decoded in-process; video and PDF previews use
 /// optional system tools (`ffmpeg` / `pdftoppm`) and degrade to 415 when those
@@ -270,12 +300,10 @@ pub(crate) async fn thumbnail(
     // 512 is the grid size. The photo viewer asks for a larger, still bounded
     // preview (2048) instead of downloading and decoding the full original.
     let max = query.max.unwrap_or(512).clamp(32, 2048);
-    let modified_secs = metadata
-        .modified()
-        .ok()
-        .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    // Nanosecond resolution is included so a file replaced within the
+    // same second (for example a different-sized version) gets a new
+    // cache key.
+    let modified = metadata.modified().ok();
     // The generator is part of the cache key so switching tools or adding
     // video/PDF support cannot serve a stale preview for the same path.
     let generator = if photo {
@@ -287,13 +315,7 @@ pub(crate) async fn thumbnail(
     } else {
         "office-libreoffice"
     };
-    let key = format!(
-        "{}:{}:{}:{}",
-        absolute.to_string_lossy(),
-        modified_secs,
-        max,
-        generator
-    );
+    let key = thumbnail_cache_key(&absolute, modified, metadata.len(), max, generator);
     let ttl = state.config.thumb_cache_ttl;
 
     let cached = {
@@ -733,6 +755,23 @@ mod tests {
         assert!(!stale.exists());
         assert!(fresh.exists());
         let _ = fs::remove_dir_all(&root).await;
+    }
+
+    #[test]
+    fn thumbnail_cache_key_includes_size_and_subsecond_mtime() {
+        let path = std::env::temp_dir().join("nexadrive-thumb-key-test");
+        let base = SystemTime::now();
+        let key1 = thumbnail_cache_key(&path, Some(base), 4, 512, "image");
+        let key1b = thumbnail_cache_key(&path, Some(base), 4, 512, "image");
+        assert_eq!(key1, key1b);
+        // A different-sized version of the same file keeps the mtime but
+        // must get a different key.
+        let key2 = thumbnail_cache_key(&path, Some(base), 5, 512, "image");
+        assert_ne!(key1, key2);
+        // A newer mtime within the same second must also get a new key.
+        let later = base + std::time::Duration::from_nanos(700_000_000);
+        let key3 = thumbnail_cache_key(&path, Some(later), 4, 512, "image");
+        assert_ne!(key1, key3);
     }
 
     fn optional_tool_exists(name: &str) -> bool {
