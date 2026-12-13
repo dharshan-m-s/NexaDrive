@@ -104,3 +104,73 @@ run automatically.
 - Audio album artwork extraction is not implemented.
 - Server batch metadata endpoints for sync were not added.
 - No 1,000-file benchmark was measured in this environment.
+
+## Fixes in this pass
+
+### Real hash concurrency limit
+
+`hashFilesInWaves` in `app/lib/services/android_folder_backup.dart` now
+takes lazy task factories instead of already-started futures. A task
+starts only when its wave begins, so at most `maxConcurrentHash` (2)
+hash operations are ever in flight. Results keep input order, and a
+failing task does not block the other tasks in its wave.
+
+`app/test/hash_files_in_waves_test.dart` covers the concurrency limit
+and the failed-task case.
+
+### forceHash with an in-flight sync
+
+`SyncManager.sync` now tracks whether the in-flight run is a
+force-hash run. A force-hash request never joins a normal run; it
+chains after it. Multiple force-hash requests join the same
+force-hash run.
+
+### Unreliable timestamps
+
+A last-modified value of zero or null is treated as unreliable, so
+the file is rehashed instead of reusing a saved fingerprint.
+
+### Office thumbnail cleanup order
+
+`office_thumbnail` now keeps the conversion directory alive for
+the whole render and removes it only after the first-page render
+finished. Cleanup happens on success and on error paths.
+
+### UploadManager queue persistence
+
+Investigated: each `enqueue` performs one small journal append, and
+the UploadManager already has batched paths (`enqueueAll`,
+`_persistAll`). For a 1,000-file folder the journal appends are far
+smaller than the uploads themselves, so the per-file enqueue loop
+was retained rather than replacing it with a new batch API.
+
+## Tests executed
+
+- `cargo test` (server): 99 passed, 0 failed.
+- Flutter tests could not be run: no Dart/Flutter SDK is available in
+  this environment.
+
+## Review findings that needed no code change
+
+### Image thumbnail pipeline (server and Flutter)
+
+- In-process decode already has hard limits: max source dimension 16384,
+  max source pixels ~67M, max decode buffer 256 MB.
+- EXIF orientation is applied before the thumbnail is cut.
+- `img.thumbnail(max, max)` preserves aspect ratio and bounds the output.
+- The ImageMagick fallback uses fixed argv (no shell), a stdout cap,
+  the same tool timeout and kill-on-drop.
+- The Flutter image pipeline fetches server-generated thumbnails with a
+  max edge and caches them by rendition key; it never decodes the
+  original for a grid thumbnail.
+
+### Remaining limitations
+
+- A file that changes between hashing and uploading is caught by the
+  server checksum verification, which fails the upload; it is not
+  recorded as successfully backed up.
+- Metadata alone cannot prove content equality; files with missing id
+  or missing last-modified timestamp are always rehashed.
+- Audio album artwork extraction is not implemented.
+- Server batch metadata endpoints for sync were not added.
+- No 1,000-file benchmark was measured in this environment.

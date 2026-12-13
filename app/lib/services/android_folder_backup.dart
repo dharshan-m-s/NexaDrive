@@ -54,6 +54,42 @@ class _FolderFile {
 /// Initial target for concurrent hash operations.
 const int maxConcurrentHash = 2;
 
+/// Runs the lazy task factories in waves of at most [maxConcurrent]
+/// tasks. A task starts only when its wave begins, so at most
+/// [maxConcurrent] tasks are ever in flight. Results keep the input
+/// order.
+Future<List<String?>> hashFilesInWaves(
+  List<Future<String?> Function()> tasks, {
+  int maxConcurrent = maxConcurrentHash,
+}) async {
+  final results = List<String?>.filled(tasks.length, null);
+  var index = 0;
+  while (index < tasks.length) {
+    final wave = <Future<String?>>[];
+    for (var offset = 0;
+        offset < maxConcurrent && index + offset < tasks.length;
+        offset++) {
+      wave.add(tasks[index + offset]());
+    }
+    final values = await Future.wait(
+      wave.map((task) async {
+        try {
+          return await task;
+        } catch (_) {
+          // A failed hash task must not block the other tasks in its
+          // wave.
+          return null;
+        }
+      }),
+    );
+    for (var i = 0; i < wave.length; i++) {
+      results[index + i] = values[i];
+    }
+    index += wave.length;
+  }
+  return results;
+}
+
 /// Android's selected Storage Access Framework trees are one-way backup
 /// sources. Every tree is tracked independently and backed up into a normal
 /// folder in the user's NexaDrive Files root.
@@ -378,23 +414,6 @@ class AndroidFolderBackup {
     }
   }
 
-  /// Hashes [tasks] in waves of at most [maxConcurrentHash] operations.
-  /// Each wave is awaited before the next one starts, so at most
-  /// [maxConcurrentHash] hash operations are in flight at any time.
-  Future<List<String?>> _hashFilesBounded(List<Future<String?>> tasks) async {
-    final results = List<String?>.filled(tasks.length, null);
-    var index = 0;
-    while (index < tasks.length) {
-      final wave = tasks.skip(index).take(maxConcurrentHash).toList();
-      final values = await Future.wait(wave);
-      for (var i = 0; i < wave.length; i++) {
-        results[index + i] = values[i];
-      }
-      index += wave.length;
-    }
-    return results;
-  }
-
   Future<void> _ensureRemoteFolder(String path, Set<String> created) async {
     if (path.isEmpty || created.contains(path)) return;
     try {
@@ -635,7 +654,10 @@ class AndroidFolderBackup {
       final canReuse = previous != null &&
           previous['sha256'] != null &&
           file.id != null &&
+          // A zero or missing timestamp is not reliable, so the file
+          // must be rehashed.
           file.lastModified != null &&
+          file.lastModified! > 0 &&
           (previous['size'] as num?)?.toInt() == file.size &&
           previous['lastModified'] == file.lastModified &&
           previous['id'] == file.id;
@@ -650,13 +672,13 @@ class AndroidFolderBackup {
     // concurrency. Two concurrent hash operations are the initial target;
     // batches are awaited before the next batch starts, so a 1,000-file
     // folder never creates hundreds of concurrent provider streams.
-    final hashTasks = <Future<String?>>[];
+    final hashTasks = <Future<String?> Function()>[];
     for (final file in files) {
       if (file.needsHash) {
-        hashTasks.add(_hashFileForPipeline(file.sourceUri, file.size));
+        hashTasks.add(() => _hashFileForPipeline(file.sourceUri, file.size));
       }
     }
-    final hashResults = await _hashFilesBounded(hashTasks);
+    final hashResults = await hashFilesInWaves(hashTasks);
     var hashIndex = 0;
     for (final file in files) {
       if (!file.needsHash) continue;

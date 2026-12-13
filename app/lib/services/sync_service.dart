@@ -327,18 +327,33 @@ class SyncManager {
   /// in flight (and therefore uses the first caller's `onProgress`) rather than
   /// starting a competing one.
   static Future<SyncResult>? _inFlight;
+  static bool _inFlightForceHash = false;
 
   /// Runs a sync, or joins the one already running.
+  ///
+  /// A force-hash request never joins a normal sync. It waits for the
+  /// normal run to finish and then runs its own full verification.
+  /// Multiple force-hash requests join the same force-hash run.
   Future<SyncResult> sync({void Function(String)? onProgress, bool forceHash = false}) {
     final running = _inFlight;
-    if (running != null) return running;
+    if (running != null) {
+      if (forceHash && !_inFlightForceHash) {
+        // Queue the force-hash run after the current normal sync.
+        return running.then(
+          (_) => sync(forceHash: forceHash, onProgress: onProgress),
+        );
+      }
+      return running;
+    }
     final lease = ForegroundTransferService.instance.acquireSync();
     final started = _runSync(onProgress: onProgress, forceHash: forceHash);
     _inFlight = started;
+    _inFlightForceHash = forceHash;
     // Clear the guard on completion either way; swallow nothing, since
     // `_runSync` reports failures through `SyncResult` instead of throwing.
     unawaited(started.whenComplete(() {
       _inFlight = null;
+      _inFlightForceHash = false;
       lease.release();
     }));
     return started;

@@ -618,27 +618,28 @@ async fn pdf_thumbnail(temp_root: &Path, path: &str, max: u32) -> Result<Arc<[u8
     result
 }
 
-/// Converts an Office document or presentation to PDF with LibreOffice
+/// Converts a Word document (DOC, DOCX) to PDF with LibreOffice
 /// headless, then renders the first page of that PDF. LibreOffice runs with a
 /// fixed argv (never a shell), an isolated temp directory for HOME/TMPDIR,
 /// a hard timeout and kill-on-drop.
-async fn office_thumbnail(
-    temp_root: &Path,
-    path: &str,
-    max: u32,
-) -> Result<Arc<[u8]>, AppError> {
+async fn office_thumbnail(temp_root: &Path, path: &str, max: u32) -> Result<Arc<[u8]>, AppError> {
     // Isolated conversion directory; removed on every exit path.
-    let convert_dir: PathBuf =
-        temp_root.join(format!("nexadrive-thumb-{}", Uuid::new_v4()));
+    let convert_dir: PathBuf = temp_root.join(format!("nexadrive-thumb-{}", Uuid::new_v4()));
     fs::create_dir(&convert_dir)
         .await
         .map_err(|_| AppError::UnsupportedMedia)?;
-    let result = convert_office_to_pdf(Path::new(path), &convert_dir).await;
+    // The converted PDF must stay alive until the render has read it,
+    // so the conversion directory is removed only after the render.
+    let render = match convert_office_to_pdf(Path::new(path), &convert_dir).await {
+        Ok(pdf_path) => {
+            // The converted PDF is rendered by the same first-page
+            // pipeline as native PDFs.
+            pdf_thumbnail(temp_root, &pdf_path.to_string_lossy(), max).await
+        }
+        Err(error) => Err(error),
+    };
     let _ = fs::remove_dir_all(&convert_dir).await;
-    let pdf_path = result?;
-    // The converted PDF is rendered by the same first-page pipeline as
-    // native PDFs.
-    pdf_thumbnail(temp_root, &pdf_path.to_string_lossy(), max).await
+    render
 }
 
 /// Runs `libreoffice --headless --convert-to pdf` on [file] into [out_dir]
@@ -748,10 +749,7 @@ mod tests {
             // Optional preview tools are absent in this environment.
             return;
         }
-        let root = std::env::temp_dir().join(format!(
-            "nexadrive-office-test-{}",
-            Uuid::new_v4()
-        ));
+        let root = std::env::temp_dir().join(format!("nexadrive-office-test-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&root).unwrap();
         let txt = root.join("note.txt");
         std::fs::write(&txt, "Hello from NexaDrive").unwrap();

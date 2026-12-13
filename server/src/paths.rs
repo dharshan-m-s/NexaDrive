@@ -106,10 +106,7 @@ pub(crate) fn is_pdf(path: &Path) -> bool {
 /// formats (spreadsheets, presentations, ODT, RTF) are intentionally not
 /// supported for thumbnails.
 pub(crate) fn is_office_doc(path: &Path) -> bool {
-    matches!(
-        lower_extension(path).as_deref(),
-        Some("doc" | "docx")
-    )
+    matches!(lower_extension(path).as_deref(), Some("doc" | "docx"))
 }
 
 /// Any file that gets a first-page preview through the LibreOffice
