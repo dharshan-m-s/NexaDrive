@@ -171,6 +171,14 @@ class UploadManager extends ChangeNotifier {
   /// Cancellations that have been requested but not yet observed by a worker.
   final Set<String> _cancelled = <String>{};
 
+  /// Ids a caller is currently waiting on through [waitForCompletion].
+  ///
+  /// A completed transfer is pruned from memory after a short beat. Without
+  /// this set, a folder backup verifying hundreds of uploads in order could
+  /// find its item already gone and record a false failure even though the
+  /// bytes were stored on the server.
+  final Set<String> _waiters = <String>{};
+
   /// When the last journal line for an item was written, so progress is not
   /// written on every single chunk.
   final Map<String, DateTime> _lastPersisted = <String, DateTime>{};
@@ -224,13 +232,23 @@ class UploadManager extends ChangeNotifier {
   /// waits on the queue result rather than maintaining a second transfer loop.
   Future<UploadItem> waitForCompletion(String id) async {
     await ready;
-    while (true) {
-      final current = _items[id];
-      if (current == null) {
-        throw StateError('Upload $id was removed before it finished.');
+    _waiters.add(id);
+    try {
+      while (true) {
+        final current = _items[id];
+        if (current == null) {
+          throw StateError('Upload $id was removed before it finished.');
+        }
+        // A paused transfer has no worker and will not move again until the
+        // user resumes it. Returning it lets the caller report a truthful
+        // "not backed up" result instead of waiting forever.
+        if (current.state.isTerminal || current.state == UploadState.paused) {
+          return current;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 200));
       }
-      if (current.state.isTerminal) return current;
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+    } finally {
+      _waiters.remove(id);
     }
   }
 
@@ -322,6 +340,7 @@ class UploadManager extends ChangeNotifier {
     _waiting.clear();
     _active.clear();
     _cancelled.clear();
+    _waiters.clear();
     _lastPersisted.clear();
     for (final item in _items.values) {
       // A transfer that was running when the app died is picked back up.
@@ -534,7 +553,10 @@ class UploadManager extends ChangeNotifier {
   UploadItem? _duplicateOf(UploadSource source, String folder) {
     for (final item in _items.values) {
       if (item.localPath != source.path) continue;
+      if (item.sourceUri != source.sourceUri) continue;
       if (item.folder != folder) continue;
+      if (item.name != source.name) continue;
+      if (item.size != source.size) continue;
       if (item.state == UploadState.completed) continue;
       if (item.state == UploadState.cancelled) continue;
       return item;
@@ -685,7 +707,8 @@ class UploadManager extends ChangeNotifier {
   /// Drops every completed transfer from the queue.
   Future<void> clearCompleted() async {
     final done = _items.values
-        .where((UploadItem item) => item.state == UploadState.completed)
+        .where((UploadItem item) =>
+            item.state == UploadState.completed && !_waiters.contains(item.id))
         .toList(growable: false);
     for (final item in done) {
       _items.remove(item.id);

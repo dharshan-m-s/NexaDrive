@@ -130,6 +130,10 @@ class MainActivity : FlutterFragmentActivity() {
                 "openSource" -> openSource(call.argument<String>("uri"), call.argument<Number>("offset")?.toLong(), result)
                 "readSourceChunk" -> readSourceChunk(call.argument<String>("sessionId"), call.argument<Number>("length")?.toInt(), result)
                 "closeSource" -> closeSource(call.argument<String>("sessionId"), result)
+                "documentSize" -> documentSize(
+                    call.argument<String>("uri"),
+                    result,
+                )
                 "hasFolderPermission" -> hasFolderPermission(
                     call.argument<String>("uri"),
                     result,
@@ -477,7 +481,8 @@ class MainActivity : FlutterFragmentActivity() {
         folderExecutor.execute {
             try {
                 val bridge = FolderPickerBridge(this)
-                val files = bridge.readTree(treeUri).map { entry ->
+                val scan = bridge.readTree(treeUri)
+                val files = scan.entries.map { entry ->
                     mapOf(
                         "path" to entry.relativePath,
                         "name" to entry.name,
@@ -487,9 +492,23 @@ class MainActivity : FlutterFragmentActivity() {
                         "lastModified" to entry.lastModified,
                     )
                 }
+                // The counts travel with the files so Flutter can tell a
+                // genuinely empty folder from an incomplete scan.
                 val payload = mapOf(
                     "name" to bridge.displayName(treeUri),
                     "files" to files,
+                    "scanComplete" to scan.complete,
+                    "counts" to mapOf(
+                        "discovered" to scan.discovered,
+                        "directories" to scan.directories,
+                        "files" to scan.files,
+                        "validFiles" to scan.entries.size,
+                        "skipped" to scan.skipped,
+                        "duplicateIds" to scan.duplicateIds,
+                    ),
+                    "scanErrors" to scan.issues.map { issue ->
+                        mapOf("path" to issue.path, "reason" to issue.reason)
+                    },
                 )
                 runOnUiThread { result.success(payload) }
             } catch (e: Exception) {
@@ -497,6 +516,29 @@ class MainActivity : FlutterFragmentActivity() {
                     result.error("failed", e.message ?: "The folder could not be read", null)
                 }
             }
+        }
+    }
+
+    /**
+     * Reports the byte size of one document. Folder scanning uses this when a
+     * provider leaves the size column null. A provider that cannot report a
+     * size answers -1, which Flutter treats as an explicit failure rather than
+     * uploading an unknown number of bytes.
+     */
+    private fun documentSize(uri: String?, result: MethodChannel.Result) {
+        if (uri.isNullOrEmpty()) {
+            result.error("invalid", "No document URI was supplied", null)
+            return
+        }
+        try {
+            val size = FolderPickerBridge(this).resolveSize(android.net.Uri.parse(uri))
+            result.success(size)
+        } catch (e: Exception) {
+            result.error(
+                "size_failed",
+                e.message ?: "The document size could not be read",
+                null,
+            )
         }
     }
 

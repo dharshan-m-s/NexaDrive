@@ -19,13 +19,23 @@ class SyncResult {
   final int conflicts;
   final int errors;
   final String? error;
+
+  /// One verified outcome per configured Android folder.
+  ///
+  /// Empty on desktop, where the single sync root has one result.
+  final List<FolderSyncStats> folders;
   const SyncResult(
       {this.uploaded = 0,
       this.downloaded = 0,
       this.deleted = 0,
       this.conflicts = 0,
       this.errors = 0,
-      this.error});
+      this.error,
+      this.folders = const <FolderSyncStats>[]});
+
+  /// True only when every folder finished and nothing was skipped.
+  bool get allSynced =>
+      folders.isNotEmpty && folders.every((FolderSyncStats f) => f.complete);
 }
 
 class SyncManager {
@@ -46,6 +56,12 @@ class SyncManager {
   Future<List<Map<String, String>>> androidFolders() async {
     if (!Platform.isAndroid) return const [];
     return AndroidFolderBackup(api).folderRecords();
+  }
+
+  /// The per-folder outcome saved by the last Android backup run.
+  Future<List<FolderSyncStats>> androidLastResults() async {
+    if (!Platform.isAndroid) return const <FolderSyncStats>[];
+    return AndroidFolderBackup(api).lastFolderResults();
   }
 
   Future<void> removeAndroidFolder(String uri) async {
@@ -363,27 +379,24 @@ class SyncManager {
   Future<SyncResult> _runSync(
       {void Function(String)? onProgress, bool forceHash = false}) async {
     if (Platform.isAndroid) {
-      // The phone backup pipeline writes ordinary files through the upload
-      // API; it must not depend on the desktop sync manifest endpoint. A
-      // manifest/network failure previously prevented the actual upload from
-      // even starting, making Sync now appear to do nothing.
+      // Phone backup writes ordinary files through the upload API. It also
+      // reads the server manifest once per run, because a saved fingerprint
+      // alone cannot prove the remote file still exists. If the manifest is
+      // unavailable the engine marks every folder incomplete instead of
+      // claiming a sync it did not verify. Device registration travels with
+      // the same request so the server tree is walked only once.
       final result = await AndroidFolderBackup(api).sync(
         onProgress: onProgress,
         forceHash: forceHash,
+        deviceId: await ensureDeviceId(),
+        deviceName: await _deviceName(),
+        platform: 'android',
       );
-      // Device registration is informational only for Android backup. Keep
-      // it best-effort and never let it block successful file uploads.
-      try {
-        await api.syncManifest(
-          deviceId: await ensureDeviceId(),
-          deviceName: await _deviceName(),
-          platform: 'android',
-        );
-      } catch (_) {}
       return SyncResult(
         uploaded: result.uploaded,
         errors: result.errors,
         error: result.error,
+        folders: result.folders,
       );
     }
     if (!Platform.isWindows && !Platform.isLinux && !Platform.isMacOS) {

@@ -6,6 +6,7 @@ import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/utils/format.dart';
+import '../../../services/android_folder_backup.dart';
 import '../../../services/api.dart';
 import '../../../services/sync_service.dart';
 import '../../widgets/nexa_components.dart';
@@ -35,6 +36,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
   List<Map<String, dynamic>> _devices = [];
   int _conflicts = 0;
   SyncResult? _lastResult;
+  List<FolderSyncStats> _lastFolders = const <FolderSyncStats>[];
   bool _syncing = false;
   String _progress = '';
 
@@ -85,6 +87,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
     DateTime? lastSync;
     String? deviceId;
     var conflicts = 0;
+    List<FolderSyncStats> lastFolders = const <FolderSyncStats>[];
     List<Map<String, dynamic>> devices = <Map<String, dynamic>>[];
     Object? localError;
     Object? deviceError;
@@ -94,7 +97,10 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
     // spinning forever because the fallback read failed a second time.
     try {
       folder = await manager.folder();
-      if (Platform.isAndroid) androidFolders = await manager.androidFolders();
+      if (Platform.isAndroid) {
+        androidFolders = await manager.androidFolders();
+        lastFolders = await manager.androidLastResults();
+      }
       lastSync = await manager.lastSyncAt();
       deviceId = await manager.deviceId();
       conflicts = await manager.conflictCount();
@@ -111,6 +117,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
     setState(() {
       _folderPath = folder;
       _androidFolders = androidFolders;
+      _lastFolders = lastFolders;
       _lastSyncAt = lastSync;
       _thisDeviceId = deviceId;
       _conflicts = conflicts;
@@ -230,6 +237,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
     var deviceId = _thisDeviceId;
     var folders = _androidFolders;
     var folderLabel = _folderPath;
+    var folderResults = result.folders.isEmpty ? _lastFolders : result.folders;
     try {
       conflicts = await manager.conflictCount();
       lastSync = await manager.lastSyncAt();
@@ -237,6 +245,9 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
       if (Platform.isAndroid) {
         folders = await manager.androidFolders();
         folderLabel = await manager.folder();
+        if (result.folders.isEmpty) {
+          folderResults = await manager.androidLastResults();
+        }
       }
     } catch (_) {
       // The upload result is still authoritative even if refreshing local
@@ -260,16 +271,21 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
       _deviceLoadError = deviceLoadError;
       _androidFolders = folders;
       _folderPath = folderLabel;
+      _lastFolders = folderResults;
       _syncing = false;
       _progress = '';
     });
+    final incomplete =
+        result.folders.where((FolderSyncStats f) => !f.complete).length;
     if (result.error != null) {
       _toast(result.error!);
-    } else if (result.uploaded > 0 || result.errors > 0) {
-      final errors = result.errors == 1 ? '1 error' : '${result.errors} errors';
-      _toast('Backup finished: ${result.uploaded} uploaded, $errors');
+    } else if (result.uploaded > 0 || incomplete > 0) {
+      final folders = incomplete == 1
+          ? '1 folder needs attention'
+          : '$incomplete folders need attention';
+      _toast('Backup finished: ${result.uploaded} uploaded, $folders');
     } else {
-      _toast('All selected folders are up to date');
+      _toast('All selected folders are verified up to date');
     }
   }
 
@@ -540,6 +556,10 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
             const SizedBox(height: AppDimens.space16),
             _LastRunCard(result: _lastResult!, onRetry: _runSync),
           ],
+          if (Platform.isAndroid && _lastFolders.isNotEmpty) ...[
+            const SizedBox(height: AppDimens.space16),
+            _FolderResultsCard(folders: _lastFolders),
+          ],
           const SizedBox(height: AppDimens.space28),
           const _SectionLabel('Linked devices'),
           const SizedBox(height: AppDimens.space4),
@@ -659,6 +679,23 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
         tone: _SyncTone.warning,
       );
     }
+    // A stored per-folder result is more truthful than one old timestamp.
+    final incompleteFolders =
+        _lastFolders.where((FolderSyncStats f) => !f.complete).toList();
+    if (incompleteFolders.isNotEmpty) {
+      final names = incompleteFolders
+          .map((FolderSyncStats f) => f.name)
+          .take(3)
+          .join(', ');
+      return _SyncStatus(
+        summary: '${incompleteFolders.length} folder(s) need attention',
+        title: 'Some folders are not fully backed up',
+        body: 'Not verified: $names. Open the folder results below and '
+            'run sync again.',
+        icon: Icons.error_outline_rounded,
+        tone: _SyncTone.warning,
+      );
+    }
     final relative = _relativeTime(_lastSyncAt);
     if (relative == null) {
       return const _SyncStatus(
@@ -672,7 +709,9 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
     return _SyncStatus(
       summary: 'Last synced $relative',
       title: 'Everything is synced',
-      body: 'This device is up to date. Last synced $relative.',
+      body: Platform.isAndroid
+          ? 'Every selected folder is verified. Last synced $relative.'
+          : 'This device is up to date. Last synced $relative.',
       icon: Icons.check_circle_outline_rounded,
       tone: _SyncTone.success,
     );
@@ -982,6 +1021,96 @@ class _LastRunCard extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// One verified row per configured folder. The Sync Center must never hide a
+/// folder behind a single aggregate count.
+class _FolderResultsCard extends StatelessWidget {
+  final List<FolderSyncStats> folders;
+  const _FolderResultsCard({required this.folders});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final brightness = Theme.of(context).brightness;
+    return NexaSurface(
+      level: NexaSurfaceLevel.surface,
+      padding: const EdgeInsets.all(AppDimens.space16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Folder results',
+            style: AppTextStyle.titleMedium.copyWith(color: scheme.onSurface),
+          ),
+          const SizedBox(height: AppDimens.space8),
+          for (final folder in folders) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  folder.complete
+                      ? Icons.check_circle_outline_rounded
+                      : Icons.error_outline_rounded,
+                  size: AppDimens.iconMedium,
+                  color: folder.complete
+                      ? AppColors.successFor(brightness)
+                      : AppColors.warningFor(brightness),
+                ),
+                const SizedBox(width: AppDimens.space8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        folder.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.titleSmall
+                            .copyWith(color: scheme.onSurface),
+                      ),
+                      Text(
+                        folder.complete
+                            ? '${folder.validFiles} files: '
+                                '${folder.unchanged} unchanged, '
+                                '${folder.uploaded} uploaded'
+                            : _detail(folder),
+                        style: AppTextStyle.bodySmall.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (folder.error != null)
+                        Text(
+                          folder.error!,
+                          style: AppTextStyle.bodySmall.copyWith(
+                            color: AppColors.warningFor(brightness),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (folder != folders.last)
+              const Divider(height: AppDimens.space20),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _detail(FolderSyncStats folder) {
+    if (!folder.scanComplete) return 'Scan did not finish';
+    final parts = <String>[
+      '${folder.validFiles} files',
+      if (folder.failed > 0) '${folder.failed} failed',
+      if (folder.skipped > 0) '${folder.skipped} skipped',
+      if (folder.pending > 0) '${folder.pending} pending',
+      if (folder.scanErrors > 0) '${folder.scanErrors} scan errors',
+      if (folder.uploadErrors > 0) '${folder.uploadErrors} upload errors',
+    ];
+    return parts.join(', ');
   }
 }
 
