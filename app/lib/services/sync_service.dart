@@ -172,7 +172,8 @@ class SyncManager {
   }
 
   Future<Map<String, Map<String, dynamic>>> _scanLocal(
-      Directory root, Map<String, Map<String, dynamic>> state) async {
+      Directory root, Map<String, Map<String, dynamic>> state,
+      {bool forceHash = false}) async {
     final result = <String, Map<String, dynamic>>{};
     final pending = <Directory>[root];
     while (pending.isNotEmpty) {
@@ -190,9 +191,10 @@ class SyncManager {
           final cachedHash = base?['localHash']?.toString();
           final cachedSize = (base?['localSize'] as num?)?.toInt();
           final cachedModifiedMs = (base?['localModifiedMs'] as num?)?.toInt();
-          final hash = cachedHash != null &&
+          final hash = (!forceHash &&
+                  cachedHash != null &&
                   cachedSize == stat.size &&
-                  cachedModifiedMs == modifiedMs
+                  cachedModifiedMs == modifiedMs)
               ? cachedHash
               : await _sha256(entity);
           result[rel] = {
@@ -327,11 +329,11 @@ class SyncManager {
   static Future<SyncResult>? _inFlight;
 
   /// Runs a sync, or joins the one already running.
-  Future<SyncResult> sync({void Function(String)? onProgress}) {
+  Future<SyncResult> sync({void Function(String)? onProgress, bool forceHash = false}) {
     final running = _inFlight;
     if (running != null) return running;
     final lease = ForegroundTransferService.instance.acquireSync();
-    final started = _runSync(onProgress: onProgress);
+    final started = _runSync(onProgress: onProgress, forceHash: forceHash);
     _inFlight = started;
     // Clear the guard on completion either way; swallow nothing, since
     // `_runSync` reports failures through `SyncResult` instead of throwing.
@@ -342,14 +344,16 @@ class SyncManager {
     return started;
   }
 
-  Future<SyncResult> _runSync({void Function(String)? onProgress}) async {
+  Future<SyncResult> _runSync({void Function(String)? onProgress, bool forceHash = false}) async {
     if (Platform.isAndroid) {
       // The phone backup pipeline writes ordinary files through the upload
       // API; it must not depend on the desktop sync manifest endpoint. A
       // manifest/network failure previously prevented the actual upload from
       // even starting, making Sync now appear to do nothing.
-      final result =
-          await AndroidFolderBackup(api).sync(onProgress: onProgress);
+      final result = await AndroidFolderBackup(api).sync(
+            onProgress: onProgress,
+            forceHash: forceHash,
+          );
       // Device registration is informational only for Android backup. Keep
       // it best-effort and never let it block successful file uploads.
       try {
@@ -389,7 +393,7 @@ class SyncManager {
     try {
       onProgress?.call('Reading the local sync folder…');
       final state = await _state();
-      final local = await _scanLocal(root, state);
+      final local = await _scanLocal(root, state, forceHash: forceHash);
       // Stable before the request, not after the reply — see [ensureDeviceId].
       final existingDeviceId = await ensureDeviceId();
       final previousServerCursor =

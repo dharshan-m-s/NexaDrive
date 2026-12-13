@@ -1,0 +1,106 @@
+# NexaDrive Sync Performance Overhaul Report
+
+## Files changed
+
+- `app/android/app/src/main/kotlin/io/nexadrive/app/FolderPickerBridge.kt`
+  - `Entry` gains `id` (document id) and `lastModified`.
+  - The folder query now also reads `DocumentsContract.Document.COLUMN_LAST_MODIFIED`.
+  - Removed the fallback that opened a file descriptor to learn its size.
+- `app/android/app/src/main/kotlin/io/nexadrive/app/MainActivity.kt`
+  - `listFolder` now maps `id` and `lastModified` into the payload.
+- `app/lib/services/android_folder_backup.dart`
+  - New `_FolderFile` plan type and `_hashFileForPipeline` / `_hashFilesBounded`
+    (wave size 2) helpers.
+  - `_syncOneFolder` rewritten as phases: parse metadata, metadata-assisted
+    fingerprint decision, bounded hashing, classification, batched enqueue,
+    then wait for all uploads.
+  - Fingerprint records now store `id`, `lastModified`, `size`,
+    `remotePath`, `sha256`, and pending upload identity fields.
+  - `sync()` and `_syncOneFolder` accept `forceHash`.
+- `app/lib/services/sync_service.dart`
+  - `sync()` and `_scanLocal` accept `forceHash`; when set, every local file
+    is rehashed even if metadata matches.
+- `app/lib/ui/screens/files/files_screen.dart`
+  - Preview priming for `Category.document` is limited to `doc` and `docx`.
+- `server/src/paths.rs`
+  - `is_office_doc` now matches only `doc` and `docx`.
+  - `is_presentation` and `is_office_sheet` removed.
+  - `is_office` is now only the DOC/DOCX set.
+
+## Root causes
+
+1. The Android backup loop hashed every file on every sync, even when the
+   file had not changed.
+2. The native folder scan did not return the document id or
+   last-modified timestamp, so no metadata could be used for reuse.
+3. Files with an unknown size were probed by opening a file descriptor during
+   the metadata scan.
+4. The backup loop waited for each upload to finish before moving to the
+   next file, so uploads were serialized even though the UploadManager has
+   its own bounded worker pool.
+5. The server and the Files screen treated ODT, RTF, PPT, XLS and ODS as
+   preview-supported, but they are not in the required preview set.
+
+## Preview formats
+
+Supported previews: images (JPEG, PNG, WebP, GIF, BMP and other supported
+image formats), videos (frame thumbnail), PDF (first page), DOC and DOCX
+(first page via LibreOffice).
+
+Not supported (type-specific icon only, no conversion attempt): APK, ZIP
+and other archives, fonts, executables, 3D/CAD files, spreadsheets
+(XLS/XLSX/ODS/CSV/TSV), presentations (PPT/PPTX/ODP), ODT, RTF, EPUB.
+
+Audio has no artwork extraction in this codebase; audio files keep the
+clean audio icon fallback.
+
+## Fingerprint cache decision process (Android)
+
+A saved record is reused only when all of these hold:
+- a saved `sha256` exists,
+- the document identity (`id`) is present and unchanged,
+- the size matches,
+- the last-modified timestamp is present and unchanged.
+
+Otherwise the file is rehashed. If the recomputed hash equals the saved
+hash and the size matches, only the metadata record is refreshed and no
+upload happens. If the hash differs, the file becomes an upload candidate.
+
+A file with a missing id or missing last-modified timestamp is always
+rehashed. A changed id is treated as changed content and the file is
+rehashed. SHA-256 stays the authoritative content fingerprint.
+
+The successful `sha256` is only written after the upload is verified
+(server `checksum_sha256` and destination path). While an upload is
+pending, the stored `sha256` stays null.
+
+## Bounded processing
+
+- Hash operations run in waves of at most 2 concurrent hash operations.
+- Upload concurrency stays with the existing UploadManager (3).
+- Upload candidates are all enqueued before waiting for any completion.
+- State is saved in batches: once before enqueue (crash recovery keeps the
+  pending upload identity), once after the uploads settle.
+
+## Force verification
+
+`AndroidFolderBackup.sync({forceHash: true})` and
+`SyncManager.sync({forceHash: true})` recalculate SHA-256 for every file,
+even when metadata matches. This is an explicit recovery option and is not
+run automatically.
+
+## Tests executed
+
+- `cargo test` (server): 99 passed, 0 failed. This includes the updated
+  `paths::tests::office_preview_type_detection` and the existing
+  `office_thumbnail_renders_first_page`.
+- Flutter tests could not be run: no Dart/Flutter SDK is available in this
+  environment. Dart files were checked by structural review only.
+
+## Remaining limitations
+
+- Metadata alone cannot prove content equality; files with missing id or
+  missing last-modified timestamp are always rehashed.
+- Audio album artwork extraction is not implemented.
+- Server batch metadata endpoints for sync were not added.
+- No 1,000-file benchmark was measured in this environment.

@@ -483,6 +483,8 @@ class MainActivity : FlutterFragmentActivity() {
                         "name" to entry.name,
                         "size" to entry.size,
                         "sourceUri" to entry.uri,
+                        "id" to entry.id,
+                        "lastModified" to entry.lastModified,
                     )
                 }
                 val payload = mapOf(

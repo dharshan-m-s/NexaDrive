@@ -31,6 +31,8 @@ internal class FolderPickerBridge(private val context: Context) {
         val name: String,
         val size: Long,
         val uri: String,
+        val id: String? = null,
+        val lastModified: Long? = null,
     )
 
     private val resolver: ContentResolver get() = context.contentResolver
@@ -68,6 +70,7 @@ internal class FolderPickerBridge(private val context: Context) {
                         DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                         DocumentsContract.Document.COLUMN_MIME_TYPE,
                         DocumentsContract.Document.COLUMN_SIZE,
+                        DocumentsContract.Document.COLUMN_LAST_MODIFIED,
                     ),
                     null,
                     null,
@@ -94,22 +97,18 @@ internal class FolderPickerBridge(private val context: Context) {
                         treeUri,
                         id,
                     )
-                    val size = if (reportedSize >= 0L) {
-                        reportedSize
-                    } else {
-                        try {
-                            resolver.openAssetFileDescriptor(childUri, "r")?.use { it.length } ?: -1L
-                        } catch (_: Exception) {
-                            -1L
-                        }
-                    }
+                    // Unknown sizes stay unknown; the metadata scan must not
+                    // open files just to learn their size.
+                    val size = reportedSize
+                    val lastModified = if (c.isNull(4)) null else c.getLong(4)
                     val relative =
                         if (parentPath.isEmpty()) name else "$parentPath/$name"
                     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
                         queue.add(id to relative)
                     } else {
-                        // Preserve unknown sizes so Flutter can report an error instead of silently skipping a file.
-                        entries.add(Entry(relative, name, size, childUri.toString()))
+                        entries.add(
+                            Entry(relative, name, size, childUri.toString(), id, lastModified),
+                        )
                     }
                 }
             }

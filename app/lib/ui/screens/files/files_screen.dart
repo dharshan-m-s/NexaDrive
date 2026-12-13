@@ -234,10 +234,10 @@ class _FilesScreenState extends State<FilesScreen> {
       case Category.pdf:
         return true;
       case Category.document:
-        // Word, ODT, RTF, PPT, PPTX, ODP, XLS, XLSX and ODS have a
-        // server-side first-page preview through the LibreOffice
-        // conversion pipeline. CSV/TSV have no PDF conversion.
-        return !const {'csv', 'tsv'}.contains(FileKind.ext(entry.name));
+        // Only DOC and DOCX get a server-side first-page preview
+        // (LibreOffice conversion). Spreadsheets, presentations,
+        // ODT and RTF use their type-specific icon instead.
+        return const {'doc', 'docx'}.contains(FileKind.ext(entry.name));
       default:
         return false;
     }

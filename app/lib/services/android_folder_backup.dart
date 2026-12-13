@@ -21,6 +21,39 @@ class _UploadIntegrityException implements Exception {
   String toString() => message;
 }
 
+/// One file plan built from the metadata the native scanner collected.
+class _FolderFile {
+  _FolderFile({
+    required this.sourceUri,
+    required this.relative,
+    required this.id,
+    required this.lastModified,
+    required this.size,
+    required this.fileName,
+    required this.relativeDirectory,
+    required this.relativePath,
+    required this.remotePath,
+    required this.stateKey,
+  });
+
+  final String sourceUri;
+  final String relative;
+  final String? id;
+  final int? lastModified;
+  final int size;
+  final String fileName;
+  final String relativeDirectory;
+  final String relativePath;
+  final String remotePath;
+  final String stateKey;
+  String? hash;
+  bool needsHash = false;
+  String? uploadId;
+}
+
+/// Initial target for concurrent hash operations.
+const int maxConcurrentHash = 2;
+
 /// Android's selected Storage Access Framework trees are one-way backup
 /// sources. Every tree is tracked independently and backed up into a normal
 /// folder in the user's NexaDrive Files root.
@@ -334,6 +367,34 @@ class AndroidFolderBackup {
     return digest.toString();
   }
 
+  /// Hashes one file for the bounded pipeline. A file that cannot be read
+  /// during hashing is reported as null; other files in the wave are still
+  /// hashed.
+  Future<String?> _hashFileForPipeline(String uri, int size) async {
+    try {
+      return await _hashUri(uri, size);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Hashes [tasks] in waves of at most [maxConcurrentHash] operations.
+  /// Each wave is awaited before the next one starts, so at most
+  /// [maxConcurrentHash] hash operations are in flight at any time.
+  Future<List<String?>> _hashFilesBounded(List<Future<String?>> tasks) async {
+    final results = List<String?>.filled(tasks.length, null);
+    var index = 0;
+    while (index < tasks.length) {
+      final wave = tasks.skip(index).take(maxConcurrentHash).toList();
+      final values = await Future.wait(wave);
+      for (var i = 0; i < wave.length; i++) {
+        results[index + i] = values[i];
+      }
+      index += wave.length;
+    }
+    return results;
+  }
+
   Future<void> _ensureRemoteFolder(String path, Set<String> created) async {
     if (path.isEmpty || created.contains(path)) return;
     try {
@@ -478,6 +539,7 @@ class AndroidFolderBackup {
     required Map<String, Map<String, dynamic>> state,
     required Set<String> createdFolders,
     required void Function(String)? onProgress,
+    bool forceHash = false,
   }) async {
     final folderUri = folder['uri']!;
     final sourceName = folder['name']!;
@@ -498,12 +560,17 @@ class AndroidFolderBackup {
     var checked = 0;
     final seenRemotePaths = <String>{};
 
+    // Phase 1: parse the metadata the native scanner already collected.
+    // No file is opened here.
+    final files = <_FolderFile>[];
     for (final item in rawFiles) {
       if (item is! Map) continue;
       final file = Map<String, dynamic>.from(item);
       final sourceUri = file['sourceUri']?.toString();
       final relative = file['path']?.toString() ?? '';
       final name = file['name']?.toString() ?? '';
+      final id = file['id']?.toString();
+      final lastModified = (file['lastModified'] as num?)?.toInt();
       final size = (file['size'] as num?)?.toInt();
       if (sourceUri == null ||
           sourceUri.isEmpty ||
@@ -539,110 +606,223 @@ class AndroidFolderBackup {
       }
       final stateKey = '$uri::$relative';
       checked++;
+      files.add(_FolderFile(
+        sourceUri: sourceUri,
+        relative: relative,
+        id: id,
+        lastModified: lastModified,
+        size: size,
+        fileName: fileName,
+        relativeDirectory: relativeDirectory,
+        relativePath: segments.join('/'),
+        remotePath: remotePath,
+        stateKey: stateKey,
+      ));
+    }
 
-      try {
-        onProgress?.call('Checking $sourceName/$relative');
-        final hash = await _hashUri(sourceUri, size);
-        final previous = state[stateKey];
-        if (previous?['sha256'] == hash &&
-            (previous?['size'] as num?)?.toInt() == size) {
-          continue;
-        }
-        final hasMatchingPendingUpload = previous != null &&
-            previous['pendingSha256'] == hash &&
-            previous['pendingRemotePath'] == remotePath;
-        final resumableUploadId =
-            hasMatchingPendingUpload ? previous['uploadId']?.toString() : null;
-        var uploadId = resumableUploadId?.isNotEmpty == true
-            ? resumableUploadId!
-            : const Uuid().v4();
+    onProgress?.call('Checked ${files.length} file(s) in $sourceName');
 
-        // Persist the identity before queueing. The normal UploadManager owns
-        // the durable queue, retries, chunk streaming and resume offset for
-        // both manual uploads and automatic folder backup.
-        state[stateKey] = {
-          'sha256': previous?['sha256'],
-          'size': size,
-          'remotePath': remotePath,
-          'pendingSha256': hash,
-          'pendingRemotePath': remotePath,
-          'uploadId': uploadId,
-        };
-        await _saveState(state);
+    // Phase 2: decide which files can reuse a saved fingerprint.
+    // A reuse needs a saved hash, the same document identity, the same
+    // size and a known, unchanged last-modified timestamp.
+    for (final file in files) {
+      if (forceHash) {
+        // Explicit full verification: hash every file again.
+        file.needsHash = true;
+        continue;
+      }
+      final previous = state[file.stateKey];
+      final canReuse = previous != null &&
+          previous['sha256'] != null &&
+          file.id != null &&
+          file.lastModified != null &&
+          (previous['size'] as num?)?.toInt() == file.size &&
+          previous['lastModified'] == file.lastModified &&
+          previous['id'] == file.id;
+      if (canReuse) {
+        file.hash = previous!['sha256'].toString();
+      } else {
+        file.needsHash = true;
+      }
+    }
 
-        var current = rootName;
-        for (final segment
-            in relativeDirectory.split('/').where((part) => part.isNotEmpty)) {
-          current = '$current/$segment';
-          await _ensureRemoteFolder(current, createdFolders);
-        }
+    // Phase 3: hash the changed or uncertain files with bounded
+    // concurrency. Two concurrent hash operations are the initial target;
+    // batches are awaited before the next batch starts, so a 1,000-file
+    // folder never creates hundreds of concurrent provider streams.
+    final hashTasks = <Future<String?>>[];
+    for (final file in files) {
+      if (file.needsHash) {
+        hashTasks.add(_hashFileForPipeline(file.sourceUri, file.size));
+      }
+    }
+    final hashResults = await _hashFilesBounded(hashTasks);
+    var hashIndex = 0;
+    for (final file in files) {
+      if (!file.needsHash) continue;
+      final hash = hashResults[hashIndex];
+      hashIndex++;
+      if (hash == null) {
+        errors++;
+        onProgress?.call('Could not hash $sourceName/${file.relative}');
+        continue;
+      }
+      file.hash = hash;
+    }
 
-        onProgress?.call('Uploading $sourceName/$relative');
-        final manager = UploadManager.current;
-        manager.attach(api);
-        await manager.ready;
-        final queuedId = await manager.enqueue(
-          UploadSource(
-            path: sourceUri,
-            sourceUri: sourceUri,
-            name: fileName,
-            size: size,
-            relativePath: segments.join('/'),
-          ),
-          rootName,
-          uploadId: uploadId,
-        );
-        if (queuedId != uploadId) {
-          uploadId = queuedId;
-          state[stateKey] = {
-            'sha256': previous?['sha256'],
-            'size': size,
-            'remotePath': remotePath,
-            'pendingSha256': hash,
-            'pendingRemotePath': remotePath,
-            'uploadId': uploadId,
-          };
-          await _saveState(state);
-        }
-
-        final transfer = await manager.waitForCompletion(uploadId);
-        if (transfer.state != UploadState.completed) {
-          throw StateError(
-            transfer.error ??
-                'The upload was ${transfer.state.name} before completion.',
-          );
-        }
-        final completed = await api.uploadStatus(uploadId);
-        _verifyCompletedUpload(
-          completed,
-          size: size,
-          expectedSha256: hash,
-          expectedRemotePath: remotePath,
-        );
-        state[stateKey] = {
+    // Phase 4: classify every file as unchanged or as an upload candidate.
+    final uploadFiles = <_FolderFile>[];
+    for (final file in files) {
+      final hash = file.hash;
+      if (hash == null) continue;
+      final previous = state[file.stateKey];
+      final unchanged = previous != null &&
+          previous['sha256'] == hash &&
+          (previous['size'] as num?)?.toInt() == file.size;
+      if (unchanged) {
+        // The content is unchanged; only refresh the metadata record.
+        state[file.stateKey] = {
           'sha256': hash,
-          'size': size,
-          'remotePath': remotePath,
+          'size': file.size,
+          'remotePath': file.remotePath,
+          'id': file.id,
+          'lastModified': file.lastModified,
         };
-        await _saveState(state);
-        uploaded++;
-      } catch (error) {
-        if (error is _UploadIntegrityException) {
-          // The server published bytes that differ from the pre-upload hash.
-          // Drop this transfer identity so the next run starts a clean upload.
-          final failed = Map<String, dynamic>.from(state[stateKey] ?? {});
+        continue;
+      }
+      // Upload candidate. Reuse the transfer identity when a pending
+      // upload for the same bytes already exists (crash recovery).
+      var uploadId = const Uuid().v4();
+      final hasMatchingPending = previous != null &&
+          previous['pendingSha256'] == hash &&
+          previous['pendingRemotePath'] == file.remotePath;
+      if (hasMatchingPending) {
+        final existingId = previous['uploadId']?.toString();
+        if (existingId != null && existingId.isNotEmpty) {
+          uploadId = existingId;
+        }
+      }
+      // The stored sha256 stays null while the upload is pending: the file
+      // content is not confirmed at the destination yet, so a later run
+      // must not treat the old hash as valid.
+      state[file.stateKey] = {
+        'sha256': null,
+        'size': file.size,
+        'remotePath': file.remotePath,
+        'id': file.id,
+        'lastModified': file.lastModified,
+        'pendingSha256': hash,
+        'pendingRemotePath': file.remotePath,
+        'uploadId': uploadId,
+      };
+      var current = rootName;
+      for (final segment
+          in file.relativeDirectory.split('/').where((part) => part.isNotEmpty)) {
+        current = '$current/$segment';
+        await _ensureRemoteFolder(current, createdFolders);
+      }
+      file.uploadId = uploadId;
+      uploadFiles.add(file);
+    }
+
+    // Batch the state writes: one save before the uploads are enqueued
+    // (so a crash between the write and the enqueue recovers the same
+    // server session), and one after the uploads settle.
+    await _saveState(state);
+
+    onProgress?.call('Preparing uploads in $sourceName');
+
+    // Phase 5: enqueue every upload candidate without waiting for the
+    // first one. The UploadManager owns the bounded upload workers
+    // (initial concurrency 3).
+    var uploaded = 0;
+    var fileErrors = 0;
+    if (uploadFiles.isNotEmpty) {
+      final manager = UploadManager.current;
+      manager.attach(api);
+      await manager.ready;
+      for (final file in uploadFiles) {
+        try {
+          final queuedId = await manager.enqueue(
+            UploadSource(
+              path: file.sourceUri,
+              sourceUri: file.sourceUri,
+              name: file.fileName,
+              size: file.size,
+              relativePath: file.relativePath,
+            ),
+            rootName,
+            uploadId: file.uploadId,
+          );
+          if (queuedId != file.uploadId) {
+            file.uploadId = queuedId;
+            final record = Map<String, dynamic>.from(state[file.stateKey]);
+            record['uploadId'] = queuedId;
+            state[file.stateKey] = record;
+          }
+        } catch (error) {
+          fileErrors++;
+          onProgress?.call(
+            'Could not queue $sourceName/${file.relative}: $error',
+          );
+          final failed = Map<String, dynamic>.from(state[file.stateKey]);
           failed
             ..remove('pendingSha256')
             ..remove('pendingRemotePath')
             ..remove('uploadId');
-          state[stateKey] = failed;
-          await _saveState(state);
+          state[file.stateKey] = failed;
         }
-        errors++;
-        onProgress?.call('Could not back up $sourceName/$relative: $error');
+      }
+      await _saveState(state);
+
+      // Phase 6: wait for the enqueued uploads to settle, then verify
+      // each completed upload against its source hash and destination.
+      for (final file in uploadFiles) {
+        final uploadId = file.uploadId;
+        if (uploadId == null || uploadId.isEmpty) continue;
+        try {
+          final transfer = await manager.waitForCompletion(uploadId);
+          if (transfer.state != UploadState.completed) {
+            throw StateError(
+              transfer.error ??
+                  'The upload was ${transfer.state.name} before completion.',
+            );
+          }
+          final completed = await api.uploadStatus(uploadId);
+          _verifyCompletedUpload(
+            completed,
+            size: file.size,
+            expectedSha256: file.hash!,
+            expectedRemotePath: file.remotePath,
+          );
+          state[file.stateKey] = {
+            'sha256': file.hash,
+            'size': file.size,
+            'remotePath': file.remotePath,
+            'id': file.id,
+            'lastModified': file.lastModified,
+          };
+          uploaded++;
+        } catch (error) {
+          fileErrors++;
+          if (error is _UploadIntegrityException) {
+            // The server published bytes that differ from the pre-upload
+            // hash. Drop the transfer identity so the next run retries.
+            final failed = Map<String, dynamic>.from(state[file.stateKey]);
+            failed
+              ..remove('pendingSha256')
+              ..remove('pendingRemotePath')
+              ..remove('uploadId');
+            state[file.stateKey] = failed;
+          }
+          onProgress?.call(
+            'Could not back up $sourceName/${file.relative}: $error',
+          );
+        }
       }
     }
-    return (uploaded: uploaded, checked: checked, errors: errors);
+    await _saveState(state);
+    return (uploaded: uploaded, checked: checked, errors: errors + fileErrors);
   }
 
   /// Manually backs up every configured folder. Existing files are checked by
@@ -650,6 +830,7 @@ class AndroidFolderBackup {
   /// their server copies, and cloud files are never downloaded to the phone.
   Future<({int uploaded, int errors, String? error})> sync({
     void Function(String)? onProgress,
+    bool forceHash = false,
   }) async {
     final records = await folderRecords();
     if (records.isEmpty) {
@@ -673,6 +854,7 @@ class AndroidFolderBackup {
             state: state,
             createdFolders: createdFolders,
             onProgress: onProgress,
+            forceHash: forceHash,
           );
           uploaded += result.uploaded;
           checked += result.checked;
