@@ -425,14 +425,22 @@ class AndroidFolderBackup {
       // invalid URI, general provider I/O). Never silently re-pick.
       return null;
     }
-    // In session-only mode a temporary grant may have expired; the
-    // user must re-select, so do not replace the stored source.
-    final mode = await FolderAccessPolicy.mode();
-    if (mode != FolderAccessMode.ongoing) return null;
+    // The stored tree lost its access; re-select through the system
+    // picker. In session mode the new pick is not persisted.
     final newUri = await _channel.invokeMethod<String>('pickFolder');
     if (newUri == null || newUri.isEmpty) return null;
+    final mode = await FolderAccessPolicy.mode();
+    if (mode == FolderAccessMode.ongoing) {
+      // Ongoing access requires the persistable URI grant for the
+      // new tree, mirroring pickAndAddFolder.
+      final granted = await _channel.invokeMethod<bool>(
+        'takeFolderPermission',
+        <String, Object>{'uri': newUri},
+      );
+      if (granted != true) return null;
+    }
     // Validate the new tree before replacing the stored URI, so an
-    // invalid replacement preserves the old config.
+    // invalid replacement preserves the old config and fingerprints.
     Map<String, dynamic>? retry;
     try {
       retry = await _channel.invokeMapMethod<String, dynamic>(
@@ -440,10 +448,17 @@ class AndroidFolderBackup {
         <String, Object>{'uri': newUri},
       );
     } catch (_) {
-      // The re-picked tree could not be listed either.
+      if (mode == FolderAccessMode.ongoing) {
+        await _releaseTreePermission(newUri);
+      }
       return null;
     }
-    if (retry == null || retry['files'] is! List) return null;
+    if (retry == null || retry['files'] is! List) {
+      if (mode == FolderAccessMode.ongoing) {
+        await _releaseTreePermission(newUri);
+      }
+      return null;
+    }
     await _replaceFolderUri(uri, newUri);
     return (uri: newUri, payload: retry);
   }
@@ -652,16 +667,6 @@ class AndroidFolderBackup {
       var errors = 0;
       var checked = 0;
       for (final folder in records) {
-        if (await FolderAccessPolicy.mode() == FolderAccessMode.ongoing &&
-            !(await hasPersistedPermission(folder['uri']!))) {
-          // The persisted grant is missing: the folder was moved, deleted
-          // or the access was revoked. Keep the configuration, but do not
-          // pretend the source is readable.
-          errors++;
-          onProgress?.call(
-              'Access to folder "${folder['name']}" was revoked. Re-select it in Sync Center.');
-          continue;
-        }
         try {
           final result = await _syncOneFolder(
             folder: folder,

@@ -24,6 +24,13 @@ class TempCleanup {
   /// period.
   static final Set<String> _activePaths = <String>{};
 
+  /// Paths a safe deletion has claimed for deletion.
+  ///
+  /// A cleanup claims a path before deleting it so that a concurrent
+  /// operation registering the path as active cancels the pending
+  /// deletion instead of deleting a file the operation owns.
+  static final Set<String> _deletionClaims = <String>{};
+
   static const Duration defaultMaxAge = Duration(hours: 24);
   static const int maxEntries = 512;
 
@@ -105,14 +112,32 @@ class TempCleanup {
   }
 
   /// Registers [path] as belonging to a still-active operation.
+  ///
+  /// Registering also cancels a deletion claim for [path]: the
+  /// operation now owns the path, so a pending cleanup must not
+  /// delete it.
   static void registerActive(String path) {
+    _deletionClaims.remove(path);
     _activePaths.add(path);
   }
 
   /// Stops protecting [path] once its operation finished.
   static void unregisterActive(String path) {
     _activePaths.remove(path);
+    _deletionClaims.remove(path);
   }
+
+  /// Tries to claim [path] for deletion. Returns false when the path is
+  /// already claimed.
+  static bool claimDeletion(String path) => _deletionClaims.add(path);
+
+  /// Releases a deletion claim for [path].
+  static void releaseDeletionClaim(String path) {
+    _deletionClaims.remove(path);
+  }
+
+  /// Whether [path] is currently claimed for deletion.
+  static bool isDeletionClaimed(String path) => _deletionClaims.contains(path);
 
   /// Whether [path] belongs to a still-active operation.
   static bool isActive(String path) {
@@ -259,15 +284,17 @@ class _Entry {
 
 /// Shared safe-deletion policy used by every cleanup entry point.
 ///
-/// Every deletion rechecks immediately before deleting that the target is
-/// not an active operation path and that no ancestor directory contains an
-/// active path. Cleanup therefore never removes an upload, download,
-/// staging or resumable file that a still-running operation owns.
+/// Every deletion first rechecks immediately before deleting that the
+/// target is not an active operation path and that no ancestor directory
+/// contains an active path. A deletion also claims its target, so a
+/// concurrent operation registering the target as active cancels the
+/// pending deletion instead of deleting a file the operation owns.
 class SafeDeleter {
   /// Deletes [file] only when it is not an active operation path.
   ///
-  /// Eligibility is rechecked immediately before the delete, so a path
-  /// that becomes active between the check and the delete is not removed.
+  /// The path is claimed for deletion before the delete is awaited, and
+  /// rechecked afterward, so a path that becomes active (or is claimed)
+  /// between the check and the delete is not removed.
   static Future<bool> deleteFileIfEligible(File file) async {
     try {
       if (!await file.exists()) {
@@ -276,22 +303,37 @@ class SafeDeleter {
       if (TempCleanup.isActive(file.path)) {
         return false;
       }
+      if (!TempCleanup.claimDeletion(file.path)) {
+        return false;
+      }
       // Recheck after the async gap: the path may have become active in
       // the meantime.
+      if (TempCleanup.isActive(file.path)) {
+        TempCleanup.releaseDeletionClaim(file.path);
+        return false;
+      }
       if (!await file.exists()) {
+        TempCleanup.releaseDeletionClaim(file.path);
         return false;
       }
       if (TempCleanup.isActive(file.path)) {
+        TempCleanup.releaseDeletionClaim(file.path);
         return false;
       }
       await file.delete();
+      TempCleanup.releaseDeletionClaim(file.path);
       return true;
     } catch (_) {
+      TempCleanup.releaseDeletionClaim(file.path);
       return false;
     }
   }
 
   /// Recursively deletes [dir] only when no active path lies under it.
+  ///
+  /// The directory is claimed for deletion before the recursive delete
+  /// is awaited and rechecked afterward, so a path under it that becomes
+  /// active (or is claimed) in the meantime is not removed.
   static Future<bool> deleteDirectoryIfEligible(Directory dir) async {
     try {
       if (!await dir.exists()) {
@@ -301,26 +343,35 @@ class SafeDeleter {
           TempCleanup.containsActiveUnder(dir.path)) {
         return false;
       }
+      if (!TempCleanup.claimDeletion(dir.path)) {
+        return false;
+      }
       // Recheck children immediately before the recursive delete.
       final children = await dir.list(followLinks: false).toList();
       for (final child in children) {
         if (TempCleanup.isActive(child.path)) {
+          TempCleanup.releaseDeletionClaim(dir.path);
           return false;
         }
         if (child is Directory && TempCleanup.containsActiveUnder(child.path)) {
+          TempCleanup.releaseDeletionClaim(dir.path);
           return false;
         }
       }
       if (!await dir.exists()) {
+        TempCleanup.releaseDeletionClaim(dir.path);
         return false;
       }
       if (TempCleanup.isActive(dir.path) ||
           TempCleanup.containsActiveUnder(dir.path)) {
+        TempCleanup.releaseDeletionClaim(dir.path);
         return false;
       }
       await dir.delete(recursive: true);
+      TempCleanup.releaseDeletionClaim(dir.path);
       return true;
     } catch (_) {
+      TempCleanup.releaseDeletionClaim(dir.path);
       return false;
     }
   }

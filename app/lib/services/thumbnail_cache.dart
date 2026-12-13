@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'temp_cleanup.dart';
+
 /// Small disk-backed cache for generated image, video and PDF previews.
 ///
 /// Thumbnails are cheap to regenerate server-side, so the cache only exists
@@ -156,6 +158,10 @@ class ThumbnailCache {
     final file = File(key);
     _tempCounter++;
     final temp = File('$key.tmp$_tempCounter');
+    // The temporary file belongs to this write until the final rename
+    // (or its failure cleanup) completes, so cleanup paths must not
+    // delete it mid-write.
+    TempCleanup.registerActive(temp.path);
     try {
       await temp.writeAsBytes(bytes, flush: true);
       // rename replaces an existing destination, so the final entry
@@ -166,6 +172,8 @@ class ThumbnailCache {
       try {
         if (await temp.exists()) await temp.delete();
       } catch (_) {}
+    } finally {
+      TempCleanup.unregisterActive(temp.path);
     }
   }
 
@@ -175,6 +183,11 @@ class ThumbnailCache {
     try {
       final entities = await _dir.list().toList();
       for (final entity in entities) {
+        if (TempCleanup.isActive(entity.path) ||
+            TempCleanup.containsActiveUnder(entity.path)) {
+          // An in-flight write owns this path; leave it alone.
+          continue;
+        }
         try {
           await entity.delete(recursive: true);
         } catch (_) {}
@@ -204,6 +217,7 @@ class ThumbnailCache {
         // Never prune a temporary file that belongs to an in-flight
         // write; only completed cache entries are managed.
         if (e.path.contains('.tmp')) continue;
+        if (TempCleanup.isActive(e.path)) continue;
         try {
           final modified = await e.lastModified();
           if (DateTime.now().difference(modified) > maxAge) {

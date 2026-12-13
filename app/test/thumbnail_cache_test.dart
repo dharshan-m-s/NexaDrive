@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nexadrive/services/temp_cleanup.dart';
 import 'package:nexadrive/services/thumbnail_cache.dart';
 
 void main() {
@@ -34,6 +35,36 @@ void main() {
 
     expect(stale.existsSync(), isFalse);
     expect(fresh.existsSync(), isTrue);
+  });
+
+  test('an entry owned by an active operation survives prune', () async {
+    final entry = File('${root.path}${Platform.pathSeparator}old.jpg');
+    await entry.writeAsBytes(Uint8List.fromList(<int>[1, 2, 3]));
+    entry.setLastModifiedSync(
+      DateTime.now().subtract(const Duration(days: 30)),
+    );
+    TempCleanup.registerActive(entry.path);
+    await ThumbnailCache.prune(
+      directory: root,
+      maxAge: const Duration(days: 7),
+    );
+    expect(entry.existsSync(), isTrue,
+        reason: 'a file owned by an active operation must survive cleanup');
+    TempCleanup.unregisterActive(entry.path);
+  });
+
+  test('a temporary file owned by an in-flight write survives prune', () async {
+    final temp = File(
+      '${root.path}${Platform.pathSeparator}abc.jpg.tmp1',
+    );
+    await temp.writeAsBytes(Uint8List.fromList(<int>[9]));
+    TempCleanup.registerActive(temp.path);
+    await ThumbnailCache.prune(
+      directory: root,
+      maxAge: const Duration(days: 7),
+    );
+    expect(temp.existsSync(), isTrue);
+    TempCleanup.unregisterActive(temp.path);
   });
 
   test('write stores bytes atomically and read returns them', () async {

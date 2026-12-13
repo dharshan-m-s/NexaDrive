@@ -314,6 +314,11 @@ class UploadManager extends ChangeNotifier {
       ..addEntries(
         restorable.map((UploadItem item) => MapEntry(item.id, item)),
       );
+    // A restored item owns its app-owned source file until it reaches a
+    // terminal state, so register the path as active.
+    for (final item in _items.values) {
+      _registerTempSource(item);
+    }
     _waiting.clear();
     _active.clear();
     _cancelled.clear();
@@ -445,6 +450,7 @@ class UploadManager extends ChangeNotifier {
     );
     _items[item.id] = item;
     _waiting.add(item.id);
+    _registerTempSource(item);
     await _persist(item);
     _notify();
     _pump();
@@ -489,6 +495,9 @@ class UploadManager extends ChangeNotifier {
       _waiting.add(item.id);
       added.add(item);
       ids.add(item.id);
+    }
+    for (final item in added) {
+      _registerTempSource(item);
     }
     if (added.isNotEmpty) {
       await _store.appendAll(added);
@@ -1148,6 +1157,21 @@ class UploadManager extends ChangeNotifier {
     }
   }
 
+  /// Registers an app-owned upload source path as active, so cleanup
+  /// (TempCleanup sweep and SafeDeleter) never deletes a file that a
+  /// queued, uploading, paused, retrying or failed transfer still owns.
+  void _registerTempSource(UploadItem item) {
+    if (!item.temporarySource) return;
+    TempCleanup.registerActive(item.localPath);
+  }
+
+  /// Unregisters an app-owned upload source path once the item no
+  /// longer needs the file.
+  void _unregisterTempSource(UploadItem item) {
+    if (!item.temporarySource) return;
+    TempCleanup.unregisterActive(item.localPath);
+  }
+
   /// Removes a temporary source the app owns.
   void _deleteTemporarySource(UploadItem item) {
     if (!item.temporarySource) return;
@@ -1158,6 +1182,7 @@ class UploadManager extends ChangeNotifier {
     } catch (_) {
       // A leftover temporary file is not worth failing an upload over.
     }
+    _unregisterTempSource(item);
   }
 
   /// The `nexadrive-uploads` directory that owns [filePath], if any.
@@ -1377,6 +1402,9 @@ class UploadManager extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    for (final item in _items.values) {
+      _unregisterTempSource(item);
+    }
     ForegroundTransferService.instance.setQueuedUploads(0);
     _completedPrune?.cancel();
     _completedPrune = null;

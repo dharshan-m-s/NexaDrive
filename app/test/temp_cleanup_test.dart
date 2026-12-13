@@ -129,6 +129,57 @@ void main() {
     expect(part.existsSync(), isTrue);
   });
 
+  test('deletion claims are tracked and released', () {
+    final path = '${root.path}/claim.bin';
+    expect(TempCleanup.isDeletionClaimed(path), isFalse);
+    expect(TempCleanup.claimDeletion(path), isTrue);
+    expect(TempCleanup.isDeletionClaimed(path), isTrue);
+    expect(TempCleanup.claimDeletion(path), isFalse);
+    TempCleanup.releaseDeletionClaim(path);
+    expect(TempCleanup.isDeletionClaimed(path), isFalse);
+  });
+
+  test('registerActive cancels a deletion claim for the path', () {
+    final path = '${root.path}/claim2.bin';
+    TempCleanup.claimDeletion(path);
+    expect(TempCleanup.isDeletionClaimed(path), isTrue);
+    TempCleanup.registerActive(path);
+    expect(TempCleanup.isDeletionClaimed(path), isFalse);
+    expect(TempCleanup.isActive(path), isTrue);
+    TempCleanup.unregisterActive(path);
+    expect(TempCleanup.isActive(path), isFalse);
+  });
+
+  test('SafeDeleter leaves an active file in place', () async {
+    final file = File('${root.path}/active.bin');
+    await file.writeAsBytes(<int>[1]);
+    TempCleanup.registerActive(file.path);
+    expect(await SafeDeleter.deleteFileIfEligible(file), isFalse);
+    expect(file.existsSync(), isTrue);
+    TempCleanup.unregisterActive(file.path);
+  });
+
+  test('a claimed path is not deleted by SafeDeleter', () async {
+    final file = File('${root.path}/claimed.bin');
+    await file.writeAsBytes(<int>[1]);
+    expect(TempCleanup.claimDeletion(file.path), isTrue);
+    expect(await SafeDeleter.deleteFileIfEligible(file), isFalse);
+    expect(file.existsSync(), isTrue);
+    TempCleanup.releaseDeletionClaim(file.path);
+  });
+
+  test('SafeDeleter does not delete a directory containing an active file',
+      () async {
+    final dir = Directory('${root.path}/nested');
+    await dir.create();
+    final inner = File('${dir.path}/inner.bin');
+    await inner.writeAsBytes(<int>[1]);
+    TempCleanup.registerActive(inner.path);
+    expect(await SafeDeleter.deleteDirectoryIfEligible(dir), isFalse);
+    expect(await dir.exists(), isTrue);
+    TempCleanup.unregisterActive(inner.path);
+  });
+
   test('a directory containing an active file is not recursively deleted',
       () async {
     final dir = Directory('${root.path}/nested');
