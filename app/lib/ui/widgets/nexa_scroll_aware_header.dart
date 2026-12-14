@@ -18,11 +18,17 @@ class NexaHeaderSnapScrollView extends StatefulWidget {
     required this.slivers,
     this.onRefresh,
     this.physics,
+    this.controller,
   });
 
   final double headerExtent;
   final List<Widget> slivers;
   final RefreshCallback? onRefresh;
+
+  /// Optional external controller, used by screens that need to correct the
+  /// scroll offset themselves (for example the Files/Photos pinch, which keeps
+  /// the row under the fingers in place while the tile size changes).
+  final ScrollController? controller;
 
   /// Optional scroll physics for pages that need a specific edge feel, such as
   /// the Files list's elastic overscroll. The header coordinator leaves
@@ -35,7 +41,9 @@ class NexaHeaderSnapScrollView extends StatefulWidget {
 }
 
 class _NexaHeaderSnapScrollViewState extends State<NexaHeaderSnapScrollView> {
-  final ScrollController _controller = ScrollController();
+  late final ScrollController _controller =
+      widget.controller ?? ScrollController();
+  late final bool _ownsController = widget.controller == null;
   double _startPixels = 0;
 
   /// The settle is a programmatic scroll. Its end notification must not be
@@ -50,7 +58,7 @@ class _NexaHeaderSnapScrollViewState extends State<NexaHeaderSnapScrollView> {
 
   @override
   void dispose() {
-    _controller.dispose();
+    if (_ownsController) _controller.dispose();
     super.dispose();
   }
 

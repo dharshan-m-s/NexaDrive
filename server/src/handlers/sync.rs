@@ -118,14 +118,24 @@ pub(crate) async fn sync_manifest(
 
     let root = user_root(&state, user_id);
     fs::create_dir_all(&root).await?;
-    let cached = sqlx::query("SELECT path,kind,size_bytes,modified_at,sha256,updated_at FROM sync_file_fingerprints WHERE user_id=$1")
+    let force_rehash = query.force.unwrap_or(false);
+    let cached = sqlx::query("SELECT path,kind,size_bytes,modified_at,sha256,updated_at,content_identity,verified_at FROM sync_file_fingerprints WHERE user_id=$1")
         .bind(user_id).fetch_all(&state.db).await?;
     let mut cache = std::collections::HashMap::new();
     for row in cached {
         cache.insert(row.get::<String, _>("path"), row);
     }
     let mut entries = Vec::new();
-    collect_sync_entries(&root, &root, user_id, &state.db, &mut cache, &mut entries).await?;
+    collect_sync_entries(
+        &root,
+        &root,
+        user_id,
+        &state.db,
+        &mut cache,
+        &mut entries,
+        force_rehash,
+    )
+    .await?;
 
     if cache.is_empty() {
         // no-op; the cache is intentionally rebuilt incrementally below
@@ -163,6 +173,56 @@ pub(crate) async fn sync_manifest(
     }))
 }
 
+/// A cheap identity for the exact bytes currently stored at a path.
+///
+/// Size and modification time can be reproduced by a writer, so they cannot
+/// prove that a cached checksum still describes the file. On Unix the inode
+/// number changes when a file is replaced, and the change time (ctime) changes
+/// on every write and cannot be set back from user space. Both are included.
+///
+/// Returns `None` when the platform cannot provide them; a `None` identity is
+/// never treated as a match, which forces a rehash instead of trusting a
+/// potentially stale checksum.
+#[cfg(unix)]
+fn content_identity(meta: &std::fs::Metadata) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    Some(format!(
+        "{}:{}:{}:{}:{}:{}",
+        meta.dev(),
+        meta.ino(),
+        meta.size(),
+        meta.mtime(),
+        meta.mtime_nsec(),
+        meta.ctime(),
+    ))
+}
+
+#[cfg(not(unix))]
+fn content_identity(_meta: &std::fs::Metadata) -> Option<String> {
+    None
+}
+
+/// How close a cached checksum may be to a file's change time and still be
+/// trusted.
+///
+/// Filesystem timestamps are coarse (a tick can be a few milliseconds). A
+/// write that lands in the same tick as the hashing can therefore leave the
+/// change time looking unchanged. A checksum is reused only when it was taken
+/// comfortably after the last change, so that ambiguity cannot hide a rewrite.
+const CACHE_SAFETY_MARGIN: chrono::TimeDelta = chrono::TimeDelta::seconds(2);
+
+/// The change time of a file as an absolute timestamp, when available.
+#[cfg(unix)]
+fn change_time(meta: &std::fs::Metadata) -> Option<DateTime<Utc>> {
+    use std::os::unix::fs::MetadataExt;
+    DateTime::from_timestamp(meta.ctime(), meta.ctime_nsec().clamp(0, 999_999_999) as u32)
+}
+
+#[cfg(not(unix))]
+fn change_time(_meta: &std::fs::Metadata) -> Option<DateTime<Utc>> {
+    None
+}
+
 pub(crate) async fn collect_sync_entries(
     root: &Path,
     current: &Path,
@@ -170,10 +230,15 @@ pub(crate) async fn collect_sync_entries(
     db: &SqlitePool,
     cache: &mut std::collections::HashMap<String, SqliteRow>,
     out: &mut Vec<SyncEntry>,
+    force_rehash: bool,
 ) -> Result<(), AppError> {
     let scan_started = Utc::now();
     let mut pending = vec![current.to_path_buf()];
     while let Some(dir_path) = pending.pop() {
+        // One transaction per directory: a folder with thousands of files
+        // pays one commit instead of one per file. The rows written are the
+        // same, so the cache stays consistent.
+        let mut tx = db.begin().await?;
         let mut dir = fs::read_dir(&dir_path).await?;
         while let Some(entry) = dir.next_entry().await? {
             let name = entry.file_name().to_string_lossy().to_string();
@@ -195,10 +260,10 @@ pub(crate) async fn collect_sync_entries(
                 sqlx::query("DELETE FROM sync_tombstones WHERE user_id=$1 AND path=$2")
                     .bind(user_id)
                     .bind(&rel)
-                    .execute(db)
+                    .execute(&mut *tx)
                     .await?;
-                sqlx::query("INSERT INTO sync_file_fingerprints(user_id,path,kind,size_bytes,modified_at,sha256,last_seen_at,created_at,updated_at) VALUES($1,$2,'folder',0,$3,NULL,$4,$5,$5) ON CONFLICT(user_id,path) DO UPDATE SET kind='folder',size_bytes=0,modified_at=EXCLUDED.modified_at,sha256=NULL,last_seen_at=EXCLUDED.last_seen_at,updated_at=CASE WHEN sync_file_fingerprints.kind IS DISTINCT FROM EXCLUDED.kind OR sync_file_fingerprints.modified_at IS DISTINCT FROM EXCLUDED.modified_at THEN CURRENT_TIMESTAMP ELSE sync_file_fingerprints.updated_at END")
-                    .bind(user_id).bind(&rel).bind(modified_at).bind(scan_started).bind(scan_started).execute(db).await?;
+                sqlx::query("INSERT INTO sync_file_fingerprints(user_id,path,kind,size_bytes,modified_at,sha256,last_seen_at,created_at,updated_at,content_identity,verified_at) VALUES($1,$2,'folder',0,$3,NULL,$4,$5,$5,NULL,$4) ON CONFLICT(user_id,path) DO UPDATE SET kind='folder',size_bytes=0,modified_at=EXCLUDED.modified_at,sha256=NULL,content_identity=NULL,last_seen_at=EXCLUDED.last_seen_at,verified_at=EXCLUDED.verified_at,updated_at=CASE WHEN sync_file_fingerprints.kind IS DISTINCT FROM EXCLUDED.kind OR sync_file_fingerprints.modified_at IS DISTINCT FROM EXCLUDED.modified_at THEN EXCLUDED.updated_at ELSE sync_file_fingerprints.updated_at END")
+                    .bind(user_id).bind(&rel).bind(modified_at).bind(scan_started).bind(scan_started).execute(&mut *tx).await?;
                 out.push(SyncEntry {
                     path: rel,
                     kind: "folder".into(),
@@ -211,21 +276,46 @@ pub(crate) async fn collect_sync_entries(
                 sqlx::query("DELETE FROM sync_tombstones WHERE user_id=$1 AND path=$2")
                     .bind(user_id)
                     .bind(&rel)
-                    .execute(db)
+                    .execute(&mut *tx)
                     .await?;
                 let size = meta.len();
+                let identity = content_identity(&meta);
                 let cached_row = cache.get(&rel);
                 let cached_size = cached_row.map(|r| r.get::<i64, _>("size_bytes") as u64);
                 let cached_modified =
                     cached_row.and_then(|r| r.try_get::<DateTime<Utc>, _>("modified_at").ok());
+                let cached_identity = cached_row.and_then(|r| {
+                    r.try_get::<Option<String>, _>("content_identity")
+                        .ok()
+                        .flatten()
+                });
+                // When the checksum was taken relative to the file's change
+                // time: a value inside the racy window is rehashed, because a
+                // same-tick rewrite could keep the change time identical.
+                let settled = cached_row
+                    .and_then(|r| r.try_get::<DateTime<Utc>, _>("verified_at").ok())
+                    .zip(change_time(&meta))
+                    .is_some_and(|(hashed_at, changed_at)| {
+                        hashed_at.signed_duration_since(changed_at) > CACHE_SAFETY_MARGIN
+                    });
                 let mut hash = cached_row.and_then(|r| r.try_get::<String, _>("sha256").ok());
-                let unchanged =
-                    cached_size == Some(size) && cached_modified == modified_at && hash.is_some();
+                // A cached checksum describes the current bytes only when the
+                // file identity, the size and the modification time all still
+                // match, and the checksum was taken after the file settled.
+                // Anything less forces a rehash: a stale checksum would make
+                // the client skip a file that no longer matches.
+                let unchanged = !force_rehash
+                    && hash.is_some()
+                    && cached_size == Some(size)
+                    && cached_modified == modified_at
+                    && identity.is_some()
+                    && cached_identity == identity
+                    && settled;
                 if !unchanged {
                     hash = Some(sha256_file(&path).await?);
                 }
-                sqlx::query("INSERT INTO sync_file_fingerprints(user_id,path,kind,size_bytes,modified_at,sha256,last_seen_at,created_at,updated_at) VALUES($1,$2,'file',$3,$4,$5,$6,$7,$7) ON CONFLICT(user_id,path) DO UPDATE SET kind='file',size_bytes=EXCLUDED.size_bytes,modified_at=EXCLUDED.modified_at,sha256=EXCLUDED.sha256,last_seen_at=EXCLUDED.last_seen_at,updated_at=CASE WHEN sync_file_fingerprints.kind IS DISTINCT FROM EXCLUDED.kind OR sync_file_fingerprints.size_bytes IS DISTINCT FROM EXCLUDED.size_bytes OR sync_file_fingerprints.modified_at IS DISTINCT FROM EXCLUDED.modified_at OR sync_file_fingerprints.sha256 IS DISTINCT FROM EXCLUDED.sha256 THEN CURRENT_TIMESTAMP ELSE sync_file_fingerprints.updated_at END")
-                    .bind(user_id).bind(&rel).bind(size as i64).bind(modified_at).bind(&hash).bind(scan_started).bind(scan_started).execute(db).await?;
+                sqlx::query("INSERT INTO sync_file_fingerprints(user_id,path,kind,size_bytes,modified_at,sha256,last_seen_at,created_at,updated_at,content_identity,verified_at) VALUES($1,$2,'file',$3,$4,$5,$6,$7,$7,$8,$7) ON CONFLICT(user_id,path) DO UPDATE SET kind='file',size_bytes=EXCLUDED.size_bytes,modified_at=EXCLUDED.modified_at,sha256=EXCLUDED.sha256,last_seen_at=EXCLUDED.last_seen_at,content_identity=EXCLUDED.content_identity,verified_at=EXCLUDED.verified_at,updated_at=CASE WHEN sync_file_fingerprints.kind IS DISTINCT FROM EXCLUDED.kind OR sync_file_fingerprints.size_bytes IS DISTINCT FROM EXCLUDED.size_bytes OR sync_file_fingerprints.modified_at IS DISTINCT FROM EXCLUDED.modified_at OR sync_file_fingerprints.sha256 IS DISTINCT FROM EXCLUDED.sha256 THEN EXCLUDED.updated_at ELSE sync_file_fingerprints.updated_at END")
+                    .bind(user_id).bind(&rel).bind(size as i64).bind(modified_at).bind(&hash).bind(scan_started).bind(scan_started).bind(&identity).execute(&mut *tx).await?;
                 out.push(SyncEntry {
                     path: rel,
                     kind: "file".into(),
@@ -235,6 +325,9 @@ pub(crate) async fn collect_sync_entries(
                 });
             }
         }
+        // The whole directory is written atomically: a crash mid-scan leaves
+        // either the old fingerprints or the new ones, never a mixture.
+        tx.commit().await?;
     }
     Ok(())
 }
@@ -500,7 +593,7 @@ mod tests {
             .unwrap();
         sqlx::query("CREATE TABLE sync_devices (id UUID PRIMARY KEY, user_id UUID NOT NULL, name TEXT NOT NULL, platform TEXT, last_seen_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP)")
             .execute(&db).await.unwrap();
-        sqlx::query("CREATE TABLE sync_file_fingerprints (user_id UUID NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, size_bytes BIGINT NOT NULL, modified_at TIMESTAMPTZ, sha256 TEXT, last_seen_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL, PRIMARY KEY(user_id,path))")
+        sqlx::query("CREATE TABLE sync_file_fingerprints (user_id UUID NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, size_bytes BIGINT NOT NULL, modified_at TIMESTAMPTZ, sha256 TEXT, last_seen_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL, content_identity TEXT, verified_at TIMESTAMPTZ, PRIMARY KEY(user_id,path))")
             .execute(&db).await.unwrap();
         sqlx::query("CREATE TABLE sync_tombstones (user_id UUID NOT NULL, path TEXT NOT NULL, deleted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(user_id,path))")
             .execute(&db).await.unwrap();
@@ -727,6 +820,207 @@ mod tests {
             plan_device_link(Some(uid(1)), None, uid(7), Some(uid(2))),
             DeviceLink::AdoptExisting(uid(2)),
         );
+    }
+
+    // ------------------------------------------------------- manifest cache
+    // A cached checksum must never outlive the bytes it describes. Size and
+    // modification time can both be reproduced by a writer, so the cache also
+    // keys on the file identity (inode + ctime).
+
+    fn manifest_state(db: SqlitePool, root: PathBuf) -> AppState {
+        delta_test_state(db, root)
+    }
+
+    async fn manifest_once(state: &AppState, user: Uuid, force: bool) -> SyncManifestResponse {
+        sync_manifest(
+            State(state.clone()),
+            Extension(user),
+            Query(SyncManifestQuery {
+                device_id: Some(uid(1)),
+                device_name: Some("manifest test".into()),
+                platform: Some("linux".into()),
+                force: Some(force),
+            }),
+        )
+        .await
+        .unwrap()
+        .0
+    }
+
+    fn entry_sha(response: &SyncManifestResponse, path: &str) -> String {
+        response
+            .entries
+            .iter()
+            .find(|entry| entry.path == path)
+            .and_then(|entry| entry.sha256.clone())
+            .unwrap_or_else(|| panic!("no manifest entry for {path}"))
+    }
+
+    #[tokio::test]
+    async fn manifest_rehashes_after_same_size_rewrite_with_restored_mtime() {
+        let db = delta_test_db().await;
+        let user = uid(7);
+        let root = std::env::temp_dir().join(format!("nexadrive-manifest-{}", Uuid::new_v4()));
+        let state = manifest_state(db.clone(), root.clone());
+        let dir = root.join(user.to_string());
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("note.txt");
+        std::fs::write(&file, b"hello").unwrap();
+
+        let first = manifest_once(&state, user, false).await;
+        let first_sha = entry_sha(&first, "note.txt");
+        let modified = std::fs::metadata(&file).unwrap().modified().unwrap();
+
+        // Same length, different bytes, and the old modification time put
+        // back — the exact case a size+mtime cache cannot detect.
+        std::fs::write(&file, b"world").unwrap();
+        let handle = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+        handle
+            .set_times(std::fs::FileTimes::new().set_modified(modified))
+            .unwrap();
+        drop(handle);
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().len(),
+            5,
+            "the rewrite must keep the size the same"
+        );
+
+        let second = manifest_once(&state, user, false).await;
+        let second_sha = entry_sha(&second, "note.txt");
+        assert_ne!(
+            first_sha, second_sha,
+            "the manifest must report the checksum of the bytes on disk, not a stale cached one"
+        );
+        assert_eq!(
+            second_sha,
+            sha256_for_test(b"world"),
+            "the reported checksum must be the real checksum"
+        );
+    }
+
+    /// `force=true` must ignore the cache even when nothing looks changed.
+    #[tokio::test]
+    async fn manifest_force_rehashes_every_file() {
+        let db = delta_test_db().await;
+        let user = uid(7);
+        let root = std::env::temp_dir().join(format!("nexadrive-force-{}", Uuid::new_v4()));
+        let state = manifest_state(db.clone(), root.clone());
+        let dir = root.join(user.to_string());
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), b"alpha").unwrap();
+        let first = manifest_once(&state, user, false).await;
+        // Delete the cache rows so only a real rehash can produce a checksum.
+        sqlx::query("UPDATE sync_file_fingerprints SET sha256=NULL")
+            .execute(&db)
+            .await
+            .unwrap();
+        let forced = manifest_once(&state, user, true).await;
+        assert_eq!(
+            entry_sha(&first, "a.txt"),
+            entry_sha(&forced, "a.txt"),
+            "a forced manifest still reports the real checksum"
+        );
+        assert!(entry_sha(&forced, "a.txt").len() == 64);
+    }
+
+    /// Measures the cost of a cold manifest (every file hashed) against a
+    /// warm one (checksums reused), and proves both report the same result.
+    ///
+    /// Run with `cargo test manifest_cache -- --nocapture` to see the numbers.
+    #[tokio::test]
+    async fn manifest_cache_avoids_rehashing_without_changing_the_result() {
+        let db = delta_test_db().await;
+        let user = uid(7);
+        let root = std::env::temp_dir().join(format!("nexadrive-perf-{}", Uuid::new_v4()));
+        let state = manifest_state(db.clone(), root.clone());
+        let dir = root.join(user.to_string());
+        std::fs::create_dir_all(&dir).unwrap();
+        let payload = vec![7u8; 4096];
+        for index in 0..2_000 {
+            std::fs::write(dir.join(format!("file-{index:04}.bin")), &payload).unwrap();
+        }
+
+        let cold_started = std::time::Instant::now();
+        let cold = manifest_once(&state, user, false).await;
+        let cold_elapsed = cold_started.elapsed();
+
+        // The cache is only trusted once the checksum was taken after the
+        // file settled; a short wait models a scan that runs later.
+        tokio::time::sleep(std::time::Duration::from_millis(2_100)).await;
+
+        let warm_started = std::time::Instant::now();
+        let warm = manifest_once(&state, user, false).await;
+        let warm_elapsed = warm_started.elapsed();
+
+        // The second scan may still rehash: a checksum is only trusted once it
+        // was taken comfortably after the file's change time. A third scan
+        // then reuses every checksum.
+        let cached_started = std::time::Instant::now();
+        let cached = manifest_once(&state, user, false).await;
+        let cached_elapsed = cached_started.elapsed();
+
+        let cold_files = cold.entries.iter().filter(|e| e.kind == "file").count();
+        let warm_files = warm.entries.iter().filter(|e| e.kind == "file").count();
+        assert_eq!(cold_files, 2_000);
+        assert_eq!(warm_files, 2_000);
+        for entry in &cold.entries {
+            if entry.kind != "file" {
+                continue;
+            }
+            assert_eq!(
+                entry.sha256.as_deref(),
+                Some(entry_sha(&warm, &entry.path).as_str()),
+                "a warm manifest must report the same checksum"
+            );
+        }
+        for entry in &cached.entries {
+            if entry.kind != "file" {
+                continue;
+            }
+            assert_eq!(
+                entry.sha256.as_deref(),
+                Some(entry_sha(&cold, &entry.path).as_str()),
+                "a fully cached manifest must still report the real checksum"
+            );
+        }
+        println!(
+            "manifest ({} files): cold {cold_elapsed:?}, settled {warm_elapsed:?}, cached {cached_elapsed:?}",
+            cold_files
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Linux paths are case sensitive: `img.jpg` and `IMG.jpg` are two files
+    /// and both must appear in the manifest with their own checksum.
+    #[tokio::test]
+    async fn manifest_keeps_case_distinct_paths_separate() {
+        let db = delta_test_db().await;
+        let user = uid(7);
+        let root = std::env::temp_dir().join(format!("nexadrive-case-{}", Uuid::new_v4()));
+        let state = manifest_state(db.clone(), root.clone());
+        let dir = root.join(user.to_string()).join("Photos");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("IMG_001.jpg"), b"upper").unwrap();
+        std::fs::write(dir.join("img_001.jpg"), b"lower").unwrap();
+
+        let response = manifest_once(&state, user, false).await;
+        let paths: Vec<&str> = response
+            .entries
+            .iter()
+            .filter(|entry| entry.kind == "file")
+            .map(|entry| entry.path.as_str())
+            .collect();
+        assert!(paths.contains(&"Photos/IMG_001.jpg"));
+        assert!(paths.contains(&"Photos/img_001.jpg"));
+        assert_ne!(
+            entry_sha(&response, "Photos/IMG_001.jpg"),
+            entry_sha(&response, "Photos/img_001.jpg")
+        );
+    }
+
+    fn sha256_for_test(bytes: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        format!("{:x}", Sha256::digest(bytes))
     }
 
     #[test]

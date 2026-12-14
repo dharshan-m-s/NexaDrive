@@ -68,6 +68,20 @@ class MainActivity : FlutterFragmentActivity() {
     )
     private val sourceSessions = ConcurrentHashMap<String, SourceSession>()
 
+    /** Open provider streams are released after this long without a read. */
+    private val sourceSessionLimitMillis = 30 * 60 * 1000L
+    private val sourceSessionOpenedAt = ConcurrentHashMap<String, Long>()
+
+    /**
+     * Paged folder walks, keyed by scan id.
+     *
+     * The walk and its open cursor live here between pages, so Flutter can
+     * pull a few hundred entries at a time instead of receiving one huge
+     * message. All access happens on [folderExecutor].
+     */
+    private val folderScans =
+        ConcurrentHashMap<String, Pair<FolderPickerBridge, FolderPickerBridge.ScanSession>>()
+
     /// The pending result of an open tree picker.
     private var pendingFolderResult: MethodChannel.Result? = null
 
@@ -114,6 +128,24 @@ class MainActivity : FlutterFragmentActivity() {
                 "pickFiles" -> pickFiles(result)
                 "pickImages" -> pickImages(result)
                 "listFolder" -> listFolder(
+                    call.argument<String>("uri"),
+                    result,
+                )
+                "startFolderScan" -> startFolderScan(
+                    call.argument<String>("uri"),
+                    call.argument<Number>("batch")?.toInt() ?: 500,
+                    result,
+                )
+                "nextFolderScanPage" -> nextFolderScanPage(
+                    call.argument<String>("scanId"),
+                    call.argument<Number>("batch")?.toInt() ?: 500,
+                    result,
+                )
+                "cancelFolderScan" -> cancelFolderScan(
+                    call.argument<String>("scanId"),
+                    result,
+                )
+                "documentMetadata" -> documentMetadata(
                     call.argument<String>("uri"),
                     result,
                 )
@@ -519,6 +551,164 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    /** One page of a folder walk, in the shape Flutter expects. */
+    private fun scanPayload(
+        bridge: FolderPickerBridge,
+        session: FolderPickerBridge.ScanSession,
+        scanId: String,
+        entries: List<FolderPickerBridge.Entry>,
+        includeName: Boolean,
+    ): Map<String, Any?> {
+        val payload = mutableMapOf<String, Any?>(
+            "scanId" to scanId,
+            "entries" to entries.map { entry ->
+                mapOf(
+                    "path" to entry.relativePath,
+                    "name" to entry.name,
+                    "size" to entry.size,
+                    "sourceUri" to entry.uri,
+                    "id" to entry.id,
+                    "lastModified" to entry.lastModified,
+                )
+            },
+            "counts" to bridge.counts(session),
+            "scanErrors" to session.issues.map { issue ->
+                mapOf("path" to issue.path, "reason" to issue.reason)
+            },
+            "done" to session.done,
+            "complete" to session.complete,
+            "error" to session.error,
+        )
+        if (includeName) payload["name"] = bridge.displayName(session.uri)
+        return payload
+    }
+
+    /**
+     * Starts a paged tree walk.
+     *
+     * The walk lives on this side between pages, so a backup folder with
+     * hundreds of thousands of files never becomes one giant platform
+     * message. A walk that hits the entry limit answers with `complete=false`
+     * and the exact limit instead of a silent partial list.
+     */
+    private fun startFolderScan(
+        uri: String?,
+        batch: Int,
+        result: MethodChannel.Result,
+    ) {
+        if (uri.isNullOrEmpty()) {
+            result.error("invalid", "No folder was picked", null)
+            return
+        }
+        val treeUri = android.net.Uri.parse(uri)
+        folderExecutor.execute {
+            try {
+                releaseStaleScans()
+                val bridge = FolderPickerBridge(this)
+                val session = bridge.startSession(treeUri)
+                val scanId = UUID.randomUUID().toString()
+                folderScans[scanId] = bridge to session
+                val entries = bridge.nextPage(session, batch)
+                val payload = scanPayload(bridge, session, scanId, entries, includeName = true)
+                if (session.done) folderScans.remove(scanId)
+                runOnUiThread { result.success(payload) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    result.error("failed", e.message ?: "The folder could not be read", null)
+                }
+            }
+        }
+    }
+
+    /** Returns the next page of a walk started by [startFolderScan]. */
+    private fun nextFolderScanPage(
+        scanId: String?,
+        batch: Int,
+        result: MethodChannel.Result,
+    ) {
+        if (scanId.isNullOrEmpty()) {
+            result.error("invalid", "No scan id was supplied", null)
+            return
+        }
+        folderExecutor.execute {
+            val pair = folderScans[scanId]
+            if (pair == null) {
+                runOnUiThread {
+                    result.error("scan_expired", "The folder scan has expired", null)
+                }
+                return@execute
+            }
+            val (bridge, session) = pair
+            try {
+                val entries = bridge.nextPage(session, batch)
+                val payload = scanPayload(bridge, session, scanId, entries, includeName = false)
+                if (session.done) folderScans.remove(scanId)
+                runOnUiThread { result.success(payload) }
+            } catch (e: Exception) {
+                folderScans.remove(scanId)
+                bridge.closeSession(session)
+                runOnUiThread {
+                    result.error("failed", e.message ?: "The folder could not be read", null)
+                }
+            }
+        }
+    }
+
+    /** Releases a walk that the client no longer needs. */
+    private fun cancelFolderScan(scanId: String?, result: MethodChannel.Result) {
+        if (scanId.isNullOrEmpty()) {
+            result.success(null)
+            return
+        }
+        folderExecutor.execute {
+            folderScans.remove(scanId)?.let { (bridge, session) ->
+                bridge.closeSession(session)
+            }
+            runOnUiThread { result.success(null) }
+        }
+    }
+
+    /** Drops walks that were left open, so no cursor survives a crash. */
+    private fun releaseStaleScans() {
+        val now = System.currentTimeMillis()
+        folderScans.entries.removeIf { (_, pair) ->
+            if (now - pair.second.lastUsedAt > FolderPickerBridge.SCAN_IDLE_MILLIS) {
+                pair.first.closeSession(pair.second)
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    /**
+     * Reads the current metadata of one document.
+     *
+     * Folder backup compares it with the metadata captured while scanning, so
+     * a file that changes during hashing or uploading is never recorded as
+     * fully backed up.
+     */
+    private fun documentMetadata(uri: String?, result: MethodChannel.Result) {
+        if (uri.isNullOrEmpty()) {
+            result.error("invalid", "No document URI was supplied", null)
+            return
+        }
+        folderExecutor.execute {
+            try {
+                val metadata = FolderPickerBridge(this).documentMetadata(android.net.Uri.parse(uri))
+                runOnUiThread { result.success(metadata) }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    result.error(
+                        "metadata_failed",
+                        e.message ?: "The document metadata could not be read",
+                        null,
+                    )
+                }
+            }
+        }
+    }
+
     /**
      * Reports the byte size of one document. Folder scanning uses this when a
      * provider leaves the size column null. A provider that cannot report a
@@ -606,6 +796,8 @@ class MainActivity : FlutterFragmentActivity() {
                 try { openedInput.channel.position(offset) } catch (_: Exception) { skipFully(openedInput, offset) }
                 val sessionId = UUID.randomUUID().toString()
                 sourceSessions[sessionId] = SourceSession(openedDescriptor, openedInput)
+                sourceSessionOpenedAt[sessionId] = System.currentTimeMillis()
+                releaseStaleSourceSessions()
                 descriptor = null
                 input = null
                 runOnUiThread { result.success(sessionId) }
@@ -639,9 +831,30 @@ class MainActivity : FlutterFragmentActivity() {
         if (sessionId.isNullOrEmpty()) { result.success(null); return }
         sourceExecutor.execute {
             val session = sourceSessions.remove(sessionId)
+            sourceSessionOpenedAt.remove(sessionId)
             try { session?.input?.close() } catch (_: Exception) {}
             try { session?.descriptor?.close() } catch (_: Exception) {}
             runOnUiThread { result.success(null) }
+        }
+    }
+
+    /**
+     * Closes provider streams that nobody read from for a long time.
+     *
+     * A Dart timeout or a cancelled upload cannot by itself abort a blocking
+     * provider read, so the descriptor is reclaimed here and the next read of
+     * that session fails cleanly instead of leaking a file handle.
+     */
+    private fun releaseStaleSourceSessions() {
+        val now = System.currentTimeMillis()
+        val stale = sourceSessionOpenedAt.entries
+            .filter { (_, openedAt) -> now - openedAt > sourceSessionLimitMillis }
+            .map { it.key }
+        for (id in stale) {
+            sourceSessionOpenedAt.remove(id)
+            val session = sourceSessions.remove(id) ?: continue
+            try { session.input.close() } catch (_: Exception) {}
+            try { session.descriptor.close() } catch (_: Exception) {}
         }
     }
 

@@ -22,6 +22,7 @@ import 'package:nexadrive/ui/screens/files/files_screen.dart';
 import 'package:nexadrive/ui/screens/trash/trash_screen.dart';
 import 'package:nexadrive/ui/shell/app_shell.dart';
 import 'package:nexadrive/ui/widgets/active_transfer_strip.dart';
+import 'package:nexadrive/ui/widgets/nexa_expressive.dart';
 import 'package:nexadrive/ui/widgets/nexa_pill_notice.dart';
 import 'package:nexadrive/ui/widgets/upload_progress_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -143,11 +144,15 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      final grid = tester.renderObject<RenderBox>(find.byType(GridView));
-      final gridBottom = grid.localToGlobal(Offset.zero).dy + grid.size.height;
+      // Quick actions are one grouped surface, not a scrollable grid, so the
+      // pill clearance can only appear as the normal section gap.
+      final group =
+          tester.renderObject<RenderBox>(find.byType(NexaCardGroup).first);
+      final groupBottom =
+          group.localToGlobal(Offset.zero).dy + group.size.height;
       final recentTop = tester.getTopLeft(find.text('RECENT')).dy;
-      expect(recentTop - gridBottom, greaterThanOrEqualTo(24));
-      expect(recentTop - gridBottom, lessThan(60));
+      expect(recentTop - groupBottom, greaterThanOrEqualTo(24));
+      expect(recentTop - groupBottom, lessThan(60));
       expect(tester.takeException(), isNull);
     });
   });

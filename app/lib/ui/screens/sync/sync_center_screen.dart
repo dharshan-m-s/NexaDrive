@@ -1030,6 +1030,41 @@ class _FolderResultsCard extends StatelessWidget {
   final List<FolderSyncStats> folders;
   const _FolderResultsCard({required this.folders});
 
+  /// A short, truthful word for the state of one folder.
+  ///
+  /// "Verified" is used only when the scan finished and every file reached a
+  /// confirmed state. Everything else names what actually happened, so a
+  /// partial run never reads as success.
+  static String statusLabel(FolderSyncStats folder) {
+    final error = folder.error?.toLowerCase() ?? '';
+    if (error.contains('no longer accessible') ||
+        error.contains('permission') ||
+        error.contains('grant')) {
+      return 'Permission needed';
+    }
+    if (error.contains('deadline') ||
+        error.contains('did not answer') ||
+        error.contains('timed out')) {
+      return 'Timed out';
+    }
+    if (error.contains('damaged') ||
+        error.contains('configuration') ||
+        error.contains('format')) {
+      return 'Configuration error';
+    }
+    if (error.contains('removed')) return 'Removed';
+    if (folder.error != null) return 'Failed';
+    if (!folder.scanComplete) return 'Scan incomplete';
+    if (folder.pending > 0) return 'Paused';
+    if (folder.failed > 0 ||
+        folder.skipped > 0 ||
+        folder.scanErrors > 0 ||
+        folder.uploadErrors > 0) {
+      return 'Partially completed';
+    }
+    return 'Verified';
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -1071,15 +1106,25 @@ class _FolderResultsCard extends StatelessWidget {
                             .copyWith(color: scheme.onSurface),
                       ),
                       Text(
-                        folder.complete
-                            ? '${folder.validFiles} files: '
-                                '${folder.unchanged} unchanged, '
-                                '${folder.uploaded} uploaded'
-                            : _detail(folder),
+                        '${statusLabel(folder)} • '
+                        '${folder.complete ? '${folder.validFiles} files: '
+                            '${folder.unchanged} unchanged, '
+                            '${folder.uploaded} uploaded' : _detail(folder)}',
                         style: AppTextStyle.bodySmall.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
+                      // A failed file stays visible after a restart, so the
+                      // user can act on it instead of guessing.
+                      if (!folder.complete && folder.issues.isNotEmpty)
+                        Text(
+                          folder.issues.first,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.bodySmall.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                       if (folder.error != null)
                         Text(
                           folder.error!,

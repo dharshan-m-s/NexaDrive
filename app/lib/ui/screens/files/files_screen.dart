@@ -89,6 +89,13 @@ class _FilesScreenState extends State<FilesScreen> {
   bool _loading = true;
   bool _grid = false;
   int _gridColumns = 2;
+
+  /// The tile aspect ratio shared by the delegate and the pinch anchor maths.
+  static const double _gridAspectRatio = 0.72;
+
+  /// Owned here so a density change can correct the scroll offset without
+  /// rebuilding the scroll view.
+  final ScrollController _scrollController = ScrollController();
   bool _selecting = false;
   final Set<String> _selected = <String>{};
   int? _activePointer;
@@ -164,6 +171,7 @@ class _FilesScreenState extends State<FilesScreen> {
   @override
   void dispose() {
     _selectionAutoScroller?.stopAutoScroll();
+    _scrollController.dispose();
     _clearFolderThumbs();
     _busyDownloads.clear();
     _loadingThumbs.clear();
@@ -649,6 +657,17 @@ class _FilesScreenState extends State<FilesScreen> {
     unawaited(_saveViewMode(grid));
   }
 
+  /// Changes the density from a menu or shortcut, which has no pinch
+  /// midpoint: the change is anchored on the middle of the viewport so the
+  /// visible content stays where it was.
+  void _setGridColumns(int columns) {
+    final next = NexaGridLayout.clamp(columns);
+    if (next == _gridColumns) return;
+    _applyGridColumns(next, focalY: MediaQuery.sizeOf(context).height / 2);
+    AppHaptics.selection();
+    unawaited(_saveGridColumns(next));
+  }
+
   /// Keys are namespaced by view so a state cross-fade can never mix cells
   /// from the two layouts. The ref keeps the real path alongside the key,
   /// which is what range selection needs.
@@ -794,7 +813,7 @@ class _FilesScreenState extends State<FilesScreen> {
     if (!scale.isFinite || scale <= 0) return;
     final columns = NexaGridLayout.columnsFor(base, scale);
     if (columns == _gridColumns) return;
-    setState(() => _gridColumns = columns);
+    _applyGridColumns(columns, focalY: details.localFocalPoint.dy);
     AppHaptics.selection();
   }
 
@@ -803,6 +822,60 @@ class _FilesScreenState extends State<FilesScreen> {
     _pinchBaseColumns = null;
     if (base == null) return;
     unawaited(_saveGridColumns(_gridColumns));
+  }
+
+  /// Changes the grid density while keeping the row under the fingers in
+  /// place.
+  ///
+  /// The tile extent and the grid's top edge are measured before the rebuild.
+  /// After the new delegate has laid out, the scroll offset is moved once so
+  /// the same row sits under the pinch midpoint again. Nothing else about the
+  /// scroll position changes, so the gesture never feels like a jump.
+  void _applyGridColumns(int columns, {required double focalY}) {
+    final controller = _scrollController;
+    final position = controller.hasClients ? controller.position : null;
+    final width = MediaQuery.sizeOf(context).width - AppDimens.pageMargin * 2;
+    final previous = _gridColumns;
+    final oldRowExtent = NexaGridLayout.rowExtent(
+      tileExtent: NexaGridLayout.tileExtent(
+        contentWidth: width,
+        columns: previous,
+        spacing: AppDimens.space12,
+      ),
+      spacing: AppDimens.space16,
+      aspectRatio: _gridAspectRatio,
+    );
+    final newRowExtent = NexaGridLayout.rowExtent(
+      tileExtent: NexaGridLayout.tileExtent(
+        contentWidth: width,
+        columns: columns,
+        spacing: AppDimens.space12,
+      ),
+      spacing: AppDimens.space16,
+      aspectRatio: _gridAspectRatio,
+    );
+    // The header above the grid keeps a fixed extent in content coordinates,
+    // so the row index can be derived from the grid's own origin.
+    final contentOrigin =
+        MediaQuery.paddingOf(context).top + _headerContentExtent(context);
+    final oldOffset = position?.pixels ?? 0;
+
+    setState(() => _gridColumns = columns);
+
+    if (position == null || oldRowExtent <= 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !controller.hasClients) return;
+      final live = controller.position;
+      final target = NexaGridLayout.anchorOffset(
+        offset: oldOffset,
+        focalOffset: focalY,
+        oldRowExtent: oldRowExtent,
+        newRowExtent: newRowExtent,
+        maxOffset: live.maxScrollExtent,
+        contentOrigin: contentOrigin,
+      );
+      if ((live.pixels - target).abs() > 0.5) live.jumpTo(target);
+    });
   }
 
   String? _pathAtPosition(Offset globalPosition) {
@@ -1724,6 +1797,12 @@ class _FilesScreenState extends State<FilesScreen> {
               onBackToRoot: _path.isEmpty ? null : () => _navigateToPath(''),
               onExitSelection: _exitSelection,
               onToggleView: () => _setGrid(!_grid),
+              onLargerTiles: _grid && _gridColumns > NexaGridLayout.minColumns
+                  ? () => _setGridColumns(_gridColumns - 1)
+                  : null,
+              onSmallerTiles: _grid && _gridColumns < NexaGridLayout.maxColumns
+                  ? () => _setGridColumns(_gridColumns + 1)
+                  : null,
               isGrid: _grid,
               onNewFolder: _selecting ? null : _createFolder,
               onUpload: _selecting ? null : _pickAndUpload,
@@ -1787,6 +1866,7 @@ class _FilesScreenState extends State<FilesScreen> {
         child: NexaHeaderSnapScrollView(
           headerExtent:
               MediaQuery.paddingOf(context).top + _headerContentExtent(context),
+          controller: _scrollController,
           onRefresh: load,
           physics: AppMotion.elasticScrollPhysics,
           slivers: [
@@ -1931,7 +2011,7 @@ class _FilesScreenState extends State<FilesScreen> {
               crossAxisCount: _gridColumns,
               mainAxisSpacing: AppDimens.space16,
               crossAxisSpacing: AppDimens.space12,
-              childAspectRatio: 0.72,
+              childAspectRatio: _gridAspectRatio,
             ),
             itemCount: sorted.length,
             itemBuilder: (context, index) {
@@ -2123,6 +2203,8 @@ enum _FileHeaderAction {
   scan,
   sort,
   toggleView,
+  largerTiles,
+  smallerTiles,
 }
 
 /// The compact file-browser toolbar. Upload, search and overflow actions share
@@ -2139,6 +2221,8 @@ class _ViewArea extends StatefulWidget {
   final VoidCallback? onBackToRoot;
   final VoidCallback onExitSelection;
   final VoidCallback onToggleView;
+  final VoidCallback? onLargerTiles;
+  final VoidCallback? onSmallerTiles;
   final bool isGrid;
   final VoidCallback? onNewFolder;
   final VoidCallback? onUpload;
@@ -2159,6 +2243,8 @@ class _ViewArea extends StatefulWidget {
     this.onBackToRoot,
     required this.onExitSelection,
     required this.onToggleView,
+    this.onLargerTiles,
+    this.onSmallerTiles,
     required this.isGrid,
     this.onNewFolder,
     this.onUpload,
@@ -2196,6 +2282,8 @@ class _ViewAreaState extends State<_ViewArea> {
     final onBackToRoot = widget.onBackToRoot;
     final onExitSelection = widget.onExitSelection;
     final onToggleView = widget.onToggleView;
+    final onLargerTiles = widget.onLargerTiles;
+    final onSmallerTiles = widget.onSmallerTiles;
     final isGrid = widget.isGrid;
     final onNewFolder = widget.onNewFolder;
     final onUpload = widget.onUpload;
@@ -2344,6 +2432,12 @@ class _ViewAreaState extends State<_ViewArea> {
                       case _FileHeaderAction.toggleView:
                         onToggleView();
                         break;
+                      case _FileHeaderAction.largerTiles:
+                        onLargerTiles?.call();
+                        break;
+                      case _FileHeaderAction.smallerTiles:
+                        onSmallerTiles?.call();
+                        break;
                     }
                   },
                   itemBuilder: (context) => [
@@ -2404,6 +2498,27 @@ class _ViewAreaState extends State<_ViewArea> {
                         label: isGrid ? 'List view' : 'Grid view',
                       ),
                     ),
+                    // Accessible density control: pinch has no keyboard or
+                    // screen-reader equivalent, so the menu offers two
+                    // commands instead of a picker.
+                    if (isGrid) ...[
+                      PopupMenuItem(
+                        value: _FileHeaderAction.largerTiles,
+                        enabled: onLargerTiles != null,
+                        child: const _FileMenuLabel(
+                          icon: Icons.zoom_out_map_rounded,
+                          label: 'Larger tiles',
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: _FileHeaderAction.smallerTiles,
+                        enabled: onSmallerTiles != null,
+                        child: const _FileMenuLabel(
+                          icon: Icons.grid_view_rounded,
+                          label: 'Smaller tiles',
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],

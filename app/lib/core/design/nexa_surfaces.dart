@@ -67,7 +67,11 @@ class NexaSurface extends StatelessWidget {
         curve: AppMotion.curveFor(context, AppMotion.standard),
         padding: padding,
         decoration: BoxDecoration(
-          border: _borderFor(level, scheme),
+          border: _borderFor(
+            level,
+            scheme,
+            MediaQuery.maybeHighContrastOf(context) ?? false,
+          ),
         ),
         child: child,
       ),
@@ -111,10 +115,19 @@ class NexaSurface extends StatelessWidget {
         NexaSurfaceLevel.modal => AppDimens.elevationLevel3,
       };
 
-  static Border? _borderFor(NexaSurfaceLevel level, ColorScheme scheme) {
+  /// Content surfaces are separated by tone, not by outlines.
+  ///
+  /// A low-contrast edge is kept only when the system asks for high contrast,
+  /// where tone alone is not reliably perceivable.
+  static Border? _borderFor(
+    NexaSurfaceLevel level,
+    ColorScheme scheme,
+    bool highContrast,
+  ) {
+    if (!highContrast) return null;
     if (level == NexaSurfaceLevel.grouped ||
         level == NexaSurfaceLevel.surface) {
-      return Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5));
+      return Border.all(color: scheme.outline);
     }
     return null;
   }

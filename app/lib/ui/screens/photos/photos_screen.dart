@@ -28,7 +28,7 @@ import 'photo_viewer.dart';
 /// fetches the rest lazily as tiles scroll into view.
 const int _eagerThumbCount = 24;
 
-enum _PhotosMenuAction { refresh }
+enum _PhotosMenuAction { refresh, largerTiles, smallerTiles }
 
 class PhotosScreen extends StatefulWidget {
   final Api api;
@@ -87,6 +87,9 @@ class _PhotosScreenState extends State<PhotosScreen> {
   bool _selecting = false;
   final Set<String> _selected = <String>{};
   int _gridColumns = 3;
+
+  /// Owned here so a density change can hold the scroll position steady.
+  final ScrollController _scrollController = ScrollController();
   int? _activePointer;
   Offset? _lastPointerPosition;
   bool _dragSelecting = false;
@@ -130,6 +133,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
   void dispose() {
     _selectionAutoScroller?.stopAutoScroll();
     _selectionFocusNode.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -266,8 +270,45 @@ class _PhotosScreenState extends State<PhotosScreen> {
     if (!scale.isFinite || scale <= 0) return;
     final columns = NexaGridLayout.columnsFor(base, scale);
     if (columns == _gridColumns) return;
-    setState(() => _gridColumns = columns);
+    _applyGridColumns(columns, focalY: details.localFocalPoint.dy);
     AppHaptics.selection();
+  }
+
+  /// Changes the gallery density without letting the content slide away.
+  ///
+  /// Month headers are interleaved with the rows, so the gallery keeps the
+  /// same relative position in the content instead of deriving a row origin.
+  void _applyGridColumns(int columns, {required double focalY}) {
+    final controller = _scrollController;
+    final position = controller.hasClients ? controller.position : null;
+    final oldOffset = position?.pixels ?? 0;
+    final oldExtent = position == null
+        ? 0.0
+        : position.maxScrollExtent + position.viewportDimension;
+    setState(() => _gridColumns = columns);
+    if (position == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !controller.hasClients) return;
+      final live = controller.position;
+      final target = NexaGridLayout.scaledOffset(
+        offset: oldOffset,
+        focalOffset: focalY,
+        oldContentExtent: oldExtent,
+        newContentExtent: live.maxScrollExtent + live.viewportDimension,
+        maxOffset: live.maxScrollExtent,
+      );
+      if ((live.pixels - target).abs() > 0.5) live.jumpTo(target);
+    });
+  }
+
+  /// Menu/keyboard density change with no pinch midpoint: anchor the middle
+  /// of the viewport so the gallery stays visually in place.
+  void _adjustDensity(int delta) {
+    final next = NexaGridLayout.clamp(_gridColumns + delta);
+    if (next == _gridColumns) return;
+    _applyGridColumns(next, focalY: MediaQuery.sizeOf(context).height / 2);
+    AppHaptics.selection();
+    unawaited(_saveGridColumns(next));
   }
 
   void _onScaleEnd(ScaleEndDetails details) {
@@ -971,17 +1012,34 @@ class _PhotosScreenState extends State<PhotosScreen> {
                 switch (action) {
                   case _PhotosMenuAction.refresh:
                     load();
+                  case _PhotosMenuAction.largerTiles:
+                    _adjustDensity(-1);
+                  case _PhotosMenuAction.smallerTiles:
+                    _adjustDensity(1);
                 }
               },
-              itemBuilder: (context) => const [
-                PopupMenuItem(
+              itemBuilder: (context) => [
+                const PopupMenuItem(
                   value: _PhotosMenuAction.refresh,
                   child: Text('Refresh library'),
+                ),
+                // Density has no keyboard-only gesture on touch devices; two
+                // commands replace the removed picker.
+                PopupMenuItem(
+                  value: _PhotosMenuAction.largerTiles,
+                  enabled: _gridColumns > NexaGridLayout.minColumns,
+                  child: const Text('Larger tiles'),
+                ),
+                PopupMenuItem(
+                  value: _PhotosMenuAction.smallerTiles,
+                  enabled: _gridColumns < NexaGridLayout.maxColumns,
+                  child: const Text('Smaller tiles'),
                 ),
               ],
             ),
       sliverBuilder: _buildSlivers,
       scrollPhysics: AppMotion.elasticScrollPhysics,
+      scrollController: _scrollController,
       onRefresh: load,
       bottomBar: _selectionBar(),
     );

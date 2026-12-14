@@ -230,8 +230,9 @@ class UploadManager extends ChangeNotifier {
   ///
   /// Android folder backup uses the same durable queue as manual uploads and
   /// waits on the queue result rather than maintaining a second transfer loop.
-  Future<UploadItem> waitForCompletion(String id) async {
+  Future<UploadItem> waitForCompletion(String id, {Duration? timeout}) async {
     await ready;
+    final deadline = timeout == null ? null : DateTime.now().add(timeout);
     _waiters.add(id);
     try {
       while (true) {
@@ -245,12 +246,32 @@ class UploadManager extends ChangeNotifier {
         if (current.state.isTerminal || current.state == UploadState.paused) {
           return current;
         }
+        if (deadline != null && DateTime.now().isAfter(deadline)) {
+          // A transfer that never settles must not hold the whole folder
+          // loop. Cancelling it stops the worker and releases its server
+          // session, so the remaining folders still run.
+          await cancel(id);
+          throw TimeoutException(
+            'The upload did not finish within ${timeout!.inSeconds} s and was cancelled.',
+            timeout,
+          );
+        }
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
     } finally {
       _waiters.remove(id);
     }
   }
+
+  /// Keeps a transfer in memory until [release] is called.
+  ///
+  /// A folder backup queues a whole folder and then verifies the transfers in
+  /// order. Without a hold, completed transfers are pruned after a short beat
+  /// and a later verification would find nothing to check.
+  void hold(String id) => _waiters.add(id);
+
+  /// Ends the hold taken by [hold].
+  void release(String id) => _waiters.remove(id);
 
   /// How many files still owe bytes to the server.
   int get pendingCount => _items.values

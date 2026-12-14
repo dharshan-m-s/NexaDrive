@@ -153,6 +153,9 @@ class FolderSyncStats {
         'uploadErrors': uploadErrors,
         'error': error,
         'complete': complete,
+        // Kept short so a failed file stays discoverable after a restart
+        // without growing the saved value without bound.
+        'issues': issues.take(20).toList(growable: false),
       };
 }
 
@@ -288,18 +291,53 @@ bool confirmsUnchanged(
   return true;
 }
 
-/// Whether the server copy at [remote] holds exactly [hash] and [size].
+/// Whether the server copy at [remote] provably holds exactly [hash] and
+/// [size].
 ///
 /// A saved local fingerprint is never enough on its own: the remote file may
-/// have been deleted or replaced since the last upload.
+/// have been deleted or replaced since the last upload. A matching size is
+/// never enough either, because two different files can have the same length.
+/// Only a server-reported SHA-256 that equals [hash] proves the remote copy is
+/// the same content. When the server reports no checksum the file is an upload
+/// candidate: slower, but never wrong.
 bool _remoteMatches(_RemoteFile? remote, String hash, int size) {
   if (remote == null || remote.folder) return false;
   if (remote.size != null && remote.size != size) return false;
   final sha = remote.sha256;
-  if (sha != null && sha.isNotEmpty) return sha == hash;
-  // No checksum from the server, so a matching size is the strongest
-  // evidence available. A missing size cannot prove anything.
-  return remote.size != null;
+  if (sha == null || sha.isEmpty) return false;
+  return sha.toLowerCase() == hash.toLowerCase();
+}
+
+/// The saved folder configuration cannot be used as it stands.
+///
+/// The raw value is left untouched so a user (or a later repair) can recover
+/// the valid records. The message is safe to show in the UI.
+class FolderConfigurationException implements Exception {
+  const FolderConfigurationException(
+    this.message, {
+    this.issues = const <String>[],
+  });
+
+  final String message;
+  final List<String> issues;
+
+  @override
+  String toString() =>
+      issues.isEmpty ? message : '$message (${issues.take(3).join('; ')})';
+}
+
+/// A remote backup folder is already owned by a different configured source.
+///
+/// Two phone folders must never write into the same backup folder: one would
+/// silently overwrite the other. The conflict is reported instead of guessed
+/// away.
+class RemoteDestinationConflict implements Exception {
+  const RemoteDestinationConflict(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 /// Android's selected Storage Access Framework trees are one-way backup
@@ -317,7 +355,32 @@ class AndroidFolderBackup {
   static const _stateFormatKey = 'android_sync_backup_state_format_v2';
   static const _lastSyncKey = 'android_sync_last_backup_at_v1';
   static const _resultsKey = 'android_sync_folder_results_v1';
+  static const _destinationsKey = 'android_sync_destinations_v1';
+
+  /// Highest folder-list schema this build understands.
+  static const int _folderFormatVersion = 3;
   static const _channel = MethodChannel('nexadrive/folder_picker');
+
+  /// Whole-folder enumeration deadline. A provider that stops answering must
+  /// not hold the remaining folders.
+  static Duration scanPageTimeout = const Duration(seconds: 120);
+
+  /// Minimum time an upload of any size is allowed to take.
+  static const Duration minimumUploadTimeout = Duration(minutes: 5);
+
+  /// Additional upload time granted per 256 KiB of file content, so a slow
+  /// link gets a larger budget without letting a dead transfer hang forever.
+  static Duration uploadTimeoutFor(int size) {
+    final extra = Duration(seconds: size ~/ (256 * 1024));
+    final total = minimumUploadTimeout + extra;
+    return total > const Duration(minutes: 30)
+        ? const Duration(minutes: 30)
+        : total;
+  }
+
+  /// Folders removed while a sync is running. Their uploads must stop and
+  /// their state must never be written again.
+  static final Set<String> _removedDuringSync = <String>{};
 
   /// The sync currently running, if any.
   ///
@@ -359,6 +422,12 @@ class AndroidFolderBackup {
           scanErrors: read('scanErrors'),
           uploadErrors: read('uploadErrors'),
           error: map['error']?.toString(),
+          issues: (map['issues'] as List?) != null
+              ? (map['issues'] as List)
+                  .map((issue) => issue.toString())
+                  .take(20)
+                  .toList(growable: false)
+              : const <String>[],
         );
       }).toList(growable: false);
     } catch (_) {
@@ -393,27 +462,96 @@ class AndroidFolderBackup {
       } catch (_) {
         // A corrupt list must be reported, not silently treated as "no
         // folders": that is how a whole backup can appear configured but do
-        // nothing.
-        throw const FormatException(
+        // nothing. The stored value is left in place for recovery.
+        throw const FolderConfigurationException(
           'The saved phone folder list is damaged. Remove and add the folders again.',
+          issues: <String>['the saved value is not valid JSON'],
         );
       }
+      final List<dynamic> entries;
       if (decoded is List) {
-        final seen = <String>{};
-        final records = <Map<String, String>>[];
-        for (final entry in decoded.whereType<Map>()) {
-          final map = Map<String, dynamic>.from(entry);
-          final uri = map['uri']?.toString() ?? '';
-          if (uri.isEmpty || !seen.add(uri)) continue;
-          final name = map['name']?.toString() ?? 'Phone backup';
-          records.add(<String, String>{
-            'uri': uri,
-            'name': name,
-            'remoteName': map['remoteName']?.toString() ?? name,
-          });
+        entries = decoded;
+      } else if (decoded is Map) {
+        // A versioned envelope is accepted so the format can change without
+        // guessing what an unknown shape means.
+        final version = (decoded['version'] as num?)?.toInt();
+        if (version == null || version > _folderFormatVersion) {
+          throw FolderConfigurationException(
+            'The saved phone folder list uses a newer format than this build supports. Update NexaDrive.',
+            issues: <String>['schema version $version'],
+          );
         }
-        return records;
+        final folders = decoded['folders'];
+        if (folders is! List) {
+          throw const FolderConfigurationException(
+            'The saved phone folder list is damaged. Remove and add the folders again.',
+            issues: <String>['the folder list is missing'],
+          );
+        }
+        entries = folders;
+      } else {
+        throw FolderConfigurationException(
+          'The saved phone folder list is damaged. Remove and add the folders again.',
+          issues: <String>['unexpected saved value: ${decoded.runtimeType}'],
+        );
       }
+
+      final seenUris = <String>{};
+      final seenIds = <String>{};
+      final records = <Map<String, String>>[];
+      final issues = <String>[];
+      for (var index = 0; index < entries.length; index++) {
+        final entry = entries[index];
+        final label = 'folder #${index + 1}';
+        if (entry is! Map) {
+          issues.add('$label is not a folder record');
+          continue;
+        }
+        final map = Map<String, dynamic>.from(entry);
+        final uri = map['uri']?.toString().trim() ?? '';
+        if (uri.isEmpty) {
+          issues.add('$label has no folder URI');
+          continue;
+        }
+        if (!uri.startsWith('content://')) {
+          issues.add('$label has an invalid folder URI');
+          continue;
+        }
+        if (!seenUris.add(uri)) {
+          issues.add('$label repeats another folder URI');
+          continue;
+        }
+        final id = map['id']?.toString().trim() ?? '';
+        if (id.isNotEmpty && !seenIds.add(id)) {
+          issues.add('$label repeats another folder id');
+          continue;
+        }
+        final name = map['name']?.toString().trim() ?? '';
+        if (name.isEmpty) {
+          issues.add('$label has no name');
+          continue;
+        }
+        final remoteName = map['remoteName']?.toString().trim() ?? '';
+        if (remoteName.isEmpty) {
+          issues.add('$label has no backup folder name');
+          continue;
+        }
+        records.add(<String, String>{
+          'uri': uri,
+          'name': name,
+          'remoteName': remoteName,
+        });
+      }
+      if (issues.isNotEmpty) {
+        // A modern list exists, so a legacy single-folder setting must not be
+        // used instead: that would sync a subset of folders without telling
+        // anyone. Nothing is dropped from storage either.
+        throw FolderConfigurationException(
+          'The saved phone folder list has ${issues.length} damaged record(s). Repair or remove them.',
+          issues: issues,
+        );
+      }
+      return records;
     }
 
     // Upgrade installations that used the original single-folder setting.
@@ -427,6 +565,192 @@ class AndroidFolderBackup {
     };
     await _saveFolderRecords([record]);
     return [record];
+  }
+
+  /// Drops invalid folder records while keeping every valid one.
+  ///
+  /// This is the explicit recovery path: the user is told which records were
+  /// discarded, and no valid configuration disappears silently.
+  Future<List<String>> repairFolderRecords() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_foldersKey);
+    if (raw == null || raw.isEmpty) return const <String>[];
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      return const <String>['the saved value is not valid JSON'];
+    }
+    final List<dynamic> entries = decoded is Map && decoded['folders'] is List
+        ? (decoded['folders'] as List)
+        : decoded is List
+            ? decoded
+            : const <dynamic>[];
+    final kept = <Map<String, String>>[];
+    final dropped = <String>[];
+    final seen = <String>{};
+    for (var index = 0; index < entries.length; index++) {
+      final entry = entries[index];
+      final label = 'folder #${index + 1}';
+      if (entry is! Map) {
+        dropped.add(label);
+        continue;
+      }
+      final map = Map<String, dynamic>.from(entry);
+      final uri = map['uri']?.toString().trim() ?? '';
+      final name = map['name']?.toString().trim() ?? '';
+      final remoteName = map['remoteName']?.toString().trim() ?? '';
+      if (uri.isEmpty ||
+          !uri.startsWith('content://') ||
+          name.isEmpty ||
+          remoteName.isEmpty ||
+          !seen.add(uri)) {
+        dropped.add(label);
+        continue;
+      }
+      kept.add(<String, String>{
+        'uri': uri,
+        'name': name,
+        'remoteName': remoteName,
+      });
+    }
+    await _saveFolderRecords(kept);
+    return dropped;
+  }
+
+  /// Which configured source owns each backup folder on the server.
+  ///
+  /// The mapping is stored as `{name: {uri, confirmed}}`. `confirmed` is true
+  /// only when a server listing proved that the name was free (or already ours)
+  /// at the time the folder was added.
+  Future<Map<String, Map<String, String>>> _loadDestinations() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_destinationsKey);
+    if (raw == null || raw.isEmpty) return <String, Map<String, String>>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return <String, Map<String, String>>{};
+      final result = <String, Map<String, String>>{};
+      decoded.forEach((key, value) {
+        if (value is Map) {
+          final confirmed = value['confirmed'];
+          result[key.toString()] = <String, String>{
+            'uri': value['uri']?.toString() ?? '',
+            'confirmed':
+                (confirmed == true || confirmed == 'true') ? 'true' : 'false',
+          };
+        }
+      });
+      return result;
+    } catch (_) {
+      return <String, Map<String, String>>{};
+    }
+  }
+
+  Future<void> _saveDestinations(
+    Map<String, Map<String, String>> destinations,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_destinationsKey, jsonEncode(destinations));
+  }
+
+  /// Whether any remote path lives at or below [name].
+  bool _remoteFolderExists(_RemoteIndex index, String name) {
+    final prefix = '$name/';
+    for (final path in index.keys) {
+      if (path == name || path.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
+  /// Returns the backup folder this source may write into.
+  ///
+  /// A name is only used when this source owns it and the server agrees. A
+  /// pre-existing folder that this install never created is never merged
+  /// into: the source gets a fresh, unused name instead, and the change is
+  /// reported. Two configured sources can therefore never overwrite each
+  /// other.
+  Future<String> _resolveDestination({
+    required Map<String, String> folder,
+    required _RemoteIndex remoteIndex,
+    required Map<String, Map<String, String>> destinations,
+    required bool hasSavedState,
+  }) async {
+    final uri = folder['uri']!;
+    var remoteName = folder['remoteName']!;
+    final owner = destinations[remoteName];
+    if (owner != null &&
+        (owner['uri'] ?? '').isNotEmpty &&
+        owner['uri'] != uri) {
+      throw RemoteDestinationConflict(
+        'Two phone folders are set to back up into “$remoteName”. Change or '
+        'remove one of them before syncing.',
+      );
+    }
+    final exists = _remoteFolderExists(remoteIndex, remoteName);
+    final confirmed = owner?['confirmed'] == 'true';
+    if (owner == null && (!exists || hasSavedState)) {
+      // A record from an older build has no registry entry. If the folder
+      // already holds files that this source backed up, its saved
+      // fingerprints prove the folder is ours and it is adopted. Otherwise the
+      // folder (if any) belongs to something else and is not merged into.
+      destinations[remoteName] = <String, String>{
+        'uri': uri,
+        'confirmed': 'true',
+      };
+      await _saveDestinations(destinations);
+      return remoteName;
+    }
+    if (!exists || confirmed) {
+      if (!confirmed) {
+        destinations[remoteName] = <String, String>{
+          'uri': uri,
+          'confirmed': 'true',
+        };
+        await _saveDestinations(destinations);
+      }
+      return remoteName;
+    }
+
+    // The name was never proved free at add time and a folder with it already
+    // exists. It may belong to something else, so use a new name.
+    final replacement =
+        _unusedDestinationName(remoteName, remoteIndex, destinations);
+    final records = List<Map<String, String>>.of(await folderRecords());
+    final index = records.indexWhere((entry) => entry['uri'] == uri);
+    if (index >= 0) {
+      records[index] = <String, String>{
+        ...records[index],
+        'remoteName': replacement,
+      };
+      await _saveFolderRecords(records);
+    }
+    folder['remoteName'] = replacement;
+    destinations[replacement] = <String, String>{
+      'uri': uri,
+      'confirmed': 'true',
+    };
+    await _saveDestinations(destinations);
+    return replacement;
+  }
+
+  /// A backup folder name that neither the server nor another configured
+  /// source uses.
+  String _unusedDestinationName(
+    String base,
+    _RemoteIndex index,
+    Map<String, Map<String, String>> destinations,
+  ) {
+    final used = <String>{
+      ...destinations.keys.map((name) => name.toLowerCase()),
+      ...index.keys.map((path) => path.split('/').first.toLowerCase()),
+    };
+    if (!used.contains(base.toLowerCase())) return base;
+    var suffix = 2;
+    while (used.contains('$base (Phone Backup $suffix)'.toLowerCase())) {
+      suffix++;
+    }
+    return '$base (Phone Backup $suffix)';
   }
 
   Future<void> _saveFolderRecords(List<Map<String, String>> records) async {
@@ -477,14 +801,11 @@ class AndroidFolderBackup {
 
     Map<String, dynamic>? payload;
     try {
-      payload = await _channel.invokeMapMethod<String, dynamic>(
-        'listFolder',
-        <String, Object>{'uri': uri},
-      );
-      if (payload == null || payload['files'] is! List) {
+      payload = await _scanFolder(uri);
+      if (payload['files'] is! List) {
         throw StateError('Android could not read the selected folder.');
       }
-      if (payload['scanComplete'] == false) {
+      if (payload['scanComplete'] != true) {
         throw StateError(
             'Android could not finish scanning the selected folder.');
       }
@@ -509,26 +830,37 @@ class AndroidFolderBackup {
     }
 
     final base = _safeFolderName(safeName);
-    final used =
+    final localNames =
         records.map((entry) => entry['remoteName']!.toLowerCase()).toSet();
     // Do not silently merge a phone backup into an unrelated folder that
-    // already exists in My Files. If the server is temporarily unreachable,
-    // still allow the folder to be configured; the actual sync will report
-    // the network error rather than losing the user's selection.
+    // already exists in My Files. When the listing fails the destination is
+    // recorded as unconfirmed: the next sync re-checks it against the server's
+    // manifest and picks a free name before uploading anything.
+    var listingWorked = true;
+    final serverNames = <String>{};
     try {
       final existing = await api.listFiles('');
-      used.addAll(
+      serverNames.addAll(
         existing
             .map((entry) => entry['name']?.toString().toLowerCase() ?? '')
             .where((name) => name.isNotEmpty),
       );
-    } catch (_) {}
+    } catch (_) {
+      listingWorked = false;
+    }
+    final used = <String>{...localNames, ...serverNames};
     var remoteName = base;
     var suffix = 2;
     while (used.contains(remoteName.toLowerCase())) {
       remoteName = '$base (Phone Backup $suffix)';
       suffix++;
     }
+    final destinations = await _loadDestinations();
+    destinations[remoteName] = <String, String>{
+      'uri': uri,
+      'confirmed': listingWorked.toString(),
+    };
+    await _saveDestinations(destinations);
     records.add({
       'uri': uri,
       'name': safeName,
@@ -569,10 +901,21 @@ class AndroidFolderBackup {
   }
 
   Future<void> removeFolder(String uri) async {
+    // Tell a running sync about the removal *before* the record disappears, so
+    // it stops scheduling uploads for this source immediately.
+    _removedDuringSync.add(uri);
     final records = List<Map<String, String>>.of(await folderRecords());
     final removed = records.any((entry) => entry['uri'] == uri);
     records.removeWhere((entry) => entry['uri'] == uri);
     await _saveFolderRecords(records);
+    // Release any backup folder this source owned, so a later re-add does not
+    // inherit the old destination.
+    final destinations = await _loadDestinations();
+    final hadDestination = destinations.length;
+    destinations.removeWhere((_, value) => value['uri'] == uri);
+    if (destinations.length != hadDestination) {
+      await _saveDestinations(destinations);
+    }
     // Drop fingerprints for a removed source. If it is added again later,
     // it may receive a collision-safe new destination folder and must be
     // populated there rather than incorrectly skipped as already uploaded.
@@ -604,6 +947,7 @@ class AndroidFolderBackup {
     await prefs.remove(_stateFormatKey);
     await prefs.remove(_lastSyncKey);
     await prefs.remove(_resultsKey);
+    await prefs.remove(_destinationsKey);
     for (final record in records) {
       await _releaseTreePermission(record['uri']!);
     }
@@ -613,17 +957,54 @@ class AndroidFolderBackup {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_stateKey);
     if (raw == null || raw.isEmpty) return {};
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    return decoded.map(
-      (key, value) => MapEntry(key, Map<String, dynamic>.from(value as Map)),
-    );
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) {
+        throw const FolderConfigurationException(
+          'The saved backup fingerprints are damaged. Run a fresh folder check.',
+          issues: <String>['the saved value is not an object'],
+        );
+      }
+      return decoded.map(
+        (key, value) => MapEntry(key, Map<String, dynamic>.from(value as Map)),
+      );
+    } on FolderConfigurationException {
+      rethrow;
+    } catch (_) {
+      // A damaged fingerprint store must not silently become "nothing is
+      // backed up" either. Preserve the raw value and say so.
+      throw const FolderConfigurationException(
+        'The saved backup fingerprints are damaged. Run a fresh folder check.',
+        issues: <String>['the saved value is not a fingerprint map'],
+      );
+    }
   }
 
+  /// Persists fingerprints, never for a folder that is no longer configured.
+  ///
+  /// A folder removed while a sync was running would otherwise be written back
+  /// into the saved state by that run, and later be restored at the next
+  /// start-up.
   Future<void> _saveState(
     Map<String, Map<String, dynamic>> state,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_stateKey, jsonEncode(state));
+    Map<String, Map<String, dynamic>> payload = state;
+    try {
+      final configured =
+          (await folderRecords()).map((record) => '${record['uri']}::').toSet();
+      payload = <String, Map<String, dynamic>>{};
+      for (final entry in state.entries) {
+        final separator = entry.key.indexOf('::');
+        if (separator < 0) continue;
+        final prefix = entry.key.substring(0, separator + 2);
+        if (configured.contains(prefix)) payload[entry.key] = entry.value;
+      }
+    } catch (_) {
+      // A damaged configuration must not discard valid fingerprints: write
+      // what this run holds and let the configuration error surface.
+    }
+    await prefs.setString(_stateKey, jsonEncode(payload));
     await prefs.setString(_stateFormatKey, '2');
   }
 
@@ -690,12 +1071,66 @@ class AndroidFolderBackup {
 
   /// Hashes one file for the bounded pipeline. A file that cannot be read
   /// during hashing is reported as null; other files in the wave are still
-  /// hashed.
-  Future<String?> _hashFileForPipeline(String uri, int size) async {
+  /// hashed. The reason travels to [onError] so the folder result says why a
+  /// file failed instead of only that it did.
+  Future<String?> _hashFileForPipeline(
+    String uri,
+    int size, {
+    void Function(Object error)? onError,
+  }) async {
     try {
       return await _hashUri(uri, size);
-    } catch (_) {
+    } catch (error) {
+      onError?.call(error);
       return null;
+    }
+  }
+
+  /// Compares the document with the metadata the scan captured.
+  ///
+  /// Returns null when the provider does not report enough to compare, which
+  /// is handled explicitly by the callers instead of being assumed safe.
+  Future<bool?> _documentMatchesScan(_FolderFile file) async {
+    final meta = await ContentSource.documentMetadata(file.sourceUri);
+    if (meta == null || meta.size == null || meta.lastModified == null) {
+      return null;
+    }
+    if (meta.size != file.size) return false;
+    if (file.lastModified != null && meta.lastModified != file.lastModified) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Re-hashes a file once when it changed while it was read, and reports
+  /// whether [file].hash still describes the document on disk.
+  Future<bool> _hashStable(_FolderFile file) async {
+    final first = await _documentMatchesScan(file);
+    if (first != false) return true;
+    try {
+      file.hash = await _hashUri(file.sourceUri, file.size);
+    } catch (_) {
+      return false;
+    }
+    return (await _documentMatchesScan(file)) != false;
+  }
+
+  /// Proves that the document still holds the bytes that were uploaded.
+  ///
+  /// Metadata alone cannot prove this: a write can keep both the size and the
+  /// modification time. The bytes are read once more and compared with the
+  /// hash that was uploaded, so a file that changes during the transfer is
+  /// never recorded as backed up. Only uploaded files pay for this read.
+  Future<bool> _sourceUnchangedAfterUpload(_FolderFile file) async {
+    final matches = await _documentMatchesScan(file);
+    if (matches == false) return false;
+    try {
+      final current = await _hashUri(file.sourceUri, file.size);
+      return current == file.hash;
+    } catch (_) {
+      // The source is unreadable now, so the current state cannot be proved
+      // to be backed up. The upload itself is still verified on the server.
+      return false;
     }
   }
 
@@ -754,6 +1189,119 @@ class AndroidFolderBackup {
     return false;
   }
 
+  /// Scans one tree in bounded pages and returns one folder payload.
+  ///
+  /// The native host keeps the walk on its side and returns a few hundred
+  /// entries per call, so a 100,000-entry folder is never one giant platform
+  /// message. Every page that the host cannot produce marks the scan
+  /// incomplete: a partial listing is never reported as a full scan.
+  Future<Map<String, dynamic>> _scanFolder(String uri) async {
+    const batch = 500;
+    Map<String, dynamic>? first;
+    try {
+      first = await _channel.invokeMapMethod<String, dynamic>(
+        'startFolderScan',
+        <String, Object>{'uri': uri, 'batch': batch},
+      ).timeout(scanPageTimeout);
+    } on MissingPluginException {
+      first = null;
+    } on PlatformException catch (error) {
+      if (error.code == 'not_implemented' || error.code == 'no_scan_support') {
+        first = null;
+      } else {
+        rethrow;
+      }
+    } on TimeoutException {
+      throw const ContentSourceTimeout('scanning the folder');
+    }
+
+    if (first == null || first['scanId'] == null) {
+      // An older native host only offers the one-shot listing.
+      final legacy = await _channel.invokeMapMethod<String, dynamic>(
+        'listFolder',
+        <String, Object>{'uri': uri},
+      ).timeout(scanPageTimeout);
+      if (legacy == null) {
+        throw StateError('Android could not read the selected folder.');
+      }
+      return legacy;
+    }
+
+    final name = first['name']?.toString() ?? 'Phone backup';
+    final entries = <Map<String, dynamic>>[];
+    final issues = <dynamic>[];
+    final counts = <String, dynamic>{};
+    var page = first;
+    var pages = 0;
+    var complete = true;
+    String? scanError;
+    while (true) {
+      final pageEntries = page['entries'];
+      if (pageEntries is List) {
+        for (final entry in pageEntries) {
+          if (entry is Map) {
+            entries.add(Map<String, dynamic>.from(entry));
+          }
+        }
+      }
+      final pageCounts = page['counts'];
+      if (pageCounts is Map) {
+        counts.addAll(Map<String, dynamic>.from(pageCounts));
+      }
+      final pageIssues = page['scanErrors'];
+      if (pageIssues is List) issues.addAll(pageIssues);
+      if (page['complete'] == false) complete = false;
+      scanError ??= page['error']?.toString();
+      if (page['done'] == true) break;
+      final scanId = page['scanId']?.toString();
+      if (scanId == null || scanId.isEmpty) {
+        complete = false;
+        break;
+      }
+      try {
+        page = await _channel.invokeMapMethod<String, dynamic>(
+              'nextFolderScanPage',
+              <String, Object>{'scanId': scanId, 'batch': batch},
+            ).timeout(scanPageTimeout) ??
+            const <String, dynamic>{'done': true, 'complete': false};
+      } on TimeoutException {
+        await _cancelScan(scanId);
+        throw const ContentSourceTimeout('scanning the folder');
+      }
+      pages++;
+      if (pages > 200000) {
+        await _cancelScan(scanId);
+        throw StateError('The folder scan did not finish.');
+      }
+    }
+
+    final duplicateIds = (counts['duplicateIds'] as num?)?.toInt() ?? 0;
+    return <String, dynamic>{
+      'name': name,
+      'files': entries,
+      'scanComplete': complete,
+      'counts': <String, dynamic>{
+        ...counts,
+        'validFiles': entries.length,
+        'duplicateIds': duplicateIds,
+      },
+      'scanErrors': issues,
+      'error': scanError,
+    };
+  }
+
+  /// Releases a native scan that is still running, best effort.
+  Future<void> _cancelScan(String scanId) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'cancelFolderScan',
+        <String, Object>{'scanId': scanId},
+      ).timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // The native host also drops scans that were left idle.
+    }
+  }
+
   /// Lists a stored folder source, re-asking for access when the stored SAF
   /// tree is no longer readable (the user revoked the grant in settings or
   /// denied the original picker).
@@ -768,10 +1316,7 @@ class AndroidFolderBackup {
     Map<String, dynamic>? payload;
     Object? error;
     try {
-      payload = await _channel.invokeMapMethod<String, dynamic>(
-        'listFolder',
-        <String, Object>{'uri': uri},
-      );
+      payload = await _scanFolder(uri);
     } catch (e) {
       error = e;
     }
@@ -808,17 +1353,14 @@ class AndroidFolderBackup {
     // invalid replacement preserves the old config and fingerprints.
     Map<String, dynamic>? retry;
     try {
-      retry = await _channel.invokeMapMethod<String, dynamic>(
-        'listFolder',
-        <String, Object>{'uri': newUri},
-      );
+      retry = await _scanFolder(newUri);
     } catch (_) {
       if (mode == FolderAccessMode.ongoing) {
         await _releaseTreePermission(newUri);
       }
       return null;
     }
-    if (retry == null || retry['files'] is! List) {
+    if (retry['files'] is! List) {
       if (mode == FolderAccessMode.ongoing) {
         await _releaseTreePermission(newUri);
       }
@@ -826,7 +1368,16 @@ class AndroidFolderBackup {
     }
     // The new URI is the same folder only if the user picked it again. Keep
     // the destination name and migrate fingerprints before persisting.
-    await _replaceFolderUri(uri, newUri);
+    final migrated = await _replaceFolderUri(uri, newUri);
+    if (!migrated) {
+      if (mode == FolderAccessMode.ongoing) {
+        await _releaseTreePermission(newUri);
+      }
+      throw const RemoteDestinationConflict(
+        'The folder you selected is already used by another configured folder. '
+        'Both folders were kept. Pick a different folder.',
+      );
+    }
     return (uri: newUri, payload: retry);
   }
 
@@ -837,11 +1388,17 @@ class AndroidFolderBackup {
   /// under the old URI is re-keyed to the new one. If migration cannot be
   /// persisted, the URI is not replaced: losing the sync history silently
   /// would force a full re-upload.
-  Future<void> _replaceFolderUri(String oldUri, String newUri) async {
-    if (oldUri == newUri) return;
+  ///
+  /// Returns false, without changing anything, when [newUri] already belongs
+  /// to another configured folder. Adopting it would leave two records with
+  /// one identity, and the next de-duplication would silently drop one of
+  /// them.
+  Future<bool> _replaceFolderUri(String oldUri, String newUri) async {
+    if (oldUri == newUri) return true;
     final records = List<Map<String, String>>.of(await folderRecords());
     final index = records.indexWhere((entry) => entry['uri'] == oldUri);
-    if (index < 0) return;
+    if (index < 0) return false;
+    if (records.any((entry) => entry['uri'] == newUri)) return false;
 
     final state = await _loadState();
     final migrated = <String, Map<String, dynamic>>{};
@@ -874,12 +1431,39 @@ class AndroidFolderBackup {
 
     records[index] = {...records[index], 'uri': newUri};
     await _saveFolderRecords(records);
+    // The backup folder now belongs to the new identity.
+    final destinations = await _loadDestinations();
+    var changed = false;
+    for (final entry in destinations.entries) {
+      if (entry.value['uri'] == oldUri) {
+        destinations[entry.key] = <String, String>{
+          'uri': newUri,
+          'confirmed': entry.value['confirmed'] ?? 'false',
+        };
+        changed = true;
+      }
+    }
+    if (changed) await _saveDestinations(destinations);
+    return true;
   }
 
   /// Reads the server's complete file list once per sync.
   ///
   /// One call replaces hundreds of per-file existence checks and gives the
   /// size and checksum needed to prove the remote copy is still correct.
+  /// Reads the server's complete file list once per sync.
+  ///
+  /// One call replaces hundreds of per-file existence checks and gives the
+  /// size and checksum needed to prove the remote copy is still correct.
+  ///
+  /// Paths are kept exactly as the server reports them: on Linux `img.jpg`
+  /// and `IMG.jpg` are different files, and folding case would make one of
+  /// them look like the other and be skipped.
+  ///
+  /// When the manifest endpoint is missing (an older server) the file list is
+  /// walked instead. Any other failure — network, authentication, server
+  /// error — is rethrown: a sync that cannot verify the remote copy must not
+  /// continue as if it could.
   Future<_RemoteIndex> _fetchRemoteIndex({
     required List<Map<String, String>> roots,
     String? deviceId,
@@ -902,17 +1486,18 @@ class AndroidFolderBackup {
         final path = raw['path']?.toString();
         if (path == null || path.isEmpty) continue;
         final folder = raw['kind']?.toString() == 'folder';
-        index[path.toLowerCase()] = _RemoteFile(
+        index[path] = _RemoteFile(
           size: (raw['size'] as num?)?.toInt(),
           sha256: raw['sha256']?.toString(),
           folder: folder,
         );
       }
       return index;
-    } catch (_) {
-      // Older servers may not expose the manifest endpoint. Fall back to a
-      // directory walk: one request per folder, never one per file. Sizes
-      // are still compared, so a deleted or resized file is repaired.
+    } on ApiException catch (error) {
+      if (!_manifestEndpointMissing(error)) rethrow;
+      // The server does not offer the manifest endpoint at all. The file
+      // list reports the same checksums, so the walk is a real verification,
+      // not a weaker one.
       final index = <String, _RemoteFile>{};
       for (final record in roots) {
         await _walkRemote(record['remoteName']!, index);
@@ -921,15 +1506,27 @@ class AndroidFolderBackup {
     }
   }
 
+  /// Whether an API error means "this server has no manifest endpoint".
+  ///
+  /// Only a clean "not found / not allowed / not implemented" answer
+  /// qualifies. A timeout, an authentication failure or a 5xx is a real
+  /// failure and must never be turned into a weaker check.
+  static bool _manifestEndpointMissing(ApiException error) {
+    return error.status == 404 || error.status == 405 || error.status == 501;
+  }
+
   /// Adds every entry below [path] to [index] by walking the file list API.
   Future<void> _walkRemote(String path, _RemoteIndex index) async {
+    const maxFolders = 200000;
     final visited = <String>{};
     final queue = <String>[path];
     while (queue.isNotEmpty) {
       final current = queue.removeAt(0);
       if (!visited.add(current)) continue;
-      if (visited.length > 20000) {
-        throw StateError('The server file list is too large to verify.');
+      if (visited.length > maxFolders) {
+        throw StateError(
+          'The server folder list is too large to verify ($maxFolders folders).',
+        );
       }
       List<Map<String, dynamic>> entries;
       try {
@@ -944,7 +1541,7 @@ class AndroidFolderBackup {
         final entryPath = entry['path']?.toString();
         if (entryPath == null || entryPath.isEmpty) continue;
         final folder = entry['kind']?.toString() == 'folder';
-        index[entryPath.toLowerCase()] = _RemoteFile(
+        index[entryPath] = _RemoteFile(
           size: (entry['size'] as num?)?.toInt(),
           sha256: entry['sha256']?.toString(),
           folder: folder,
@@ -975,12 +1572,13 @@ class AndroidFolderBackup {
     required Map<String, Map<String, dynamic>> state,
     required Set<String> createdFolders,
     required _RemoteIndex remoteIndex,
+    required Map<String, Map<String, String>> destinations,
     required void Function(String)? onProgress,
     bool forceHash = false,
   }) async {
     final folderUri = folder['uri']!;
     final sourceName = folder['name']!;
-    final rootName = folder['remoteName']!;
+    var rootName = folder['remoteName']!;
     onProgress?.call('Scanning $sourceName…');
     final source = await _listFolderSource(folderUri);
     if (source == null) {
@@ -1038,6 +1636,15 @@ class AndroidFolderBackup {
     var skipped = (counts['skipped'] as num?)?.toInt() ?? 0;
     final duplicateIds = (counts['duplicateIds'] as num?)?.toInt() ?? 0;
 
+    // Phase 0: prove that this source owns its backup folder before anything
+    // is uploaded. Two local folders must never share one destination, and a
+    // folder that existed before this install must never be merged into.
+    rootName = await _resolveDestination(
+      folder: folder,
+      remoteIndex: remoteIndex,
+      destinations: destinations,
+      hasSavedState: state.keys.any((key) => key.startsWith('$uri::')),
+    );
     await _ensureRemoteFolder(rootName, createdFolders);
     var uploaded = 0;
     var unchanged = 0;
@@ -1105,7 +1712,7 @@ class AndroidFolderBackup {
       final remoteFolder =
           relativeDirectory.isEmpty ? rootName : '$rootName/$relativeDirectory';
       final remotePath = '$remoteFolder/$fileName';
-      if (!seenRemotePaths.add(remotePath.toLowerCase())) {
+      if (!seenRemotePaths.add(remotePath)) {
         skipped++;
         issues.add(
           'Two source items map to the same backup path: $remotePath',
@@ -1158,9 +1765,14 @@ class AndroidFolderBackup {
     // batches are awaited before the next batch starts, so a 1,000-file
     // folder never creates hundreds of concurrent provider streams.
     final hashTasks = <Future<String?> Function()>[];
+    final hashErrors = <String, Object>{};
     for (final file in files) {
       if (file.needsHash) {
-        hashTasks.add(() => _hashFileForPipeline(file.sourceUri, file.size));
+        hashTasks.add(() => _hashFileForPipeline(
+              file.sourceUri,
+              file.size,
+              onError: (error) => hashErrors[file.relative] = error,
+            ));
       }
     }
     final hashResults = await hashFilesInWaves(hashTasks);
@@ -1171,10 +1783,24 @@ class AndroidFolderBackup {
       hashIndex++;
       if (hash == null) {
         metadataFailures++;
-        issues.add('${file.relative}: the file could not be read.');
+        final reason = hashErrors[file.relative];
+        issues.add(
+          '${file.relative}: the file could not be read'
+          '${reason == null ? '.' : ' ($reason).'}',
+        );
         continue;
       }
       file.hash = hash;
+      // The source may have changed while it was being read. A hash of bytes
+      // that are no longer the file must never become a saved fingerprint.
+      if (!await _hashStable(file)) {
+        metadataFailures++;
+        file.hash = null;
+        issues.add(
+          '${file.relative}: the file changed while it was being read. It was '
+          'not backed up in this run.',
+        );
+      }
     }
 
     // Phase 4: compare every file with the server's own manifest. A local
@@ -1184,7 +1810,7 @@ class AndroidFolderBackup {
     for (final file in files) {
       final hash = file.hash;
       if (hash == null) continue;
-      final remote = remoteIndex[file.remotePath.toLowerCase()];
+      final remote = remoteIndex[file.remotePath];
       if (_remoteMatches(remote, hash, file.size)) {
         unchanged++;
         state[file.stateKey] = {
@@ -1247,7 +1873,15 @@ class AndroidFolderBackup {
       final manager = UploadManager.current;
       manager.attach(api);
       await manager.ready;
+      final heldUploads = <String>{};
+      var removed = false;
       for (final file in uploadFiles) {
+        // A folder removed while this run is in progress must stop producing
+        // new uploads immediately, not at the end of the batch.
+        if (_removedDuringSync.contains(uri)) {
+          removed = true;
+          break;
+        }
         try {
           final queuedId = await manager.enqueue(
             UploadSource(
@@ -1260,6 +1894,10 @@ class AndroidFolderBackup {
             rootName,
             uploadId: file.uploadId,
           );
+          // Keep the finished transfer until it has been verified below; the
+          // queue prunes completed items after a short beat otherwise.
+          manager.hold(queuedId);
+          heldUploads.add(queuedId);
           if (queuedId != file.uploadId) {
             file.uploadId = queuedId;
             final record = Map<String, dynamic>.from(
@@ -1283,13 +1921,47 @@ class AndroidFolderBackup {
       }
       await _saveState(state);
 
+      if (removed) {
+        // Release the transfers that were already running for this source.
+        for (final file in uploadFiles) {
+          final uploadId = file.uploadId;
+          if (uploadId != null && uploadId.isNotEmpty) {
+            manager.release(uploadId);
+            await manager.cancel(uploadId);
+          }
+        }
+        return FolderSyncStats(
+          uri: uri,
+          name: sourceName,
+          remoteName: rootName,
+          scanComplete: true,
+          discovered: discovered,
+          directories: directories,
+          validFiles: files.length,
+          unchanged: unchanged,
+          uploaded: uploaded,
+          reuploads: reuploads,
+          failed: metadataFailures,
+          skipped: skipped + duplicateIds,
+          pending: 0,
+          scanErrors: scanErrors,
+          uploadErrors: 0,
+          error: 'This folder was removed while it was syncing.',
+          issues: issues,
+        );
+      }
+
       // Phase 6: wait for the enqueued uploads to settle, then verify
       // each completed upload against its source hash and destination.
+      final verifiedFiles = <_FolderFile>[];
       for (final file in uploadFiles) {
         final uploadId = file.uploadId;
         if (uploadId == null || uploadId.isEmpty) continue;
         try {
-          final transfer = await manager.waitForCompletion(uploadId);
+          final transfer = await manager.waitForCompletion(
+            uploadId,
+            timeout: uploadTimeoutFor(file.size),
+          );
           if (transfer.state != UploadState.completed) {
             if (transfer.state == UploadState.paused) {
               pending++;
@@ -1310,13 +1982,7 @@ class AndroidFolderBackup {
             expectedSha256: file.hash!,
             expectedRemotePath: file.remotePath,
           );
-          state[file.stateKey] = {
-            'sha256': file.hash,
-            'size': file.size,
-            'remotePath': file.remotePath,
-            'id': file.id,
-            'lastModified': file.lastModified,
-          };
+          verifiedFiles.add(file);
           uploaded++;
           onProgress?.call(
             'Uploaded ${file.relative} ($uploaded of ${uploadFiles.length}) '
@@ -1326,8 +1992,9 @@ class AndroidFolderBackup {
           uploadErrors++;
           issues.add('${file.relative}: $error');
           if (error is _UploadIntegrityException) {
-            // The server published bytes that differ from the pre-upload
-            // hash. Drop the transfer identity so the next run retries.
+            // Either the server published bytes that differ from the
+            // pre-upload hash, or the local file changed during the transfer.
+            // Drop the transfer identity so the next run starts fresh.
             final failed = Map<String, dynamic>.from(
               state[file.stateKey] ?? const <String, dynamic>{},
             );
@@ -1341,6 +2008,41 @@ class AndroidFolderBackup {
             'Could not back up $sourceName/${file.relative}: $error',
           );
         }
+      }
+
+      // Phase 7: prove that each uploaded file still holds the bytes that
+      // were sent. This runs after the transfers so the number of open
+      // provider streams stays bounded.
+      for (final file in verifiedFiles) {
+        if (await _sourceUnchangedAfterUpload(file)) {
+          state[file.stateKey] = {
+            'sha256': file.hash,
+            'size': file.size,
+            'remotePath': file.remotePath,
+            'id': file.id,
+            'lastModified': file.lastModified,
+          };
+          continue;
+        }
+        uploaded--;
+        uploadErrors++;
+        issues.add(
+          '${file.relative}: the file changed while it was uploading, so the '
+          'backed-up copy is out of date. It will be retried on the next sync.',
+        );
+        final changed = Map<String, dynamic>.from(
+          state[file.stateKey] ?? const <String, dynamic>{},
+        );
+        changed
+          ..remove('pendingSha256')
+          ..remove('pendingRemotePath')
+          ..remove('uploadId');
+        state[file.stateKey] = changed;
+      }
+
+      // Every transfer has now been checked; the queue may prune them.
+      for (final id in heldUploads) {
+        manager.release(id);
       }
     }
     await _saveState(state);
@@ -1407,11 +2109,10 @@ class AndroidFolderBackup {
     List<Map<String, String>> records;
     try {
       records = await folderRecords();
+    } on FolderConfigurationException catch (error) {
+      return FolderBackupResult(errors: 1, error: error.toString());
     } catch (error) {
-      return FolderBackupResult(
-        errors: 1,
-        error: error is FormatException ? error.message : error.toString(),
-      );
+      return FolderBackupResult(errors: 1, error: error.toString());
     }
     if (records.isEmpty) {
       return const FolderBackupResult(
@@ -1423,9 +2124,13 @@ class AndroidFolderBackup {
     final stats = <FolderSyncStats>[];
     var uploaded = 0;
     var checked = 0;
+    // Removals from a previous run no longer apply; the set only carries
+    // folders removed while this run is active.
+    _removedDuringSync.clear();
     try {
       final state = await _loadState();
       await _migrateLegacyState(records, state);
+      final destinations = await _loadDestinations();
 
       // Acquire the remote list once. Without it the run cannot prove that a
       // saved fingerprint still matches the server, so it must not claim
@@ -1447,6 +2152,11 @@ class AndroidFolderBackup {
       final createdFolders = <String>{};
       for (final folder in records) {
         FolderSyncStats folderStats;
+        if (_removedDuringSync.contains(folder['uri'])) {
+          // Removed earlier in this run: do not sync it and do not save its
+          // statistics as if it were still configured.
+          continue;
+        }
         if (remoteIndex == null) {
           // The remote list is unavailable, so nothing may be reported as
           // synced. Still list the folder: a revoked grant gets repaired on
@@ -1469,6 +2179,7 @@ class AndroidFolderBackup {
               state: state,
               createdFolders: createdFolders,
               remoteIndex: remoteIndex,
+              destinations: destinations,
               onProgress: onProgress,
               forceHash: forceHash,
             );
@@ -1484,6 +2195,9 @@ class AndroidFolderBackup {
             );
           }
         }
+        // A folder removed while its own run was active must not be reported
+        // or persisted, even though its partial result exists.
+        if (_removedDuringSync.contains(folder['uri'])) continue;
         stats.add(folderStats);
         uploaded += folderStats.uploaded;
         checked += folderStats.validFiles;

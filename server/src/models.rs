@@ -367,6 +367,9 @@ pub(crate) struct ChunkQuery {
     pub(crate) name: String,
     pub(crate) offset: u64,
     pub(crate) total: u64,
+    /// SHA-256 the client expects the finished file to have. When present the
+    /// server refuses to publish bytes that do not match it.
+    pub(crate) checksum: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -374,6 +377,9 @@ pub(crate) struct SyncManifestQuery {
     pub(crate) device_id: Option<Uuid>,
     pub(crate) device_name: Option<String>,
     pub(crate) platform: Option<String>,
+    /// Re-hash every file even when the cached fingerprint looks current.
+    #[serde(default)]
+    pub(crate) force: Option<bool>,
 }
 
 #[derive(Deserialize)]

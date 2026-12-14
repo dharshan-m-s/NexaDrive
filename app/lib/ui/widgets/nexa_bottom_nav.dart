@@ -134,8 +134,15 @@ class _NavRowState extends State<_NavRow> with SingleTickerProviderStateMixin {
           builder: (context, _) {
             final selectedPosition =
                 _selection.value.clamp(0.0, (count - 1).toDouble());
-            final left =
-                selectedPosition * itemWidth + (itemWidth - indicatorWidth) / 2;
+            // The indicator is at rest when it is under the selected item and
+            // contracts while travelling, so the shape itself communicates the
+            // move instead of a second decorative animation.
+            final travel =
+                (selectedPosition - widget.currentIndex).abs().clamp(0.0, 1.0);
+            final travellingWidth =
+                indicatorWidth * (1 - 0.16 * travel.toDouble());
+            final left = selectedPosition * itemWidth +
+                (itemWidth - travellingWidth) / 2;
 
             return Stack(
               fit: StackFit.expand,
@@ -144,7 +151,7 @@ class _NavRowState extends State<_NavRow> with SingleTickerProviderStateMixin {
                   Positioned(
                     left: left,
                     top: (AppDimens.bottomNavHeight - indicatorHeight) / 2,
-                    width: indicatorWidth,
+                    width: travellingWidth,
                     height: indicatorHeight,
                     child: Material(
                       color: scheme.primaryContainer,

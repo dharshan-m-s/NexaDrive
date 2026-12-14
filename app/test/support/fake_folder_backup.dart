@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -36,7 +37,7 @@ class FakeDoc {
   final bool sizeResolvable;
 
   /// When true, opening the document fails like a revoked or broken provider.
-  final bool readFails;
+  bool readFails;
 }
 
 /// One SAF tree the fake picker can list.
@@ -63,10 +64,22 @@ class FakeTree {
 }
 
 class _SourceSession {
-  _SourceSession(this.bytes, this.position);
+  _SourceSession(this.uri, this.bytes, this.position);
 
+  final String uri;
   final List<int> bytes;
   int position;
+}
+
+/// One paged walk over a fake tree.
+class _FakeScan {
+  _FakeScan(this.tree, this.files, this.batch);
+
+  final FakeTree tree;
+  final List<Map<String, dynamic>> files;
+  final int batch;
+  int index = 0;
+  bool done = false;
 }
 
 /// Serves the `nexadrive/folder_picker` channel from in-memory trees.
@@ -91,6 +104,27 @@ class FakeFolderChannel {
   final List<String> pickQueue = <String>[];
 
   final List<MethodCall> calls = <MethodCall>[];
+
+  /// When true the paged scan methods are served. Set to false to exercise the
+  /// one-shot `listFolder` fallback of an older host.
+  bool paged = true;
+
+  /// Upper bound on entries per page, whatever batch the client asks for.
+  /// Kept small so the paging path is exercised by ordinary folders.
+  int pageSize = 50;
+
+  /// Document URIs whose provider never answers an open request.
+  final Set<String> hangingUris = <String>{};
+
+  /// Document URIs whose provider accepts a stream but never returns a read.
+  final Set<String> hangingReads = <String>{};
+
+  /// Runs before a document stream is opened. Tests use it to change or remove
+  /// a file while a sync is in flight.
+  Future<void> Function(String uri)? beforeOpen;
+
+  final Map<String, _FakeScan> _scans = <String, _FakeScan>{};
+  int _nextScan = 0;
 
   /// Streaming sessions: uri to bytes, so a document can be streamed without
   /// a separate FakeDoc lookup.
@@ -125,6 +159,17 @@ class FakeFolderChannel {
           return !deniedPermission.contains(uri);
         case 'listFolder':
           return _listFolder(uri!);
+        case 'startFolderScan':
+          if (!paged) throw MissingPluginException();
+          return _startScan(uri!, (args['batch'] as num?)?.toInt() ?? pageSize);
+        case 'nextFolderScanPage':
+          if (!paged) throw MissingPluginException();
+          return _nextPage(args['scanId']!.toString());
+        case 'cancelFolderScan':
+          _scans.remove(args['scanId']?.toString());
+          return null;
+        case 'documentMetadata':
+          return _metadata(uri!);
         case 'documentSize':
           return _documentSize(uri!);
         case 'openSource':
@@ -169,18 +214,7 @@ class FakeFolderChannel {
         message: 'The folder is no longer accessible',
       );
     }
-    final files = <Map<String, dynamic>>[];
-    for (final doc in tree.docs) {
-      final basename = doc.path.split('/').last;
-      files.add(<String, dynamic>{
-        'path': doc.path,
-        'name': basename,
-        'size': doc.reportedSize ?? doc.bytes.length,
-        'sourceUri': _docUri(uri, doc),
-        'id': doc.id ?? doc.path,
-        'lastModified': doc.lastModified ?? 1000,
-      });
-    }
+    final files = _filesFor(tree, uri);
     return <String, dynamic>{
       'name': tree.name,
       'files': files,
@@ -195,6 +229,92 @@ class FakeFolderChannel {
       },
       'scanErrors': tree.scanErrors,
     };
+  }
+
+  List<Map<String, dynamic>> _filesFor(FakeTree tree, String uri) {
+    final files = <Map<String, dynamic>>[];
+    for (final doc in tree.docs) {
+      final basename = doc.path.split('/').last;
+      files.add(<String, dynamic>{
+        'path': doc.path,
+        'name': basename,
+        'size': doc.reportedSize ?? doc.bytes.length,
+        'sourceUri': _docUri(uri, doc),
+        'id': doc.id ?? doc.path,
+        'lastModified': doc.lastModified ?? 1000,
+      });
+    }
+    return files;
+  }
+
+  Map<String, dynamic> _scanPayload(
+      _FakeScan scan, String scanId, List<Map<String, dynamic>> entries) {
+    return <String, dynamic>{
+      'scanId': scanId,
+      'name': scan.tree.name,
+      'entries': entries,
+      'counts': <String, dynamic>{
+        'discovered': scan.files.length +
+            scan.tree.extraDirectories +
+            scan.tree.extraSkipped,
+        'directories': scan.tree.extraDirectories,
+        'files': scan.files.length,
+        'validFiles': scan.files.length,
+        'skipped': scan.tree.extraSkipped,
+        'duplicateIds': scan.tree.duplicateIds,
+      },
+      'scanErrors': scan.tree.scanErrors,
+      'done': scan.done,
+      'complete': scan.tree.scanComplete,
+      'error': scan.tree.scanComplete ? null : 'The provider stopped',
+    };
+  }
+
+  Map<String, dynamic> _startScan(String uri, int batch) {
+    final error = listErrors[uri];
+    if (error != null) {
+      throw PlatformException(code: error, message: 'The provider failed');
+    }
+    final tree = trees[uri];
+    if (tree == null) {
+      throw PlatformException(
+        code: 'permission_denied',
+        message: 'The folder is no longer accessible',
+      );
+    }
+    final scanId = 'scan-${_nextScan++}';
+    final bounded = batch <= 0 ? pageSize : math.min(batch, pageSize);
+    final scan = _FakeScan(tree, _filesFor(tree, uri), bounded);
+    _scans[scanId] = scan;
+    return _nextPage(scanId);
+  }
+
+  Map<String, dynamic> _nextPage(String scanId) {
+    final scan = _scans[scanId];
+    if (scan == null) {
+      throw PlatformException(code: 'scan_expired', message: 'expired');
+    }
+    final entries = <Map<String, dynamic>>[];
+    while (entries.length < scan.batch && scan.index < scan.files.length) {
+      entries.add(scan.files[scan.index++]);
+    }
+    if (scan.index >= scan.files.length) scan.done = true;
+    if (scan.done) _scans.remove(scanId);
+    return _scanPayload(scan, scanId, entries);
+  }
+
+  Map<String, dynamic> _metadata(String uri) {
+    for (final tree in trees.values) {
+      for (final doc in tree.docs) {
+        if (_docUri(tree.uri, doc) != uri) continue;
+        return <String, dynamic>{
+          'size': doc.bytes.length,
+          'lastModified': doc.lastModified ?? 1000,
+          'id': doc.id ?? doc.path,
+        };
+      }
+    }
+    return <String, dynamic>{'size': null, 'lastModified': null, 'id': null};
   }
 
   int _documentSize(String uri) {
@@ -219,7 +339,13 @@ class FakeFolderChannel {
     return (bytes: _documents[uri], unreadable: _unreadable.contains(uri));
   }
 
-  String _openSource(String uri, int offset) {
+  Future<String> _openSource(String uri, int offset) async {
+    await beforeOpen?.call(uri);
+    if (hangingUris.contains(uri)) {
+      // A provider that never answers. Nothing completes this future, so the
+      // client's deadline is the only way out.
+      return Completer<String>().future;
+    }
     final resolved = _resolveDocument(uri);
     final bytes = resolved.bytes;
     if (bytes == null || resolved.unreadable) {
@@ -229,17 +355,21 @@ class FakeFolderChannel {
       );
     }
     final sessionId = 'session-${_nextSession++}';
-    _sessions[sessionId] = _SourceSession(bytes, offset);
+    _sessions[sessionId] = _SourceSession(uri, bytes, offset);
     openSessions++;
     maxOpenSessions = math.max(maxOpenSessions, openSessions);
     maxReads = math.max(maxReads, _sessions.length);
     return sessionId;
   }
 
-  Uint8List _readSession(String sessionId, int length) {
+  Future<Uint8List> _readSession(String sessionId, int length) async {
     final session = _sessions[sessionId];
     if (session == null) {
       throw PlatformException(code: 'read_failed', message: 'Session expired');
+    }
+    if (hangingReads.contains(session.uri)) {
+      // A provider that accepts the stream but never produces bytes.
+      return Completer<Uint8List>().future;
     }
     final end = math.min(session.position + length, session.bytes.length);
     final chunk = session.bytes.sublist(session.position, end);
@@ -275,6 +405,10 @@ class FakeBackupServer {
 
   int manifestCalls = 0;
   int listFilesCalls = 0;
+
+  /// Forces a non-200 answer from the manifest endpoint, to simulate an older
+  /// server (404/405/501) or a real failure (500).
+  int? manifestStatus;
   int createFolderCalls = 0;
   int chunkCalls = 0;
 
@@ -319,6 +453,10 @@ class FakeBackupServer {
 
   http.Response _manifest() {
     manifestCalls++;
+    if (manifestStatus != null) {
+      return _json(
+          <String, dynamic>{'error': 'manifest unavailable'}, manifestStatus!);
+    }
     final entries = <Map<String, dynamic>>[];
     for (final path in folders) {
       entries.add(<String, dynamic>{

@@ -138,12 +138,18 @@ class NexaSectionHeader extends StatelessWidget {
   final Widget? trailing;
   final EdgeInsetsGeometry? padding;
 
+  /// Optional way into the full list ("All", "See all").
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
   const NexaSectionHeader(
     this.title, {
     super.key,
     this.style,
     this.trailing,
     this.padding,
+    this.actionLabel,
+    this.onAction,
   });
 
   @override
@@ -168,7 +174,20 @@ class NexaSectionHeader extends StatelessWidget {
                   ),
             ),
           ),
-          if (trailing != null) trailing!,
+          if (trailing != null)
+            trailing!
+          else if (actionLabel != null && onAction != null)
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(
+                foregroundColor: scheme.primary,
+                minimumSize: const Size(48, AppDimens.touchTarget),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.space12,
+                ),
+              ),
+              child: Text(actionLabel!),
+            ),
         ],
       ),
     );

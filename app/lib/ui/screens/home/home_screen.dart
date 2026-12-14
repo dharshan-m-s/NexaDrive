@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_dimensions.dart';
+import '../../../../core/design/app_shape.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/models/file_entry.dart';
 import '../../../../core/utils/file_kind.dart';
@@ -250,7 +251,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: storage != null
                     ? NexaSurface(
                         level: NexaSurfaceLevel.grouped,
-                        radius: AppDimens.radiusLarge,
+                        radius: AppShape.card,
                         padding: const EdgeInsets.all(AppDimens.space16),
                         child: _StorageHero(
                           storage: storage,
@@ -336,18 +337,34 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _SectionHeader extends StatelessWidget {
   final String title;
-  const _SectionHeader(this.title);
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  const _SectionHeader(
+    this.title, {
+    this.actionLabel,
+    this.onAction,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      title.toUpperCase(),
-      style: AppTextStyle.sectionHeader.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
+    return NexaSectionHeader(
+      title,
+      actionLabel: actionLabel,
+      onAction: onAction,
+      padding: EdgeInsets.zero,
     );
   }
 }
+
+/// Rows that belong together: one tonal surface with rounded joints instead of
+/// a card per row and instead of dividers.
+Widget _groupedRows(ColorScheme scheme, List<Widget> rows) => NexaCardGroup(
+      children: [
+        for (final row in rows)
+          Material(color: scheme.surfaceContainerLow, child: row),
+      ],
+    );
 
 /// Storage hero in the viewing area: reads the metric and the remaining space
 /// in one glance; the whole card is the interaction target.
@@ -427,34 +444,52 @@ class _QuickActionsGrid extends StatelessWidget {
         'Upload folder',
         'Keep folders together',
         () => _request(FilesIntent.uploadFolder),
+        tone: NexaTone.secondary,
       ),
       _QuickActionData(
         Icons.create_new_folder_outlined,
         'New folder',
         'Organise your space',
         () => _request(FilesIntent.newFolder),
+        tone: NexaTone.tertiary,
       ),
       _QuickActionData(
         Icons.photo_library_outlined,
         'Photo library',
         'Your memories, together',
         () => onNavigate(3),
+        tone: NexaTone.secondary,
       ),
     ];
 
-    return GridView.count(
-      // The shell exposes pill clearance through MediaQuery.padding.bottom.
-      // A scrollable grid would otherwise consume that inset as trailing
-      // sliver padding, leaving a large empty band after the quick actions.
-      padding: EdgeInsets.zero,
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: AppDimens.space12,
-      crossAxisSpacing: AppDimens.space12,
-      childAspectRatio: 2.4,
+    final blocks = [
+      for (final item in items)
+        NexaToolBlock(
+          icon: item.icon,
+          title: item.title,
+          subtitle: item.subtitle,
+          tone: item.tone,
+          onTap: item.onTap,
+        ),
+    ];
+
+    // One cohesive surface with rounded joints, not four separate cards.
+    return NexaCardGroup(
       children: [
-        for (final item in items) _QuickActionTile(data: item),
+        Row(
+          children: [
+            Expanded(child: blocks[0]),
+            const SizedBox(width: 3),
+            Expanded(child: blocks[1]),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(child: blocks[2]),
+            const SizedBox(width: 3),
+            Expanded(child: blocks[3]),
+          ],
+        ),
       ],
     );
   }
@@ -465,72 +500,15 @@ class _QuickActionData {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final NexaTone tone;
 
   const _QuickActionData(
     this.icon,
     this.title,
     this.subtitle,
-    this.onTap,
-  );
-}
-
-class _QuickActionTile extends StatelessWidget {
-  final _QuickActionData data;
-  const _QuickActionTile({required this.data});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return NexaSurface(
-      level: NexaSurfaceLevel.grouped,
-      radius: AppDimens.radiusMedium,
-      padding: const EdgeInsets.all(AppDimens.space12),
-      onTap: data.onTap,
-      child: Row(
-        children: [
-          Container(
-            width: AppDimens.iconTile,
-            height: AppDimens.iconTile,
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
-            ),
-            child: Icon(
-              data.icon,
-              size: AppDimens.iconMedium,
-              color: scheme.onPrimaryContainer,
-            ),
-          ),
-          const SizedBox(width: AppDimens.space12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  data.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.rowTitle.copyWith(
-                    color: scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: AppDimens.space2),
-                Text(
-                  data.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.bodySmall.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    this.onTap, {
+    this.tone = NexaTone.primary,
+  });
 }
 
 class _HomeConnectionNotice extends StatelessWidget {
@@ -608,14 +586,10 @@ class _PhotoStrip extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            const Expanded(child: _SectionHeader('Recent photos')),
-            TextButton(
-              onPressed: onOpenLibrary,
-              child: const Text('Open library'),
-            ),
-          ],
+        _SectionHeader(
+          'Recent photos',
+          actionLabel: 'Open library',
+          onAction: onOpenLibrary,
         ),
         const SizedBox(height: AppDimens.space12),
         SizedBox(
@@ -713,14 +687,10 @@ class _SharedPreview extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            const Expanded(child: _SectionHeader('Shared with me')),
-            TextButton(
-              onPressed: () => onNavigate(2),
-              child: const Text('See all'),
-            ),
-          ],
+        _SectionHeader(
+          'Shared with me',
+          actionLabel: 'See all',
+          onAction: () => onNavigate(2),
         ),
         const SizedBox(height: AppDimens.space8),
         if (visible.isEmpty)
@@ -734,30 +704,17 @@ class _SharedPreview extends StatelessWidget {
             ),
           )
         else
-          Column(
-            children: [
-              for (var i = 0; i < visible.length; i++) ...[
-                NexaSharedTile(
-                  name: _name(visible[i]),
-                  path: visible[i]['path']?.toString() ?? '',
-                  isFolder: FileEntry.kindOf(visible[i]) == 'folder',
-                  person: (visible[i]['owner'] ?? visible[i]['owner_username'])
-                      ?.toString(),
-                  subtitle: _subtitle(visible[i]),
-                  onTap: () => onNavigate(2),
-                ),
-                if (i < visible.length - 1)
-                  Divider(
-                    height: 1,
-                    color: scheme.outlineVariant,
-                    indent: AppDimens.rowInset +
-                        AppDimens.iconTileLarge +
-                        AppDimens.space16,
-                    endIndent: AppDimens.rowInset,
-                  ),
-              ],
-            ],
-          ),
+          _groupedRows(scheme, [
+            for (final share in visible)
+              NexaSharedTile(
+                name: _name(share),
+                path: share['path']?.toString() ?? '',
+                isFolder: FileEntry.kindOf(share) == 'folder',
+                person: (share['owner'] ?? share['owner_username'])?.toString(),
+                subtitle: _subtitle(share),
+                onTap: () => onNavigate(2),
+              ),
+          ]),
       ],
     );
   }
@@ -784,24 +741,10 @@ class _RecentSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            const Expanded(child: _SectionHeader('Recent')),
-            TextButton(
-              onPressed: () => onNavigate(1),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('See all', style: AppTextStyle.labelLarge),
-                  const SizedBox(width: AppDimens.space2),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: AppDimens.iconSmall,
-                  ),
-                ],
-              ),
-            ),
-          ],
+        _SectionHeader(
+          'Recent',
+          actionLabel: 'See all',
+          onAction: () => onNavigate(1),
         ),
         const SizedBox(height: AppDimens.space8),
         if (storage != null && storage!.fileCount == 0)
@@ -842,36 +785,23 @@ class _RecentSection extends StatelessWidget {
             onAction: () => onNavigate(1),
           )
         else
-          NexaSurface(
-            level: NexaSurfaceLevel.grouped,
-            radius: AppDimens.radiusCard,
-            child: Column(
-              children: [
-                for (var index = 0; index < recent.length; index++) ...[
-                  NexaFileTile(
-                    entry: recent[index],
-                    showChevron: true,
-                    subtitle: '${Format.relTime(recent[index].modified)} · '
-                        '${Format.bytes(recent[index].size)}',
-                    // Open the actual file from Home without making users
-                    // navigate back through the folder hierarchy.
-                    onTap: (entry) => FileOpener.open(
-                      context,
-                      api: api,
-                      entry: entry,
-                      siblings: recent,
-                    ),
-                  ),
-                  if (index < recent.length - 1)
-                    Divider(
-                      indent: AppDimens.iconTileLarge + AppDimens.space24,
-                      endIndent: AppDimens.space16,
-                      color: scheme.outlineVariant,
-                    ),
-                ],
-              ],
-            ),
-          ),
+          _groupedRows(scheme, [
+            for (final entry in recent)
+              NexaFileTile(
+                entry: entry,
+                showChevron: true,
+                subtitle: '${Format.relTime(entry.modified)} · '
+                    '${Format.bytes(entry.size)}',
+                // Open the actual file from Home without making users
+                // navigate back through the folder hierarchy.
+                onTap: (entry) => FileOpener.open(
+                  context,
+                  api: api,
+                  entry: entry,
+                  siblings: recent,
+                ),
+              ),
+          ]),
       ],
     );
   }

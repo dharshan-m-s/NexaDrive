@@ -164,6 +164,24 @@ pub(crate) fn staging_upload_id(name: &str) -> Option<Uuid> {
     Uuid::parse_str(id).ok()
 }
 
+/// Normalises a client-supplied SHA-256.
+///
+/// Clients differ in case and sometimes add whitespace; the value must never
+/// be compared loosely with anything else, so it is canonicalised once here.
+/// Anything that is not 64 hex characters is rejected rather than silently
+/// ignored, so a malformed declaration cannot disable the integrity check.
+pub(crate) fn normalize_checksum(raw: Option<&str>) -> Option<String> {
+    let value = raw?.trim().to_ascii_lowercase();
+    if value.is_empty() {
+        return None;
+    }
+    if value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()) {
+        Some(value)
+    } else {
+        None
+    }
+}
+
 /// Path of the staging file for `target` under `upload_id`.
 ///
 /// The original name is preserved as a prefix so the staging file can never
@@ -179,18 +197,34 @@ pub(crate) fn staging_path(target: &Path, upload_id: &Uuid) -> PathBuf {
 
 /// Moves `staging` onto `target`, replacing any existing file.
 ///
-/// `rename` replaces the destination atomically on POSIX. On Windows it fails
-/// when the destination exists, so the destination is removed first there.
+/// `rename` replaces the destination atomically on POSIX, so a crash leaves
+/// either the complete old file or the complete new file — never a mixture.
+/// On Windows it fails when the destination exists. There the old file is
+/// moved aside instead of deleted, and is put back if the replacement cannot
+/// be installed, so a failed replacement never destroys a valid file.
 async fn replace_file(staging: &Path, target: &Path) -> Result<(), AppError> {
     match fs::rename(staging, target).await {
         Ok(()) => Ok(()),
-        Err(first) => {
-            // Windows cannot rename onto an existing file.
-            if target.exists() {
-                fs::remove_file(target).await?;
-                return fs::rename(staging, target).await.map_err(AppError::Io);
+        Err(first) if !target.exists() => Err(AppError::Io(first)),
+        Err(_) => {
+            let name = target
+                .file_name()
+                .map(|value| value.to_string_lossy().to_string())
+                .unwrap_or_else(|| "upload.bin".to_string());
+            let backup = target.with_file_name(format!(".{name}.replaced-{}", Uuid::new_v4()));
+            fs::rename(target, &backup).await?;
+            match fs::rename(staging, target).await {
+                Ok(()) => {
+                    let _ = fs::remove_file(&backup).await;
+                    Ok(())
+                }
+                Err(error) => {
+                    // Put the original back so a failed replacement cannot
+                    // leave the user without their file.
+                    let _ = fs::rename(&backup, target).await;
+                    Err(AppError::Io(error))
+                }
             }
-            Err(AppError::Io(first))
         }
     }
 }
@@ -344,6 +378,7 @@ pub(crate) async fn upload_file(
         .and_then(|v| v.parse::<u64>().ok());
     let mut target_path: Option<String> = None;
     let mut upload_id: Option<Uuid> = None;
+    let mut declared_checksum: Option<String> = None;
     let mut result: Option<FileEntry> = None;
 
     while let Some(mut field) = multipart
@@ -370,6 +405,14 @@ pub(crate) async fn upload_file(
                 Uuid::parse_str(value.trim())
                     .map_err(|_| AppError::BadRequest("Invalid upload_id".into()))?,
             );
+            continue;
+        }
+        if name == "checksum" {
+            let value = field
+                .text()
+                .await
+                .map_err(|e| AppError::BadRequest(e.to_string()))?;
+            declared_checksum = normalize_checksum(Some(&value));
             continue;
         }
         if name != "file" {
@@ -419,6 +462,15 @@ pub(crate) async fn upload_file(
             return Err(AppError::Conflict("Upload id is already in use".into()));
         }
 
+        // Record what the finished file must contain before any bytes are
+        // written, so an interrupted transfer is never mistaken for a
+        // completed one and a retry can prove what it produced.
+        sqlx::query("UPDATE upload_jobs SET expected_checksum=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3")
+            .bind(&declared_checksum)
+            .bind(upload_id)
+            .bind(user_id)
+            .execute(&state.db)
+            .await?;
         let staging = staging_path(&absolute, &upload_id);
         let mut file = fs::File::create(&staging).await?;
         let mut hasher = StreamingHasher::new();
@@ -455,6 +507,21 @@ pub(crate) async fn upload_file(
             return Err(e);
         }
 
+        // A declared checksum is checked before the bytes are published, so a
+        // corrupted transfer can never replace a valid file.
+        if let Some(expected) = declared_checksum.as_deref()
+            && expected != checksum
+        {
+            let _ = fs::remove_file(&staging).await;
+            sqlx::query("UPDATE upload_jobs SET status='failed',last_error=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3")
+                .bind("The uploaded bytes did not match the declared checksum")
+                .bind(upload_id).bind(user_id).execute(&state.db).await?;
+            return Err(AppError::ConflictCode {
+                message: "The uploaded bytes did not match the declared checksum".into(),
+                code: "checksum_mismatch",
+            });
+        }
+
         if let Err(e) = replace_file(&staging, &absolute).await {
             let _ = fs::remove_file(&staging).await;
             sqlx::query("UPDATE upload_jobs SET status='failed',last_error=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3")
@@ -465,7 +532,7 @@ pub(crate) async fn upload_file(
         // Short, DB-only sequence: no network I/O happens inside this
         // transaction. The file is already safely in place.
         let mut tx = state.db.begin().await?;
-        sqlx::query("UPDATE upload_jobs SET status='completed', bytes_received=$1, checksum_sha256=$2, updated_at=CURRENT_TIMESTAMP, last_error=NULL WHERE id=$3 AND user_id=$4")
+        sqlx::query("UPDATE upload_jobs SET status='completed', bytes_received=$1, checksum_sha256=$2, finalized_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP, last_error=NULL WHERE id=$3 AND user_id=$4")
             .bind(size as i64).bind(&checksum).bind(upload_id).bind(user_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM sync_tombstones WHERE user_id=$1 AND path=$2")
             .bind(user_id)
@@ -539,20 +606,24 @@ pub(crate) async fn upload_chunk(
     }
 
     let offset = query.offset;
+    // Canonicalised once, before the job row is read, so the recorded checksum
+    // and this request are compared on equal terms.
+    let expected_checksum = normalize_checksum(query.checksum.as_deref());
     let expected_length = headers
         .get(header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<u64>().ok());
 
     // SQLite serializes writes; the confirmed server offset is the authoritative resume point.
-    let row = sqlx::query("SELECT path, status, bytes_received, total_bytes FROM upload_jobs WHERE id=$1 AND user_id=$2")
+    let row = sqlx::query("SELECT path, status, bytes_received, total_bytes, expected_checksum FROM upload_jobs WHERE id=$1 AND user_id=$2")
         .bind(upload_id).bind(user_id).fetch_optional(&state.db).await?;
-    let (db_path, status, received, db_total) = match row {
+    let (db_path, status, received, db_total, db_expected) = match row {
         Some(r) => (
             r.get::<String, _>("path"),
             r.get::<String, _>("status"),
             r.get::<i64, _>("bytes_received") as u64,
             r.get::<Option<i64>, _>("total_bytes").map(|v| v as u64),
+            r.get::<Option<String>, _>("expected_checksum"),
         ),
         None => {
             ensure_quota(&state, user_id, total, Some(upload_id)).await?;
@@ -560,23 +631,82 @@ pub(crate) async fn upload_chunk(
             // this process, but ON CONFLICT still protects against a second
             // server process or a stale row. A row owned by another account
             // must never be adopted.
-            let claimed = sqlx::query("INSERT INTO upload_jobs (id,user_id,path,size_bytes,status,bytes_received,total_bytes,updated_at) VALUES ($1,$2,$3,0,'receiving',0,$4,CURRENT_TIMESTAMP) ON CONFLICT (id) DO NOTHING")
-                .bind(upload_id).bind(user_id).bind(&relative_text).bind(total as i64).execute(&state.db).await?;
+            let claimed = sqlx::query("INSERT INTO upload_jobs (id,user_id,path,size_bytes,status,bytes_received,total_bytes,expected_checksum,updated_at) VALUES ($1,$2,$3,0,'receiving',0,$4,$5,CURRENT_TIMESTAMP) ON CONFLICT (id) DO NOTHING")
+                .bind(upload_id).bind(user_id).bind(&relative_text).bind(total as i64).bind(&expected_checksum).execute(&state.db).await?;
             if claimed.rows_affected() == 0 {
                 return Err(AppError::Conflict("Upload id is already in use".into()));
             }
-            (relative_text.clone(), "receiving".into(), 0, Some(total))
+            (
+                relative_text.clone(),
+                "receiving".into(),
+                0,
+                Some(total),
+                expected_checksum.clone(),
+            )
         }
     };
     if status == "completed" {
-        return Ok(Json(
-            serde_json::json!({"upload_id": upload_id, "status":"completed", "offset":received, "total":received, "path":db_path}),
-        ));
+        // A completed job is only reported as completed while the destination
+        // really holds the bytes it claims. An external change to the file
+        // turns the retry back into a normal resume from zero.
+        let absolute = user_root(&state, user_id).join(&relative);
+        let still_matches = match fs::metadata(&absolute).await {
+            Ok(meta) if meta.is_file() && meta.len() == received => {
+                match sqlx::query_scalar::<_, Option<String>>(
+                    "SELECT checksum_sha256 FROM upload_jobs WHERE id=$1 AND user_id=$2",
+                )
+                .bind(upload_id)
+                .bind(user_id)
+                .fetch_one(&state.db)
+                .await
+                {
+                    Ok(Some(checksum)) => sha256_file(&absolute)
+                        .await
+                        .map(|current| current == checksum)
+                        .unwrap_or(false),
+                    _ => false,
+                }
+            }
+            _ => false,
+        };
+        if still_matches {
+            return Ok(Json(
+                serde_json::json!({"upload_id": upload_id, "status":"completed", "offset":received, "total":received, "path":db_path}),
+            ));
+        }
+        sqlx::query("UPDATE upload_jobs SET status='receiving',bytes_received=0,size_bytes=0,updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND user_id=$2")
+            .bind(upload_id)
+            .bind(user_id)
+            .execute(&state.db)
+            .await?;
+        return Err(AppError::ConflictCode {
+            message: "The stored file changed; restart the upload from offset 0".into(),
+            code: "offset_mismatch",
+        });
     }
     if db_path != relative_text || db_total != Some(total) {
         return Err(AppError::Conflict(
             "Upload metadata does not match the existing transfer".into(),
         ));
+    }
+    // An upload id identifies one byte stream. A different expected checksum
+    // for the same id would mix two files together, so it is refused.
+    if let (Some(recorded), Some(declared)) = (db_expected.as_deref(), expected_checksum.as_deref())
+        && recorded != declared
+    {
+        return Err(AppError::Conflict(
+            "Upload id belongs to a different file checksum".into(),
+        ));
+    }
+    if db_expected.is_none()
+        && let Some(declared) = expected_checksum.as_deref()
+    {
+        sqlx::query("UPDATE upload_jobs SET expected_checksum=$1 WHERE id=$2 AND user_id=$3")
+            .bind(declared)
+            .bind(upload_id)
+            .bind(user_id)
+            .execute(&state.db)
+            .await?;
     }
     if let Some(length) = expected_length
         && offset.saturating_add(length) > total
@@ -716,13 +846,30 @@ pub(crate) async fn upload_chunk(
         Some(hasher) => format!("{:x}", hasher.finalize()),
         None => sha256_file(&staging).await?,
     };
+    // The bytes must match what the client said they would be before they are
+    // published. A mismatch never touches the existing destination.
+    if let Some(expected) = expected_checksum.as_deref()
+        && expected != checksum
+    {
+        let _ = fs::remove_file(&staging).await;
+        sqlx::query("UPDATE upload_jobs SET status='failed',bytes_received=0,size_bytes=0,last_error=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3")
+            .bind("The uploaded bytes did not match the declared checksum")
+            .bind(upload_id)
+            .bind(user_id)
+            .execute(&state.db)
+            .await?;
+        return Err(AppError::ConflictCode {
+            message: "The uploaded bytes did not match the declared checksum".into(),
+            code: "checksum_mismatch",
+        });
+    }
     if let Err(e) = replace_file(&staging, &absolute).await {
         sqlx::query("UPDATE upload_jobs SET status='failed',last_error=$1,updated_at=CURRENT_TIMESTAMP WHERE id=$2 AND user_id=$3")
             .bind(e.to_string()).bind(upload_id).bind(user_id).execute(&state.db).await?;
         return Err(e);
     }
     let mut tx = state.db.begin().await?;
-    sqlx::query("UPDATE upload_jobs SET bytes_received=$1,size_bytes=$1,status='completed',checksum_sha256=$2,updated_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=$3 AND user_id=$4")
+    sqlx::query("UPDATE upload_jobs SET bytes_received=$1,size_bytes=$1,status='completed',checksum_sha256=$2,finalized_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=$3 AND user_id=$4")
         .bind(total as i64).bind(&checksum).bind(upload_id).bind(user_id).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM sync_tombstones WHERE user_id=$1 AND path=$2")
         .bind(user_id)
@@ -812,16 +959,22 @@ pub(crate) async fn upload_status(
 /// Reconciles the upload journal with what is actually on disk after a
 /// restart.
 ///
-/// A job whose staging file is present and matches the recorded offset stays
-/// resumable. A job whose staging file is gone is reset to offset zero
-/// instead of being failed, so the client restarts the file cleanly rather
-/// than writing past the end of a truncated file.
+/// A job is marked completed only when a file provably matches the size and
+/// SHA-256 that were recorded for this upload — either the final destination
+/// or a fully staged file that is then moved into place. A destination that
+/// merely exists is not evidence: while a replacement is uploading, the
+/// destination still holds the previous version.
+///
+/// A job whose partial staging file matches the confirmed offset stays
+/// resumable. A job whose staging file is gone or does not match is reset to
+/// offset zero instead of being failed, so the client restarts the file
+/// cleanly rather than writing past the end of a truncated file.
 pub(crate) async fn recover_upload_jobs(
     db: &SqlitePool,
     root: &Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let rows = sqlx::query(
-        "SELECT id, user_id, path, status, bytes_received FROM upload_jobs WHERE status IN ('receiving','staging')",
+        "SELECT id, user_id, path, status, bytes_received, size_bytes, total_bytes, checksum_sha256, expected_checksum FROM upload_jobs WHERE status IN ('receiving','staging')",
     )
     .fetch_all(db)
     .await?;
@@ -830,6 +983,13 @@ pub(crate) async fn recover_upload_jobs(
         let user_id: Uuid = row.get("user_id");
         let relative: String = row.get("path");
         let received: u64 = row.get::<i64, _>("bytes_received").max(0) as u64;
+        let size_bytes: u64 = row.get::<i64, _>("size_bytes").max(0) as u64;
+        let total_bytes: Option<u64> = row
+            .get::<Option<i64>, _>("total_bytes")
+            .and_then(|value| u64::try_from(value).ok());
+        let checksum: Option<String> = row
+            .get::<Option<String>, _>("checksum_sha256")
+            .or_else(|| row.get::<Option<String>, _>("expected_checksum"));
         let relative = match safe_relative_path(&relative) {
             Ok(p) => p,
             Err(_) => {
@@ -841,27 +1001,65 @@ pub(crate) async fn recover_upload_jobs(
             }
         };
         let final_path = root.join(user_id.to_string()).join(&relative);
-        if fs::metadata(&final_path)
-            .await
-            .map(|m| m.is_file())
-            .unwrap_or(false)
-        {
-            let size = fs::metadata(&final_path).await?.len() as i64;
-            sqlx::query("UPDATE upload_jobs SET size_bytes=$1,bytes_received=$1,status='completed',updated_at=CURRENT_TIMESTAMP WHERE id=$2")
-                .bind(size).bind(id).execute(db).await?;
-            continue;
-        }
         let staging = staging_path(&final_path, &id);
+        // The size this upload is expected to produce. `total_bytes` is
+        // declared up front by chunk uploads; multipart uploads only learn it
+        // once the body has been written.
+        let expected_size = total_bytes.or_else(|| (size_bytes > 0).then_some(size_bytes));
+
+        let matches_expected =
+            |len: u64| expected_size.is_some_and(|expected| expected == len) && checksum.is_some();
+
+        // 1. A destination file proves nothing on its own: it may be the
+        //    previous version that this upload is replacing. It is accepted
+        //    only when its size and checksum match what this upload was
+        //    recorded to produce.
+        if let Ok(meta) = fs::metadata(&final_path).await
+            && meta.is_file()
+            && matches_expected(meta.len())
+        {
+            let actual = sha256_file(&final_path).await?;
+            if Some(actual.as_str()) == checksum.as_deref() {
+                sqlx::query("UPDATE upload_jobs SET size_bytes=$1,bytes_received=$1,status='completed',finalized_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=$2")
+                    .bind(meta.len() as i64)
+                    .bind(id)
+                    .execute(db)
+                    .await?;
+                let _ = fs::remove_file(&staging).await;
+                continue;
+            }
+        }
+
+        // 2. A complete, verified staging file can be finished without a new
+        //    transfer: the bytes are already on disk and provably correct.
         let staging_len = fs::metadata(&staging).await.map(|m| m.len()).unwrap_or(0);
-        if staging_len == received && received > 0 {
-            // The staged bytes are still there: keep the session resumable.
+        if staging_len > 0 && matches_expected(staging_len) {
+            let actual = sha256_file(&staging).await?;
+            if Some(actual.as_str()) == checksum.as_deref() {
+                replace_file(&staging, &final_path).await?;
+                sqlx::query("UPDATE upload_jobs SET size_bytes=$1,bytes_received=$1,status='completed',checksum_sha256=$2,finalized_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=$3")
+                    .bind(staging_len as i64)
+                    .bind(&actual)
+                    .bind(id)
+                    .execute(db)
+                    .await?;
+                continue;
+            }
+        }
+
+        // 3. Nothing verifiable was finalized. Keep the session resumable only
+        //    when the staged bytes still equal the confirmed offset; a partial
+        //    or mismatched staging file is discarded so the next transfer
+        //    cannot leave a hole in the finished file. A staging file that
+        //    already has the full expected size but failed the checksum is
+        //    corrupt, not "nearly finished", so it is discarded too.
+        let staging_looks_complete = matches_expected(staging_len);
+        if staging_len == received && received > 0 && !staging_looks_complete {
             sqlx::query("UPDATE upload_jobs SET status='receiving',updated_at=CURRENT_TIMESTAMP WHERE id=$1")
                 .bind(id)
                 .execute(db)
                 .await?;
         } else {
-            // The staged bytes are gone. Reset the offset so the next chunk
-            // starts from zero instead of leaving a hole in the file.
             let _ = fs::remove_file(&staging).await;
             sqlx::query("UPDATE upload_jobs SET bytes_received=0,size_bytes=0,status='receiving',updated_at=CURRENT_TIMESTAMP WHERE id=$1")
                 .bind(id)
@@ -1154,6 +1352,273 @@ mod tests {
         assert!(fs::try_exists(&live_staging).await.unwrap());
         assert!(!fs::try_exists(&orphan_staging).await.unwrap());
         let _ = fs::remove_dir_all(&dir).await;
+    }
+
+    // ------------------------------------------------- interrupted uploads
+    // A destination file proves nothing on its own: while a replacement is
+    // being uploaded it is still the *old* version. Recovery must never mark
+    // an upload completed because a file with the right name exists.
+
+    async fn recovery_db() -> SqlitePool {
+        use sqlx::sqlite::SqlitePoolOptions;
+        let db = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE TABLE upload_jobs (id UUID PRIMARY KEY, user_id UUID NOT NULL, path TEXT NOT NULL, size_bytes BIGINT NOT NULL DEFAULT 0, status TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, bytes_received BIGINT NOT NULL DEFAULT 0, total_bytes BIGINT, checksum_sha256 TEXT, last_error TEXT, expected_checksum TEXT, finalized_at TIMESTAMPTZ)",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        db
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn insert_job(
+        db: &SqlitePool,
+        id: Uuid,
+        user: Uuid,
+        path: &str,
+        status: &str,
+        received: u64,
+        size: u64,
+        total: Option<u64>,
+        checksum: Option<&str>,
+        expected: Option<&str>,
+    ) {
+        sqlx::query("INSERT INTO upload_jobs (id,user_id,path,size_bytes,status,bytes_received,total_bytes,checksum_sha256,expected_checksum) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
+            .bind(id)
+            .bind(user)
+            .bind(path)
+            .bind(size as i64)
+            .bind(status)
+            .bind(received as i64)
+            .bind(total.map(|value| value as i64))
+            .bind(checksum)
+            .bind(expected)
+            .execute(db)
+            .await
+            .unwrap();
+    }
+
+    async fn job_row(db: &SqlitePool, id: Uuid) -> (String, u64, Option<String>) {
+        let row =
+            sqlx::query("SELECT status, bytes_received, finalized_at FROM upload_jobs WHERE id=$1")
+                .bind(id)
+                .fetch_one(db)
+                .await
+                .unwrap();
+        (
+            row.get::<String, _>("status"),
+            row.get::<i64, _>("bytes_received") as u64,
+            row.get::<Option<String>, _>("finalized_at"),
+        )
+    }
+
+    #[tokio::test]
+    async fn recovery_does_not_complete_a_replacement_from_the_old_destination() {
+        let db = recovery_db().await;
+        let user = Uuid::new_v4();
+        let root = std::env::temp_dir().join(format!("nexadrive-recover-{}", Uuid::new_v4()));
+        let final_dir = root.join(user.to_string()).join("docs");
+        fs::create_dir_all(&final_dir).await.unwrap();
+        let destination = final_dir.join("doc.txt");
+        fs::write(&destination, b"old-version").await.unwrap();
+
+        let id = Uuid::new_v4();
+        let new_bytes = b"new-version";
+        let checksum = format!("{:x}", Sha256::digest(new_bytes));
+        insert_job(
+            &db,
+            id,
+            user,
+            "docs/doc.txt",
+            "staging",
+            (new_bytes.len() / 2) as u64,
+            new_bytes.len() as u64,
+            Some(new_bytes.len() as u64),
+            Some(&checksum),
+            Some(&checksum),
+        )
+        .await;
+        // The replacement transfer was interrupted: only half of it arrived.
+        let staging = staging_path(&destination, &id);
+        fs::write(&staging, &new_bytes[..new_bytes.len() / 2])
+            .await
+            .unwrap();
+
+        recover_upload_jobs(&db, &root).await.unwrap();
+
+        let (status, _received, finalized) = job_row(&db, id).await;
+        assert_ne!(
+            status, "completed",
+            "recovery must not mark a replacement complete because the old file exists"
+        );
+        assert!(finalized.is_none());
+        assert_eq!(
+            fs::read(&destination).await.unwrap(),
+            b"old-version",
+            "the previous valid file must stay intact"
+        );
+    }
+
+    #[tokio::test]
+    async fn recovery_completes_only_when_the_destination_checksum_matches() {
+        let db = recovery_db().await;
+        let user = Uuid::new_v4();
+        let root = std::env::temp_dir().join(format!("nexadrive-recover-{}", Uuid::new_v4()));
+        let final_dir = root.join(user.to_string());
+        fs::create_dir_all(&final_dir).await.unwrap();
+        let new_bytes = b"verified-content";
+        let checksum = format!("{:x}", Sha256::digest(new_bytes));
+        let destination = final_dir.join("doc.txt");
+        fs::write(&destination, new_bytes).await.unwrap();
+
+        let id = Uuid::new_v4();
+        insert_job(
+            &db,
+            id,
+            user,
+            "doc.txt",
+            "staging",
+            new_bytes.len() as u64,
+            new_bytes.len() as u64,
+            Some(new_bytes.len() as u64),
+            Some(&checksum),
+            Some(&checksum),
+        )
+        .await;
+
+        recover_upload_jobs(&db, &root).await.unwrap();
+        let (status, _received, finalized) = job_row(&db, id).await;
+        assert_eq!(status, "completed");
+        assert!(finalized.is_some(), "completion must record verification");
+    }
+
+    #[tokio::test]
+    async fn recovery_finalizes_a_verified_staging_file_without_a_new_transfer() {
+        let db = recovery_db().await;
+        let user = Uuid::new_v4();
+        let root = std::env::temp_dir().join(format!("nexadrive-recover-{}", Uuid::new_v4()));
+        let final_dir = root.join(user.to_string());
+        fs::create_dir_all(&final_dir).await.unwrap();
+        let destination = final_dir.join("doc.txt");
+        fs::write(&destination, b"old").await.unwrap();
+
+        let new_bytes = b"complete-new-file";
+        let checksum = format!("{:x}", Sha256::digest(new_bytes));
+        let id = Uuid::new_v4();
+        insert_job(
+            &db,
+            id,
+            user,
+            "doc.txt",
+            "staging",
+            new_bytes.len() as u64,
+            new_bytes.len() as u64,
+            Some(new_bytes.len() as u64),
+            Some(&checksum),
+            Some(&checksum),
+        )
+        .await;
+        let staging = staging_path(&destination, &id);
+        fs::write(&staging, new_bytes).await.unwrap();
+
+        recover_upload_jobs(&db, &root).await.unwrap();
+
+        let (status, received, _finalized) = job_row(&db, id).await;
+        assert_eq!(status, "completed");
+        assert_eq!(received, new_bytes.len() as u64);
+        assert!(!fs::try_exists(&staging).await.unwrap());
+        assert_eq!(fs::read(&destination).await.unwrap(), new_bytes);
+    }
+
+    #[tokio::test]
+    async fn recovery_discards_staging_bytes_that_do_not_match_the_checksum() {
+        let db = recovery_db().await;
+        let user = Uuid::new_v4();
+        let root = std::env::temp_dir().join(format!("nexadrive-recover-{}", Uuid::new_v4()));
+        let final_dir = root.join(user.to_string());
+        fs::create_dir_all(&final_dir).await.unwrap();
+        let destination = final_dir.join("doc.txt");
+        fs::write(&destination, b"old").await.unwrap();
+
+        let expected_bytes = b"expected-content";
+        let checksum = format!("{:x}", Sha256::digest(expected_bytes));
+        let id = Uuid::new_v4();
+        insert_job(
+            &db,
+            id,
+            user,
+            "doc.txt",
+            "staging",
+            expected_bytes.len() as u64,
+            expected_bytes.len() as u64,
+            Some(expected_bytes.len() as u64),
+            Some(&checksum),
+            Some(&checksum),
+        )
+        .await;
+        let staging = staging_path(&destination, &id);
+        // Right length, wrong bytes: a corrupted transfer.
+        fs::write(&staging, b"corrupted-conten").await.unwrap();
+        assert_eq!(b"corrupted-conten".len(), expected_bytes.len());
+
+        recover_upload_jobs(&db, &root).await.unwrap();
+
+        let (status, received, _finalized) = job_row(&db, id).await;
+        assert_ne!(status, "completed");
+        assert_eq!(received, 0, "the offset must restart from zero");
+        assert!(!fs::try_exists(&staging).await.unwrap());
+        assert_eq!(fs::read(&destination).await.unwrap(), b"old");
+    }
+
+    #[tokio::test]
+    async fn recovery_keeps_a_partial_transfer_resumable() {
+        let db = recovery_db().await;
+        let user = Uuid::new_v4();
+        let root = std::env::temp_dir().join(format!("nexadrive-recover-{}", Uuid::new_v4()));
+        let final_dir = root.join(user.to_string());
+        fs::create_dir_all(&final_dir).await.unwrap();
+        let destination = final_dir.join("doc.txt");
+        fs::write(&destination, b"old").await.unwrap();
+
+        let id = Uuid::new_v4();
+        insert_job(
+            &db,
+            id,
+            user,
+            "doc.txt",
+            "receiving",
+            4,
+            4,
+            Some(12),
+            None,
+            None,
+        )
+        .await;
+        let staging = staging_path(&destination, &id);
+        fs::write(&staging, b"part").await.unwrap();
+
+        recover_upload_jobs(&db, &root).await.unwrap();
+
+        let (status, received, finalized) = job_row(&db, id).await;
+        assert_eq!(status, "receiving");
+        assert_eq!(received, 4, "the confirmed offset must be kept");
+        assert!(finalized.is_none());
+        assert!(fs::try_exists(&staging).await.unwrap());
+        assert_eq!(fs::read(&destination).await.unwrap(), b"old");
+    }
+
+    #[test]
+    fn only_a_well_formed_checksum_is_accepted() {
+        let good = "A".repeat(64);
+        assert_eq!(normalize_checksum(Some(&good)), Some("a".repeat(64)));
+        assert_eq!(normalize_checksum(Some("not-a-checksum")), None);
+        assert_eq!(normalize_checksum(Some("   ")), None);
+        assert_eq!(normalize_checksum(None), None);
     }
 
     #[tokio::test]

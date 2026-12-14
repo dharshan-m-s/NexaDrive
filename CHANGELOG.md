@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+### Phone backup: verified integrity, crash-safe uploads, bounded folders
+
+A folder is now reported as backed up only when its scan finished and every
+file was proven to match the server by SHA-256. A matching size is no longer
+accepted as proof. If the manifest endpoint answers with a real failure the
+sync stops instead of uploading blindly; only a server without the endpoint
+falls back to the file list, which carries the same checksums.
+
+The server rehashes a file whenever the inode, change time, size or
+modification time differ, and refuses to reuse a checksum that was taken too
+close to the file's last change. Manifest writes are batched per directory.
+
+An interrupted upload is never marked complete because a file with the right
+name exists: recovery accepts a destination or a staging file only when its
+length and SHA-256 match what the upload recorded, then finalises atomically.
+A client-declared checksum is checked before any bytes are published, and a
+reserved upload id cannot change content.
+
+Folder enumeration is paged (500 entries per call, 200,000-entry limit reported
+explicitly), provider calls have deadlines, hanging streams are closed, and a
+removed folder stops uploading and is never restored into saved state. Folder
+records are validated strictly, a URI re-pick onto another folder's URI is
+refused, and each source owns its backup folder through a recorded, revalidated
+destination. Paths keep their exact case end to end.
+
 ### Material 3 redesign
 
 The Flutter client now uses Material 3 (Material You) as its single design

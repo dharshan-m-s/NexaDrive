@@ -25,7 +25,9 @@ plugins {
     // CI builds with Temurin 17; a local JDK newer than 21 also needs
     // `-Dorg.gradle.jvmargs=--enable-native-access=ALL-UNNAMED` for AGP 8.
     id("com.android.application") version "8.11.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.2.20" apply false
+    // Kotlin is pinned to 2.2.21 to match the Kotlin 2.2.21 stdlib artifacts
+    // Gradle resolves for the plugin projects (kotlin-stdlib:2.2.21).
+    id("org.jetbrains.kotlin.android") version "2.2.21" apply false
 }
 
 include(":app")

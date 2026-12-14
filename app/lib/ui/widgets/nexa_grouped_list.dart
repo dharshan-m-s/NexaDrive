@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_surface.dart';
 import 'nexa_chip.dart';
@@ -18,7 +19,7 @@ class NexaGroupedList extends StatelessWidget {
     this.header,
     required this.children,
     this.padding,
-    this.withDividers = true,
+    this.withDividers = false,
     this.footer,
   });
 
@@ -30,27 +31,35 @@ class NexaGroupedList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (header != null) NexaSectionHeader(header!, padding: padding),
+        // Rows that belong together share one shape: the seam between them is
+        // a 3 dp joint of the group tone, not a divider line.
         NexaSurface(
           level: NexaSurfaceLevel.grouped,
-          radius: AppDimens.radiusMedium,
-          padding:
-              padding ?? const EdgeInsets.symmetric(vertical: AppDimens.space4),
+          radius: padding == null ? AppShape.group : AppDimens.radiusMedium,
+          padding: padding ?? const EdgeInsets.all(3),
           child: Column(
             children: [
               for (var i = 0; i < children.length; i++) ...[
-                children[i],
-                if (withDividers && i < children.length - 1)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      left: _insetFor(children[i]),
-                      right: AppDimens.pageMargin,
+                if (!withDividers)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppShape.join),
+                    child: Material(
+                      color: scheme.surfaceContainerLow,
+                      child: children[i],
                     ),
-                    child: Divider(
-                      color: scheme.outlineVariant,
-                      height: 0,
-                      thickness: 1,
-                    ),
-                  ),
+                  )
+                else
+                  children[i],
+                if (i < children.length - 1)
+                  withDividers
+                      ? Divider(
+                          height: 0,
+                          thickness: 1,
+                          indent: _insetFor(children[i]),
+                          endIndent: AppDimens.pageMargin,
+                          color: scheme.outlineVariant,
+                        )
+                      : const SizedBox(height: 3),
               ],
             ],
           ),

@@ -99,6 +99,10 @@ class NexaPage extends StatelessWidget {
   /// so reaching either end has the same responsive rubber band as Files.
   final ScrollPhysics? scrollPhysics;
   final RefreshCallback? onRefresh;
+
+  /// Optional scroll controller for pages that correct their own offset, such
+  /// as the photo gallery's density pinch.
+  final ScrollController? scrollController;
   final Widget? bottomBar;
   final EdgeInsetsGeometry padding;
   final double? maxWidth;
@@ -124,6 +128,7 @@ class NexaPage extends StatelessWidget {
     this.sliverBuilder,
     this.scrollPhysics,
     this.onRefresh,
+    this.scrollController,
     this.bottomBar,
     this.padding = const EdgeInsets.fromLTRB(
       AppDimens.pageMargin,
@@ -190,6 +195,7 @@ class NexaPage extends StatelessWidget {
           buildHeader(),
           ...sliverBuilder!(context),
         ],
+        controller: scrollController,
         onRefresh: onRefresh,
         physics: scrollPhysics,
       );
