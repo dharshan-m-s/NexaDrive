@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_dimensions.dart';
+import 'app_shape.dart';
 import 'app_typography.dart';
 import 'app_transitions.dart';
 
@@ -35,10 +36,12 @@ abstract final class AppTheme {
     );
 
     final textTheme = _textTheme(base.textTheme, onSurface, onSurfaceVariant);
-    final outlineSide = BorderSide(
-      color: highContrast ? scheme.outline : scheme.outlineVariant,
-      width: highContrast ? 1.5 : 1,
-    );
+    // Expressive surfaces are separated by tone and radius, not by lines. An
+    // outline is drawn only when the system asks for high contrast, where tone
+    // alone is not reliably perceivable.
+    final outlineSide = highContrast
+        ? BorderSide(color: scheme.outline, width: 1.5)
+        : BorderSide.none;
 
     return base.copyWith(
       textTheme: textTheme,
@@ -57,7 +60,7 @@ abstract final class AppTheme {
         shadowColor: Colors.transparent,
         centerTitle: false,
         titleSpacing: AppDimens.pageMargin,
-        titleTextStyle: AppTextStyle.title3.copyWith(color: onSurface),
+        titleTextStyle: AppTextStyle.expressiveTitle.copyWith(color: onSurface),
         toolbarHeight: AppDimens.toolbarHeight,
         actionsIconTheme: IconThemeData(color: onSurfaceVariant),
       ),
@@ -68,7 +71,7 @@ abstract final class AppTheme {
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusCard),
+          borderRadius: BorderRadius.circular(AppShape.card),
           side: outlineSide,
         ),
       ),
@@ -96,10 +99,10 @@ abstract final class AppTheme {
           disabledBackgroundColor: primary.withValues(alpha: 0.12),
           disabledForegroundColor: onSurface.withValues(alpha: 0.38),
           minimumSize: const Size(64, AppDimens.touchTarget),
-          padding: const EdgeInsets.symmetric(horizontal: AppDimens.space20),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: AppDimens.space24),
+          // Expressive buttons are pills. Shape carries the control's role:
+          // filled primary for the one action, tonal for the rest.
+          shape: const StadiumBorder(),
           textStyle: AppTextStyle.button,
         ),
       ),
@@ -107,11 +110,9 @@ abstract final class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: primary,
           minimumSize: const Size(64, AppDimens.touchTarget),
-          padding: const EdgeInsets.symmetric(horizontal: AppDimens.space20),
-          side: BorderSide(color: scheme.outlineVariant, width: 1),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: AppDimens.space24),
+          side: BorderSide.none,
+          shape: const StadiumBorder(),
           textStyle: AppTextStyle.button,
         ),
       ),
@@ -120,9 +121,7 @@ abstract final class AppTheme {
           foregroundColor: primary,
           minimumSize: const Size(48, AppDimens.touchTarget),
           padding: const EdgeInsets.symmetric(horizontal: AppDimens.space12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-          ),
+          shape: const StadiumBorder(),
           textStyle: AppTextStyle.button,
         ),
       ),
@@ -159,32 +158,28 @@ abstract final class AppTheme {
         textStyle: WidgetStatePropertyAll(
           AppTextStyle.bodyLarge.copyWith(color: onSurface),
         ),
-        shape: const WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(
-              Radius.circular(AppDimens.radiusStandard),
-            ),
-          ),
-        ),
+        shape: const WidgetStatePropertyAll(StadiumBorder()),
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: AppDimens.space12),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainerLow,
+        fillColor: scheme.surfaceContainerHighest,
         isDense: false,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: AppDimens.space16,
+          horizontal: AppDimens.space20,
           vertical: AppDimens.space16,
         ),
         hintStyle: AppTextStyle.bodyLarge.copyWith(color: onSurfaceVariant),
         labelStyle: AppTextStyle.bodyLarge.copyWith(color: onSurfaceVariant),
         floatingLabelStyle: AppTextStyle.bodySmall.copyWith(color: primary),
-        border: _fieldBorder(scheme.outlineVariant),
-        enabledBorder: _fieldBorder(scheme.outlineVariant),
-        focusedBorder: _fieldBorder(primary, width: 1.5),
-        errorBorder: _fieldBorder(scheme.error),
+        // Filled fields, not outlined ones: the reference uses no borders.
+        border: _fieldBorder(Colors.transparent, width: 0),
+        enabledBorder: _fieldBorder(Colors.transparent, width: 0),
+        focusedBorder:
+            _fieldBorder(primary.withValues(alpha: 0.55), width: 1.5),
+        errorBorder: _fieldBorder(scheme.error, width: 1.5),
         focusedErrorBorder: _fieldBorder(scheme.error, width: 1.5),
       ),
       dialogTheme: DialogThemeData(
@@ -192,7 +187,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: AppDimens.elevationLevel3,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusDialog),
+          borderRadius: BorderRadius.circular(AppShape.card),
           side: outlineSide,
         ),
         titleTextStyle: AppTextStyle.title2.copyWith(color: onSurface),
@@ -306,7 +301,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: AppDimens.elevationLevel3,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusPopup),
+          borderRadius: BorderRadius.circular(AppDimens.radiusMedium),
           side: outlineSide,
         ),
         textStyle: AppTextStyle.bodyLarge.copyWith(color: onSurface),

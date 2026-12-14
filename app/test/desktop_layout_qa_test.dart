@@ -110,6 +110,10 @@ void main() {
               reason: '${themeEntry.key} ${sizeEntry.key} populated');
 
           // The editor sheet: the layout most at risk on narrow windows.
+          // The expressive header is taller, so a short window must scroll the
+          // second row into view before it can be tapped.
+          await tester.ensureVisible(find.text('Grace Hopper'));
+          await tester.pumpAndSettle();
           await tester.tap(find.text('Grace Hopper'));
           await tester.pumpAndSettle();
           final sheetException = tester.takeException();

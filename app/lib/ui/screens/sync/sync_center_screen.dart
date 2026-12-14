@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/utils/format.dart';
 import '../../../services/android_folder_backup.dart';
@@ -726,8 +727,8 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: AppTextStyle.labelMedium.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      style: AppTextStyle.groupTitle.copyWith(
+        color: Theme.of(context).colorScheme.onSurface,
       ),
     );
   }
@@ -764,7 +765,8 @@ class _StatusCard extends StatelessWidget {
     };
 
     return NexaSurface(
-      level: NexaSurfaceLevel.surface,
+      level: NexaSurfaceLevel.grouped,
+      radius: AppShape.card,
       padding: const EdgeInsets.all(AppDimens.space20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -772,13 +774,13 @@ class _StatusCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: AppDimens.iconTile,
-                height: AppDimens.iconTile,
-                decoration: BoxDecoration(
-                  color: container,
-                  borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-                ),
+              // Shape is state: a finished sync is scalloped, an idle one is a
+              // plain circle.
+              NexaStateShape(
+                active: status.tone == _SyncTone.success ||
+                    status.tone == _SyncTone.primary,
+                color: container,
+                size: AppDimens.iconTileLarge,
                 child: Icon(status.icon, color: tint),
               ),
               const SizedBox(width: AppDimens.space16),
@@ -788,7 +790,8 @@ class _StatusCard extends StatelessWidget {
                   children: [
                     Text(
                       status.title,
-                      style: AppTextStyle.titleMedium.copyWith(
+                      style: AppTextStyle.expressiveRow.copyWith(
+                        fontSize: 20,
                         color: scheme.onSurface,
                       ),
                     ),

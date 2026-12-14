@@ -125,8 +125,8 @@ void main() {
       expect(find.text('Living room PC'), findsOneWidget);
       expect(find.text('Work laptop'), findsOneWidget);
       // Sections explain the structure (section headers render uppercased).
-      expect(find.text('OTHER SESSIONS'), findsOneWidget);
-      expect(find.text('SIGN OUT'), findsOneWidget);
+      expect(find.text('Other sessions'), findsOneWidget);
+      expect(find.text('Sign out'), findsAtLeastNWidgets(1));
       expect(find.text('Sign out'), findsWidgets);
     });
 

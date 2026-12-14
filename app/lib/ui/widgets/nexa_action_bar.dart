@@ -103,7 +103,7 @@ class NexaActionBar extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.titleMedium.copyWith(
+                        style: AppTextStyle.expressiveRow.copyWith(
                           color: scheme.onSurface,
                         ),
                       ),

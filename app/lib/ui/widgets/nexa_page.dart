@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_motion.dart';
 import '../../core/design/app_typography.dart';
+import 'nexa_expressive.dart';
 import 'nexa_scroll_aware_header.dart';
 
 /// Measures the actual large-title header height from the live text scale and
@@ -55,7 +56,7 @@ double nexaHeaderContentExtent(
   final titleHeight = lineHeight(
     title,
     titleStyle ??
-        (largeTitle ? AppTextStyle.headlineSmall : AppTextStyle.title2),
+        (largeTitle ? AppTextStyle.expressiveTitle : AppTextStyle.title2),
     titleMaxLines,
   );
   var textHeight = titleHeight;
@@ -167,8 +168,8 @@ class NexaPage extends StatelessWidget {
     // with known short chrome can override this through [headerContentExtent].
     final headerExtent = headerContentExtent ??
         (leading != null
-            ? (largeTitle ? 184.0 : 192.0)
-            : (largeTitle ? 128.0 : 136.0));
+            ? (largeTitle ? 200.0 : 208.0)
+            : (largeTitle ? 148.0 : 156.0));
 
     Widget buildHeader() => NexaScrollAwareHeader(
           header: _Header(
@@ -416,8 +417,10 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // The app bar carries hierarchy through type, exactly as the reference
+    // does: one large, heavy title, then a quiet live subtitle.
     final titleStyle =
-        (largeTitle ? AppTextStyle.headlineSmall : AppTextStyle.title2)
+        (largeTitle ? AppTextStyle.expressiveTitle : AppTextStyle.title2)
             .copyWith(color: foreground);
 
     return Padding(
@@ -443,17 +446,13 @@ class _Header extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 ExcludeSemantics(
-                  child: Container(
-                    width: AppDimens.touchTarget,
-                    height: AppDimens.touchTarget,
-                    decoration: BoxDecoration(
-                      color: scheme.secondaryContainer,
-                      borderRadius:
-                          BorderRadius.circular(AppDimens.radiusMedium),
-                    ),
+                  child: NexaStateShape(
+                    active: true,
+                    color: scheme.primaryContainer,
+                    size: AppDimens.iconTile,
                     child: Icon(
                       icon ?? _iconForTitle(title),
-                      color: scheme.onSecondaryContainer,
+                      color: scheme.onPrimaryContainer,
                       size: AppDimens.iconMedium,
                     ),
                   ),

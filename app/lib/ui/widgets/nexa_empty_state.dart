@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_button.dart';
+import 'nexa_expressive.dart';
 
 /// Layered tonal artwork for empty states — no optical glass or heavy shadows.
 class _EmptyIllustration extends StatelessWidget {
@@ -18,51 +19,30 @@ class _EmptyIllustration extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // The reference empty state is one expressive shape with a quiet tonal
+    // echo behind it — no tilted cards, no decorative rotation.
     return ExcludeSemantics(
       child: SizedBox(
-        width: size + AppDimens.space20,
-        height: size + AppDimens.space20,
+        width: size + AppDimens.space28,
+        height: size + AppDimens.space28,
         child: Stack(
           alignment: Alignment.center,
           children: [
-            Positioned(
-              left: AppDimens.space2,
-              top: AppDimens.space6,
-              child: Transform.rotate(
-                angle: -0.12,
-                child: Container(
-                  width: size * 0.84,
-                  height: size * 0.84,
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainer,
-                    borderRadius: BorderRadius.circular(AppDimens.radiusMedium),
-                  ),
-                ),
+            Transform.translate(
+              offset: const Offset(AppDimens.space10, AppDimens.space8),
+              child: NexaStateShape(
+                active: true,
+                color: scheme.surfaceContainer,
+                size: size * 0.92,
+                sides: 12,
+                child: const SizedBox.shrink(),
               ),
             ),
-            Positioned(
-              right: AppDimens.space2,
-              bottom: AppDimens.space4 + AppDimens.space1,
-              child: Transform.rotate(
-                angle: 0.10,
-                child: Container(
-                  width: size * 0.84,
-                  height: size * 0.84,
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(AppDimens.radiusMedium),
-                  ),
-                ),
-              ),
-            ),
-            Container(
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
-              ),
-              child: Icon(icon, size: size * 0.45, color: accent),
+            NexaStateShape(
+              active: true,
+              color: scheme.primaryContainer,
+              size: size,
+              child: Icon(icon, size: size * 0.42, color: accent),
             ),
           ],
         ),
@@ -117,7 +97,7 @@ class NexaEmptyState extends StatelessWidget {
           Text(
             title,
             textAlign: TextAlign.center,
-            style: AppTextStyle.headlineSmall.copyWith(color: scheme.onSurface),
+            style: AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
           ),
           if (hint != null) ...[
             const SizedBox(height: AppDimens.space4),

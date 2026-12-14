@@ -3,16 +3,21 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_motion.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import '../../core/models/file_entry.dart';
+import '../../core/utils/file_kind.dart';
 import '../../core/utils/format.dart';
+import 'nexa_expressive.dart';
 import 'nexa_file_glyph.dart';
 import 'nexa_thumb_type_badge.dart';
 
 /// Continuous file row and media-library grid item.
 ///
-/// The row uses a single divider, a strong filename and quiet metadata. The
-/// grid item is a preview with the name underneath — never a dashboard card.
+/// The row leads with a tonal icon badge, states the filename in the expressive
+/// row face, and keeps metadata quiet. The grid item is a preview with the name
+/// underneath — never a dashboard card. Selection is a shape state: the badge
+/// becomes scalloped and the tile fills with the primary container.
 class NexaFileTile extends StatelessWidget {
   final FileEntry entry;
   final ValueChanged<FileEntry>? onTap;
@@ -63,7 +68,8 @@ class NexaFileTile extends StatelessWidget {
           ? 'Toggles selection'
           : 'Opens ${entry.isFolder ? 'folder' : 'file'}. Long press and drag to select several.',
       child: Material(
-        color: selected ? scheme.primaryContainer : Colors.transparent,
+        color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap == null ? null : () => onTap!(entry),
           onLongPress: onLongPress,
@@ -79,7 +85,7 @@ class NexaFileTile extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppDimens.rowInset,
-              vertical: AppDimens.space10,
+              vertical: AppDimens.space12,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -95,17 +101,21 @@ class NexaFileTile extends StatelessWidget {
                         entry.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.rowTitle.copyWith(
-                          color: scheme.onSurface,
+                        style: AppTextStyle.expressiveRow.copyWith(
+                          color: selected
+                              ? scheme.onPrimaryContainer
+                              : scheme.onSurface,
                         ),
                       ),
-                      const SizedBox(height: AppDimens.space4),
+                      const SizedBox(height: AppDimens.space2),
                       Text(
                         details,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.bodySmall.copyWith(
-                          color: scheme.onSurfaceVariant,
+                          color: selected
+                              ? scheme.onPrimaryContainer.withValues(alpha: 0.8)
+                              : scheme.onSurfaceVariant,
                         ),
                       ),
                     ],
@@ -138,13 +148,21 @@ class NexaFileTile extends StatelessWidget {
             selected: selected,
             onTap: onSelectToggle!,
           ),
-          const SizedBox(width: AppDimens.space4),
-          _FileLeading(entry: entry, thumbnail: thumbnail),
+          const SizedBox(width: AppDimens.space2),
+          _FileLeading(entry: entry, thumbnail: thumbnail, selected: selected),
         ],
       );
     }
     if (selecting) return _SelectionBadge(selected: selected);
-    return _FileLeading(entry: entry, thumbnail: thumbnail);
+    return _FileLeading(entry: entry, thumbnail: thumbnail, selected: selected);
+  }
+
+  static NexaTone _toneFor(FileEntry entry) {
+    if (entry.isFolder) return NexaTone.secondary;
+    if (entry.category == Category.image || entry.category == Category.video) {
+      return NexaTone.tertiary;
+    }
+    return NexaTone.neutral;
   }
 
   static String _metadata(BuildContext context, FileEntry entry) {
@@ -165,8 +183,13 @@ class NexaFileTile extends StatelessWidget {
 class _FileLeading extends StatelessWidget {
   final FileEntry entry;
   final Uint8List? thumbnail;
+  final bool selected;
 
-  const _FileLeading({required this.entry, this.thumbnail});
+  const _FileLeading({
+    required this.entry,
+    this.thumbnail,
+    this.selected = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -184,13 +207,13 @@ class _FileLeading extends StatelessWidget {
           cacheWidth:
               (AppDimens.iconTile * MediaQuery.devicePixelRatioOf(context))
                   .round(),
-          errorBuilder: (_, __, ___) => _glyph(context),
+          errorBuilder: (_, __, ___) => _badge(context),
         ),
       );
     } else {
-      artwork = _glyph(context);
+      artwork = _badge(context);
     }
-    // Crossfade between the glyph placeholder and the loaded preview so a
+    // Crossfade between the badge placeholder and the loaded preview so a
     // lazily loaded thumbnail appears smoothly instead of popping in.
     final content = AnimatedSwitcher(
       duration: AppMotion.fast,
@@ -198,8 +221,6 @@ class _FileLeading extends StatelessWidget {
       switchOutCurve: AppMotion.exit,
       child: artwork,
     );
-    // A loaded preview replaces the type glyph, so mark the media kind on
-    // the preview to keep the type visible without the file extension.
     if (thumbnail != null) {
       return SizedBox(
         width: AppDimens.iconTile,
@@ -219,15 +240,24 @@ class _FileLeading extends StatelessWidget {
     return content;
   }
 
-  Widget _glyph(BuildContext context) => SizedBox(
-        width: AppDimens.iconTile,
-        height: AppDimens.iconTile,
-        child: Center(
-          child: entry.isFolder
-              ? const NexaFileGlyph.folder(size: 36)
-              : NexaFileGlyph(name: entry.name, type: entry.type, size: 36),
-        ),
+  Widget _badge(BuildContext context) => NexaIconBadge(
+        icon: entry.isFolder ? Icons.folder_rounded : _iconFor(entry.category),
+        tone: NexaFileTile._toneFor(entry),
+        active: selected,
+        semanticLabel: entry.isFolder ? 'Folder' : 'File',
       );
+
+  static IconData _iconFor(Category category) => switch (category) {
+        Category.folder => Icons.folder_rounded,
+        Category.image => Icons.image_rounded,
+        Category.video => Icons.movie_rounded,
+        Category.audio => Icons.graphic_eq_rounded,
+        Category.pdf => Icons.picture_as_pdf_rounded,
+        Category.document => Icons.description_rounded,
+        Category.archive => Icons.folder_zip_rounded,
+        Category.text => Icons.article_rounded,
+        Category.unknown => Icons.insert_drive_file_rounded,
+      };
 }
 
 class _SelectionBadge extends StatelessWidget {
@@ -241,10 +271,15 @@ class _SelectionBadge extends StatelessWidget {
     return SizedBox(
       width: AppDimens.iconMedium,
       height: AppDimens.iconMedium,
-      child: Icon(
-        selected ? Icons.check_circle_rounded : Icons.circle_outlined,
-        color: selected ? scheme.primary : scheme.onSurfaceVariant,
-        size: AppDimens.iconMedium,
+      child: ExcludeSemantics(
+        child: NexaStateShape(
+          active: selected,
+          color: selected ? scheme.primary : scheme.surfaceContainerHighest,
+          size: AppDimens.iconMedium,
+          child: selected
+              ? Icon(Icons.check_rounded, size: 14, color: scheme.onPrimary)
+              : const SizedBox.shrink(),
+        ),
       ),
     );
   }
@@ -282,6 +317,10 @@ class _SelectionToggle extends StatelessWidget {
 }
 
 /// Grid tile for the Files library view.
+///
+/// Media gets a large, cropped preview; folders get a tonal identity block with
+/// their glyph; documents get a quiet tonal sheet. Selection fills the artwork
+/// and shows a scalloped check, so the state is unmistakable in both themes.
 class NexaFileGridTile extends StatelessWidget {
   final FileEntry entry;
   final ValueChanged<FileEntry>? onTap;
@@ -333,21 +372,16 @@ class NexaFileGridTile extends StatelessWidget {
               onHoverExit?.call();
             }
           },
+          borderRadius: BorderRadius.circular(AppShape.control),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              // Dense grids can make a cell narrower than its text block is
-              // tall. Let the square artwork give up height first so the name
-              // and metadata always fit inside the cell. A scroll view gives
-              // unbounded height, where flex children are not allowed.
               final artwork = AspectRatio(
                 aspectRatio: 1,
                 child: Stack(
                   children: [
                     Positioned.fill(
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(
-                          AppDimens.radiusStandard,
-                        ),
+                        borderRadius: BorderRadius.circular(AppShape.control),
                         child: AnimatedSwitcher(
                           duration: AppMotion.fast,
                           switchInCurve: AppMotion.enter,
@@ -370,24 +404,20 @@ class NexaFileGridTile extends StatelessWidget {
                         child: IgnorePointer(
                           child: Container(
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                AppDimens.radiusStandard,
-                              ),
-                              border: Border.all(
-                                color: scheme.primary,
-                                width: AppDimens.space1,
-                              ),
+                              color: scheme.primary.withValues(alpha: 0.18),
+                              borderRadius:
+                                  BorderRadius.circular(AppShape.control),
                             ),
                           ),
                         ),
                       ),
                     if (hasPreview)
                       Positioned(
-                        top: AppDimens.space4,
-                        left: AppDimens.space4,
+                        top: AppDimens.space6,
+                        left: AppDimens.space6,
                         child: NexaThumbTypeBadge(entry: entry),
                       ),
-                    if (selecting)
+                    if (selecting || selected)
                       Positioned(
                         top: AppDimens.space6,
                         right: AppDimens.space6,
@@ -403,13 +433,15 @@ class NexaFileGridTile extends StatelessWidget {
                     boundedHeight ? MainAxisSize.max : MainAxisSize.min,
                 children: [
                   if (boundedHeight) Expanded(child: artwork) else artwork,
-                  const SizedBox(height: AppDimens.space10),
+                  const SizedBox(height: AppDimens.space8),
                   Text(
                     entry.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style:
-                        AppTextStyle.callout.copyWith(color: scheme.onSurface),
+                    style: AppTextStyle.expressiveRow.copyWith(
+                      fontSize: 14,
+                      color: scheme.onSurface,
+                    ),
                   ),
                   const SizedBox(height: AppDimens.space2),
                   Text(
@@ -431,15 +463,22 @@ class NexaFileGridTile extends StatelessWidget {
 
   Widget _previewArtwork(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final tone = NexaFileTile._toneFor(entry);
+    final colors = nexaToneColors(tone, scheme);
+    // Folders and documents get a tonal block, never a bordered empty square.
     return ColoredBox(
-      color: scheme.surface,
+      color: colors.container,
       child: Center(
         child: entry.isFolder
-            ? NexaFileGlyph.folder(size: AppDimens.iconTile)
+            ? Icon(
+                Icons.folder_rounded,
+                size: AppDimens.iconHero,
+                color: colors.content,
+              )
             : NexaFileGlyph(
                 name: entry.name,
                 type: entry.type,
-                size: AppDimens.iconTile,
+                size: AppDimens.iconHero,
               ),
       ),
     );

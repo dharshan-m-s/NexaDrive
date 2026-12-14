@@ -249,17 +249,12 @@ class _HomeScreenState extends State<HomeScreen> {
               NexaStateSwitcher(
                 stateKey: ValueKey(_heroState),
                 child: storage != null
-                    ? NexaSurface(
-                        level: NexaSurfaceLevel.grouped,
-                        radius: AppShape.card,
-                        padding: const EdgeInsets.all(AppDimens.space16),
-                        child: _StorageHero(
-                          storage: storage,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  StorageInsightsScreen(api: widget.api),
-                            ),
+                    ? _StorageHero(
+                        storage: storage,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                StorageInsightsScreen(api: widget.api),
                           ),
                         ),
                       )
@@ -278,11 +273,11 @@ class _HomeScreenState extends State<HomeScreen> {
                             onRetry: load,
                           ),
               ),
-              // --------------------------------- quick actions (focus blocks)
+              // ------------------------------ quick actions (expressive row)
               const SizedBox(height: AppDimens.space24),
               const _SectionHeader('Quick actions'),
-              const SizedBox(height: AppDimens.space12),
-              _QuickActionsGrid(
+              const SizedBox(height: AppDimens.space8),
+              _QuickActions(
                 onNavigate: widget.onNavigate,
                 onFilesIntent: widget.onFilesIntent,
               ),
@@ -378,7 +373,7 @@ class _StorageHero extends StatelessWidget {
     final usedBytes = storage.usedBytes;
     final quotaBytes = storage.quotaBytes;
     final hasQuota = quotaBytes != null;
-    final (value, _) = _decompose(usedBytes);
+    final (value, unit) = _decompose(usedBytes);
 
     final secondary = hasQuota ? 'of ${Format.bytes(quotaBytes)} used' : null;
     final detail = hasQuota
@@ -387,13 +382,14 @@ class _StorageHero extends StatelessWidget {
         : 'Unlimited storage · ${Format.count(storage.fileCount, 'file')}';
 
     return NexaHero(
-      label: 'Storage',
+      label: 'Storage used',
       value: value,
+      unit: unit,
       secondary: secondary,
       detail: detail,
       fraction: hasQuota ? storage.usageFraction : 0,
       onTap: onTap,
-      actionLabel: 'INSIGHTS',
+      actionLabel: 'Insights',
     );
   }
 }
@@ -413,12 +409,15 @@ class _StorageHero extends StatelessWidget {
   return (n.toStringAsFixed(digits), units[i]);
 }
 
-/// Quick actions as a calm 2×2 gallery, matching the visual rhythm of a photo
-/// library rather than a list of settings rows.
-class _QuickActionsGrid extends StatelessWidget {
+/// Quick actions as one grouped surface of four round expressive actions.
+///
+/// This is the ii-tools controls row: a state shape, an icon and a short label.
+/// The shape is a circle at rest; the action it starts is signalled by the
+/// tonal family, not by a separate card per action.
+class _QuickActions extends StatelessWidget {
   final ValueChanged<int> onNavigate;
   final ValueChanged<FilesIntent>? onFilesIntent;
-  const _QuickActionsGrid({required this.onNavigate, this.onFilesIntent});
+  const _QuickActions({required this.onNavigate, this.onFilesIntent});
 
   /// Falls back to plain navigation if no intent handler was supplied.
   void _request(FilesIntent intent) {
@@ -462,35 +461,83 @@ class _QuickActionsGrid extends StatelessWidget {
       ),
     ];
 
-    final blocks = [
-      for (final item in items)
-        NexaToolBlock(
-          icon: item.icon,
-          title: item.title,
-          subtitle: item.subtitle,
-          tone: item.tone,
-          onTap: item.onTap,
-        ),
-    ];
+    return NexaSurface(
+      level: NexaSurfaceLevel.grouped,
+      radius: AppShape.group,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.space8,
+        vertical: AppDimens.space12,
+      ),
+      child: Row(
+        children: [
+          for (final item in items)
+            Expanded(
+              child: _RoundAction(
+                icon: item.icon,
+                label: item.title,
+                tone: item.tone,
+                onTap: item.onTap,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
-    // One cohesive surface with rounded joints, not four separate cards.
-    return NexaCardGroup(
-      children: [
-        Row(
-          children: [
-            Expanded(child: blocks[0]),
-            const SizedBox(width: 3),
-            Expanded(child: blocks[1]),
-          ],
+/// A round tonal action with its label underneath.
+class _RoundAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final NexaTone tone;
+  final VoidCallback onTap;
+
+  const _RoundAction({
+    required this.icon,
+    required this.label,
+    required this.tone,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = nexaToneColors(tone, scheme);
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppShape.control),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppDimens.space6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              NexaStateShape(
+                active: false,
+                color: colors.container,
+                size: AppDimens.touchTargetLarge,
+                child: Icon(
+                  icon,
+                  size: AppDimens.iconMedium,
+                  color: colors.content,
+                ),
+              ),
+              const SizedBox(height: AppDimens.space8),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: AppTextStyle.chipLabel.copyWith(
+                  color: scheme.onSurface,
+                ),
+              ),
+            ],
+          ),
         ),
-        Row(
-          children: [
-            Expanded(child: blocks[2]),
-            const SizedBox(width: 3),
-            Expanded(child: blocks[3]),
-          ],
-        ),
-      ],
+      ),
     );
   }
 }

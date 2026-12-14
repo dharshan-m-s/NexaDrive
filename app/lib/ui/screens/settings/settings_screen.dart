@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_motion.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../services/api.dart';
 import '../../../services/app_lock.dart';
@@ -15,11 +16,11 @@ import '../../../services/session.dart';
 import 'security_screen.dart';
 import 'storage_cache_screen.dart';
 import '../../../update/update_controller.dart';
+import '../../widgets/nexa_expressive.dart';
 import '../../widgets/nexa_grouped_list.dart';
 import '../../widgets/nexa_list_tile.dart';
 import '../../widgets/nexa_page.dart';
 import '../../widgets/nexa_sheet.dart';
-import '../../widgets/nexa_surface.dart';
 import '../admin/audit_log_screen.dart';
 import '../admin/users_screen.dart';
 import 'update_center_screen.dart';
@@ -291,66 +292,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          NexaSurface(
-            level: NexaSurfaceLevel.surface,
-            radius: AppDimens.radiusCard,
-            padding: const EdgeInsets.all(AppDimens.space16),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: AppDimens.space28,
-                  backgroundColor: scheme.primaryContainer,
-                  foregroundColor: scheme.onPrimaryContainer,
-                  child: Text(_initial, style: AppTextStyle.titleLarge),
-                ),
-                const SizedBox(width: AppDimens.space16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        session.displayName ?? session.username ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.titleMedium.copyWith(
-                          color: scheme.onSurface,
-                        ),
+          // Account hero: the tonal card the reference uses for the identity
+          // of the current device or account.
+          Material(
+            color: scheme.primaryContainer,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppShape.card),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppDimens.space20),
+              child: Row(
+                children: [
+                  NexaStateShape(
+                    active: true,
+                    color: scheme.surfaceContainerHigh,
+                    size: AppDimens.iconTileLarge,
+                    sides: 12,
+                    child: Text(
+                      _initial,
+                      style: AppTextStyle.expressiveRow.copyWith(
+                        fontSize: 20,
+                        color: scheme.onSurface,
                       ),
-                      const SizedBox(height: AppDimens.space4),
-                      Text(
-                        session.username ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.bodySmall.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: AppDimens.space8),
-                      Chip(
-                        avatar: IconTheme(
-                          data: IconThemeData(
-                            color: scheme.onSecondaryContainer,
-                            size: AppDimens.iconSmall,
-                          ),
-                          child: Icon(
-                            isAdmin
-                                ? Icons.admin_panel_settings_outlined
-                                : Icons.verified_user_outlined,
-                          ),
-                        ),
-                        label: Text(isAdmin ? 'Administrator' : 'Member'),
-                        backgroundColor: scheme.secondaryContainer,
-                        labelStyle: AppTextStyle.labelSmall.copyWith(
-                          color: scheme.onSecondaryContainer,
-                        ),
-                        side: BorderSide.none,
-                        shape: const StadiumBorder(),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: AppDimens.space16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          session.displayName ?? session.username ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.expressiveTitle.copyWith(
+                            fontSize: 24,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+                        const SizedBox(height: AppDimens.space2),
+                        Text(
+                          session.username ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.bodyMedium.copyWith(
+                            color: scheme.onPrimaryContainer.withValues(
+                              alpha: 0.78,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppDimens.space10),
+                        NexaTonalPill(
+                          isAdmin ? 'Administrator' : 'Member',
+                          icon: isAdmin
+                              ? Icons.admin_panel_settings_outlined
+                              : Icons.verified_user_outlined,
+                          tone:
+                              isAdmin ? NexaTone.tertiary : NexaTone.secondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: AppDimens.space24),

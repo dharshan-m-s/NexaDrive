@@ -7,13 +7,55 @@ import 'package:flutter/material.dart';
 /// hierarchy comes from tighter display tracking, heavier headings, generous
 /// leading for body copy and a clear separation between filename and metadata.
 abstract final class AppTextStyle {
+  // ------------------------------------------- Material 3 Expressive voices
+  /// The page title of the ii-tools app bar: large, tight and heavy.
+  static const TextStyle expressiveTitle = TextStyle(
+    fontSize: 30,
+    height: 34 / 30,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.9,
+  );
+
+  /// A section title that carries its own weight ("Quick actions").
+  static const TextStyle groupTitle = TextStyle(
+    fontSize: 22,
+    height: 28 / 22,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.5,
+  );
+
+  /// The one number a card is about, set as tall expressive digits.
+  static const TextStyle expressiveMetric = TextStyle(
+    fontSize: 44,
+    height: 46 / 44,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -1.8,
+    fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+  );
+
+  /// A small bold caption over a value, in capitals (ii-tools `Caption`).
+  static const TextStyle expressiveCaption = TextStyle(
+    fontSize: 11,
+    height: 15 / 11,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 0.9,
+  );
+
+  /// The row title of a grouped list (ii-tools `ToolRow`).
+  static const TextStyle expressiveRow = TextStyle(
+    fontSize: 16,
+    height: 21 / 16,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.1,
+  );
+
   // ------------------------------------------------------- display / hero
   /// Editorial display type. Large text is tightened; small text stays open.
   static const TextStyle display = TextStyle(
     fontSize: 42,
     height: 46 / 42,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -1.2,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -1.4,
   );
 
   static const TextStyle largeTitle = display;
@@ -45,8 +87,8 @@ abstract final class AppTextStyle {
   static const TextStyle title1 = TextStyle(
     fontSize: 30,
     height: 36 / 30,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -0.6,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.8,
   );
 
   static const TextStyle title2 = TextStyle(

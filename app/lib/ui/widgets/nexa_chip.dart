@@ -159,19 +159,19 @@ class NexaSectionHeader extends StatelessWidget {
       padding: padding ??
           const EdgeInsets.fromLTRB(
             AppDimens.space4,
-            AppDimens.space12,
+            AppDimens.space20,
             AppDimens.space4,
-            AppDimens.space8,
+            AppDimens.space10,
           ),
       child: Row(
         children: [
           Expanded(
             child: Text(
-              title.toUpperCase(),
+              title,
               style: style ??
-                  AppTextStyle.labelMedium.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  // The reference uses the expressive title face for section
+                  // headings, not a grey micro-label.
+                  AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
             ),
           ),
           if (trailing != null)
@@ -180,11 +180,14 @@ class NexaSectionHeader extends StatelessWidget {
             TextButton(
               onPressed: onAction,
               style: TextButton.styleFrom(
-                foregroundColor: scheme.primary,
-                minimumSize: const Size(48, AppDimens.touchTarget),
+                foregroundColor: scheme.onSecondaryContainer,
+                backgroundColor: scheme.secondaryContainer,
+                minimumSize: const Size(44, 36),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimens.space12,
+                  horizontal: AppDimens.space16,
                 ),
+                shape: const StadiumBorder(),
+                textStyle: AppTextStyle.chipLabel,
               ),
               child: Text(actionLabel!),
             ),

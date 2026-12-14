@@ -324,48 +324,50 @@ class _SharedScreenState extends State<SharedScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppDimens.rowInset,
-              AppDimens.space8,
+              AppDimens.rowInset + AppDimens.space4,
+              AppDimens.space12,
               AppDimens.rowInset,
               AppDimens.space12,
             ),
             child: Text(
-              (_mine ? 'Shared by you' : 'Shared with you').toUpperCase(),
-              style: AppTextStyle.sectionHeader.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              _mine ? 'Shared by you' : 'Shared with you',
+              style: AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
             ),
           ),
-          for (var i = 0; i < items.length; i++) ...[
-            NexaSharedTile(
-              name: _displayName(items[i]),
-              path: items[i]['path']?.toString() ?? '',
-              isFolder: FileEntry.kindOf(items[i]) == 'folder',
-              person: _mine
-                  ? items[i]['recipient']?.toString()
-                  : (items[i]['owner'] ?? items[i]['owner_username'])
-                      ?.toString(),
-              subtitle: _shareSubtitle(items[i]),
-              loading: _openingShareId == items[i]['id']?.toString() && !_mine,
-              trailing: IconButton(
-                tooltip: _mine ? 'Stop sharing' : 'Remove from Shared with me',
-                onPressed: _mine
-                    ? () => _deleteShare(items[i])
-                    : () => _leaveShare(items[i]),
-                icon: Icon(Icons.link_off_rounded, color: scheme.error),
-              ),
-              onTap: _mine ? null : () => _openShare(items[i]),
+          // One grouped surface with rounded joints instead of a divided table.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppDimens.rowInset),
+            child: NexaCardGroup(
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  Material(
+                    color: scheme.surfaceContainerLow,
+                    child: NexaSharedTile(
+                      name: _displayName(items[i]),
+                      path: items[i]['path']?.toString() ?? '',
+                      isFolder: FileEntry.kindOf(items[i]) == 'folder',
+                      person: _mine
+                          ? items[i]['recipient']?.toString()
+                          : (items[i]['owner'] ?? items[i]['owner_username'])
+                              ?.toString(),
+                      subtitle: _shareSubtitle(items[i]),
+                      loading: _openingShareId == items[i]['id']?.toString() &&
+                          !_mine,
+                      trailing: IconButton(
+                        tooltip: _mine
+                            ? 'Stop sharing'
+                            : 'Remove from Shared with me',
+                        onPressed: _mine
+                            ? () => _deleteShare(items[i])
+                            : () => _leaveShare(items[i]),
+                        icon: Icon(Icons.link_off_rounded, color: scheme.error),
+                      ),
+                      onTap: _mine ? null : () => _openShare(items[i]),
+                    ),
+                  ),
+              ],
             ),
-            if (i < items.length - 1)
-              Divider(
-                height: 1,
-                indent: AppDimens.rowInset +
-                    AppDimens.iconTileLarge +
-                    AppDimens.space16,
-                endIndent: AppDimens.rowInset,
-                color: scheme.outlineVariant,
-              ),
-          ],
+          ),
         ],
       ),
     );

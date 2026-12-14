@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_motion.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
+import '../widgets/nexa_expressive.dart';
 
-/// Desktop navigation — a Material 3 persistent rail.
+/// Desktop navigation — an ii-tools style grouped rail.
 ///
-/// Primary destinations use a `secondaryContainer` selected indicator and
-/// Material state layers; utility actions sit in a quieter group below.
+/// The rail is a pane (`surfaceContainerLow`). Primary destinations share one
+/// grouped shape with 3 dp joints; utilities get their own quieter group; the
+/// settings row sits at the bottom, where the reference keeps it. Selection
+/// fills the row with the primary container and the row's badge becomes the
+/// scalloped state shape.
 class SideNavigation extends StatelessWidget {
   final int index;
   final ValueChanged<int> onSelected;
@@ -29,130 +34,229 @@ class SideNavigation extends StatelessWidget {
 
     return SizedBox(
       width: AppDimens.navRailWidth,
-      child: Container(
+      child: ColoredBox(
         color: scheme.surfaceContainerLow,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppDimens.space20,
-                AppDimens.space24,
-                AppDimens.space20,
-                AppDimens.space20,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: scheme.primaryContainer,
-                      borderRadius:
-                          BorderRadius.circular(AppDimens.radiusMedium),
-                    ),
-                    child: Icon(
-                      Icons.cloud_rounded,
-                      color: scheme.onPrimaryContainer,
-                      size: AppDimens.iconMedium,
-                    ),
+        child: SafeArea(
+          right: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _BrandHeader(),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimens.space12,
+                    0,
+                    AppDimens.space12,
+                    AppDimens.space12,
                   ),
-                  const SizedBox(width: AppDimens.space12),
-                  Expanded(
-                    child: Text(
-                      'NexaDrive',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.titleMedium.copyWith(
-                        color: scheme.onSurface,
-                      ),
+                  children: [
+                    const _RailLabel('Library'),
+                    _RailGroup(
+                      children: [
+                        SideNavItem(
+                          icon: Icons.home_outlined,
+                          selectedIcon: Icons.home_rounded,
+                          label: 'Home',
+                          selected: index == 0,
+                          onTap: () => onSelected(0),
+                        ),
+                        SideNavItem(
+                          icon: Icons.folder_outlined,
+                          selectedIcon: Icons.folder_rounded,
+                          label: 'My files',
+                          selected: index == 1,
+                          onTap: () => onSelected(1),
+                        ),
+                        SideNavItem(
+                          icon: Icons.people_outline_rounded,
+                          selectedIcon: Icons.people_rounded,
+                          label: 'Shared',
+                          selected: index == 2,
+                          onTap: () => onSelected(2),
+                        ),
+                        SideNavItem(
+                          icon: Icons.photo_library_outlined,
+                          selectedIcon: Icons.photo_library_rounded,
+                          label: 'Photos',
+                          selected: index == 3,
+                          onTap: () => onSelected(3),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimens.space12,
+                    const _RailLabel('Housekeeping'),
+                    _RailGroup(
+                      children: [
+                        SideNavItem(
+                          icon: Icons.delete_outline_rounded,
+                          selectedIcon: Icons.delete_rounded,
+                          label: 'Trash',
+                          selected: index == 4,
+                          onTap: () => onSelected(4),
+                        ),
+                        SideNavItem(
+                          icon: Icons.cloud_upload_outlined,
+                          selectedIcon: Icons.cloud_upload_rounded,
+                          label: 'Transfers',
+                          selected: false,
+                          onTap: onTransfers,
+                        ),
+                        SideNavItem(
+                          icon: Icons.sync_rounded,
+                          selectedIcon: Icons.sync_rounded,
+                          label: 'Sync center',
+                          selected: false,
+                          onTap: onSync,
+                        ),
+                        SideNavItem(
+                          icon: Icons.notifications_outlined,
+                          selectedIcon: Icons.notifications_rounded,
+                          label: 'Notifications',
+                          selected: false,
+                          onTap: onNotifications,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                children: [
-                  SideNavItem(
-                    icon: Icons.home_outlined,
-                    selectedIcon: Icons.home_rounded,
-                    label: 'Home',
-                    selected: index == 0,
-                    onTap: () => onSelected(0),
-                  ),
-                  SideNavItem(
-                    icon: Icons.folder_outlined,
-                    selectedIcon: Icons.folder_rounded,
-                    label: 'My files',
-                    selected: index == 1,
-                    onTap: () => onSelected(1),
-                  ),
-                  SideNavItem(
-                    icon: Icons.people_outline_rounded,
-                    selectedIcon: Icons.people_rounded,
-                    label: 'Shared',
-                    selected: index == 2,
-                    onTap: () => onSelected(2),
-                  ),
-                  SideNavItem(
-                    icon: Icons.photo_library_outlined,
-                    selectedIcon: Icons.photo_library_rounded,
-                    label: 'Photos',
-                    selected: index == 3,
-                    onTap: () => onSelected(3),
-                  ),
-                  SideNavItem(
-                    icon: Icons.delete_outline_rounded,
-                    selectedIcon: Icons.delete_rounded,
-                    label: 'Trash',
-                    selected: index == 4,
-                    onTap: () => onSelected(4),
-                  ),
-                  const SizedBox(height: AppDimens.space12),
-                  _UtilityNavItem(
-                    icon: Icons.cloud_upload_outlined,
-                    label: 'Transfers',
-                    onTap: onTransfers,
-                  ),
-                  _UtilityNavItem(
-                    icon: Icons.sync_rounded,
-                    label: 'Sync center',
-                    onTap: onSync,
-                  ),
-                  _UtilityNavItem(
-                    icon: Icons.notifications_outlined,
-                    label: 'Notifications',
-                    onTap: onNotifications,
-                  ),
-                ],
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppDimens.space12,
-                AppDimens.space8,
-                AppDimens.space12,
-                AppDimens.space16,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimens.space12,
+                  0,
+                  AppDimens.space12,
+                  AppDimens.space16,
+                ),
+                child: _RailGroup(
+                  children: [
+                    SideNavItem(
+                      icon: Icons.settings_outlined,
+                      selectedIcon: Icons.settings_rounded,
+                      label: 'Settings',
+                      selected: index == 5,
+                      onTap: () => onSelected(5),
+                    ),
+                  ],
+                ),
               ),
-              child: SideNavItem(
-                icon: Icons.settings_outlined,
-                selectedIcon: Icons.settings_rounded,
-                label: 'Settings',
-                selected: index == 5,
-                onTap: () => onSelected(5),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// A single rail row with a Material 3 selected indicator.
+class _BrandHeader extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.space20,
+        AppDimens.space24,
+        AppDimens.space20,
+        AppDimens.space20,
+      ),
+      child: Row(
+        children: [
+          NexaStateShape(
+            active: true,
+            color: scheme.primaryContainer,
+            size: AppDimens.iconTile,
+            sides: 12,
+            child: Icon(
+              Icons.cloud_rounded,
+              color: scheme.onPrimaryContainer,
+              size: AppDimens.iconMedium,
+            ),
+          ),
+          const SizedBox(width: AppDimens.space12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'NexaDrive',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.expressiveRow.copyWith(
+                    color: scheme.onSurface,
+                  ),
+                ),
+                Text(
+                  'Private cloud',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.bodySmall.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RailLabel extends StatelessWidget {
+  final String text;
+  const _RailLabel(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.space12,
+        AppDimens.space12,
+        AppDimens.space12,
+        AppDimens.space8,
+      ),
+      child: Text(
+        text.toUpperCase(),
+        style: AppTextStyle.expressiveCaption.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+class _RailGroup extends StatelessWidget {
+  final List<Widget> children;
+  const _RailGroup({required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppShape.group),
+      child: ColoredBox(
+        color: scheme.surfaceContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Column(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) const SizedBox(height: 3),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppShape.join),
+                  child: children[i],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A single rail row. Selection is carried by the tonal fill and the shape of
+/// its badge, not by a line or an underline.
 class SideNavItem extends StatelessWidget {
   final IconData icon;
   final IconData? selectedIcon;
@@ -172,30 +276,33 @@ class SideNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final active = scheme.onSecondaryContainer;
+    final fill =
+        selected ? scheme.primaryContainer : scheme.surfaceContainerLow;
+    final content = selected ? scheme.onPrimaryContainer : scheme.onSurface;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppDimens.space2),
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
       child: Material(
-        color: selected ? scheme.secondaryContainer : Colors.transparent,
+        color: fill,
         surfaceTintColor: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+          hoverColor: scheme.primary.withValues(alpha: 0.07),
           child: AnimatedContainer(
             duration: AppMotion.resolve(context, AppMotion.fast),
-            height: AppDimens.touchTarget,
+            curve: AppMotion.curveFor(context, AppMotion.standard),
+            height: 52,
             padding: const EdgeInsets.symmetric(
-              horizontal: AppDimens.space16,
+              horizontal: AppDimens.space12,
             ),
             child: Row(
               children: [
                 Icon(
                   selected ? (selectedIcon ?? icon) : icon,
                   size: AppDimens.iconMedium,
-                  color: selected ? active : scheme.onSurfaceVariant,
+                  color: content,
                 ),
                 const SizedBox(width: AppDimens.space12),
                 Expanded(
@@ -203,62 +310,18 @@ class SideNavItem extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.labelLarge.copyWith(
-                      color: selected ? active : scheme.onSurface,
+                    style: AppTextStyle.expressiveRow.copyWith(
+                      color: content,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _UtilityNavItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _UtilityNavItem({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppDimens.space2),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-          child: SizedBox(
-            height: AppDimens.touchTarget,
-            child: Row(
-              children: [
-                const SizedBox(width: AppDimens.space16),
-                Icon(
-                  icon,
-                  size: AppDimens.iconMedium,
-                  color: scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: AppDimens.space12),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.labelLarge.copyWith(
-                      color: scheme.onSurface,
-                    ),
+                if (selected)
+                  Icon(
+                    Icons.circle,
+                    size: 8,
+                    color: content.withValues(alpha: 0.55),
                   ),
-                ),
               ],
             ),
           ),

@@ -3,6 +3,7 @@ import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_motion.dart';
 import '../../core/design/app_typography.dart';
+import 'nexa_expressive.dart';
 import 'nexa_motion.dart';
 import 'nexa_surface.dart';
 
@@ -134,13 +135,10 @@ class NexaSheetHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: AppDimens.touchTarget,
-            height: AppDimens.touchTarget,
-            decoration: BoxDecoration(
-              color: scheme.primaryContainer,
-              borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-            ),
+          NexaStateShape(
+            active: true,
+            color: scheme.primaryContainer,
+            size: AppDimens.iconTile,
             child: Icon(
               icon ?? _iconForTitle(title),
               size: AppDimens.iconMedium,
@@ -156,7 +154,8 @@ class NexaSheetHeader extends StatelessWidget {
                   title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.titleMedium.copyWith(
+                  style: AppTextStyle.expressiveRow.copyWith(
+                    fontSize: 20,
                     color: scheme.onSurface,
                   ),
                 ),

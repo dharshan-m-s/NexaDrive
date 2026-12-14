@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_typography.dart';
+import 'nexa_expressive.dart';
 
 /// Standard Material 3 list row with leading icon, title, subtitle, trailing.
 class NexaListTile extends StatelessWidget {
@@ -42,6 +43,25 @@ class NexaListTile extends StatelessWidget {
     this.minHeight,
   });
 
+  static NexaTone _semanticTone(IconData? icon) {
+    if (icon == Icons.notifications_outlined ||
+        icon == Icons.notifications_rounded ||
+        icon == Icons.schedule_rounded) {
+      return NexaTone.tertiary;
+    }
+    if (icon == Icons.delete_outline_rounded ||
+        icon == Icons.delete_rounded ||
+        icon == Icons.logout_rounded) {
+      return NexaTone.error;
+    }
+    if (icon == Icons.check_circle_outline_rounded ||
+        icon == Icons.verified_user_outlined ||
+        icon == Icons.lock_outline_rounded) {
+      return NexaTone.primary;
+    }
+    return NexaTone.secondary;
+  }
+
   static Color _semanticTint(
     IconData? icon,
     Color fallback,
@@ -78,23 +98,37 @@ class NexaListTile extends StatelessWidget {
 
     Widget? leadingWidget = leading;
     if (leadingWidget == null && resolvedIcon != null) {
-      final tint = leadingIconColor ??
-          _semanticTint(resolvedIcon, scheme.primary, brightness);
-      final background = leadingBackgroundColor ??
-          tint.withValues(alpha: brightness == Brightness.dark ? 0.20 : 0.12);
-      leadingWidget = Container(
-        width: AppDimens.iconTileLarge,
-        height: AppDimens.iconTileLarge,
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
-        ),
-        child: Icon(
-          resolvedIcon,
-          size: AppDimens.iconMedium,
-          color: tint,
-        ),
-      );
+      // Rows lead with a tonal badge. The shape is the state: an active or
+      // selected row uses the scalloped expressive shape.
+      final custom = leadingIconColor != null || leadingBackgroundColor != null;
+      if (custom) {
+        final tint = leadingIconColor ??
+            _semanticTint(resolvedIcon, scheme.primary, brightness);
+        final background = leadingBackgroundColor ??
+            tint.withValues(alpha: brightness == Brightness.dark ? 0.20 : 0.12);
+        leadingWidget = Container(
+          width: AppDimens.iconTileLarge,
+          height: AppDimens.iconTileLarge,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
+          ),
+          child: Icon(
+            resolvedIcon,
+            size: AppDimens.iconMedium,
+            color: tint,
+          ),
+        );
+      } else {
+        final tone = _semanticTone(resolvedIcon);
+        leadingWidget = NexaIconBadge(
+          icon: resolvedIcon,
+          tone: selected ? NexaTone.primary : tone,
+          active: selected,
+          size: AppDimens.iconTile,
+          iconSize: AppDimens.iconMedium,
+        );
+      }
     }
 
     final foreground = !enabled
@@ -108,14 +142,14 @@ class NexaListTile extends StatelessWidget {
       selected: selected,
       onTap: onTap,
       onLongPress: onLongPress,
-      selectedTileColor: scheme.secondaryContainer,
+      selectedTileColor: scheme.primaryContainer,
       minTileHeight: minHeight ?? AppDimens.listHeight,
       leading: leadingWidget,
       title: Text(
         title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: AppTextStyle.titleMedium.copyWith(color: foreground),
+        style: AppTextStyle.expressiveRow.copyWith(color: foreground),
       ),
       subtitle: subtitle == null
           ? null
@@ -136,7 +170,7 @@ class NexaListTile extends StatelessWidget {
                 )
               : null),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
+        borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
       ),
       contentPadding: contentPadding ??
           const EdgeInsets.symmetric(

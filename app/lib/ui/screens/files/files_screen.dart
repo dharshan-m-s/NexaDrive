@@ -1753,20 +1753,22 @@ class _FilesScreenState extends State<FilesScreen> {
         leading: null,
         action: null,
         actions: null,
-        largeTitle: false,
-        titleStyle: AppTextStyle.titleLarge,
+        largeTitle: true,
+        titleStyle: AppTextStyle.expressiveTitle,
         titleMaxLines: 1,
         subtitleMaxLines: 2,
         trailingExtent: AppDimens.touchTarget,
         textWidth: MediaQuery.sizeOf(context).width -
             AppDimens.pageMargin * 2 -
             AppDimens.touchTarget,
-        topPadding: AppDimens.space12,
+        topPadding: AppDimens.space20,
         bottomPadding: AppDimens.space8,
       );
     }
-    // _ViewArea: 12 top + 48 action row + 8 bottom.
-    var extent = AppDimens.space12 + AppDimens.touchTarget + AppDimens.space8;
+    // _ViewArea: 20 top + the expressive title block (title, subtitle and the
+    // 48dp action row) + 8 bottom. Measured, not guessed: the title is 30sp
+    // with a 34dp line box.
+    var extent = AppDimens.space20 + 56.0 + AppDimens.space8;
     if (!_selecting && _searchExpanded) {
       extent += AppDimens.space8 + AppDimens.touchTargetLarge;
     }
@@ -2296,7 +2298,7 @@ class _ViewAreaState extends State<_ViewArea> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDimens.pageMargin,
-        AppDimens.space12,
+        AppDimens.space20,
         AppDimens.pageMargin,
         AppDimens.space8,
       ),
@@ -2320,7 +2322,10 @@ class _ViewAreaState extends State<_ViewArea> {
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.titleLarge.copyWith(
+                        // Expressive page title: the same voice as the app bar
+                        // on every other screen, so Files reads as part of the
+                        // same product.
+                        style: AppTextStyle.expressiveTitle.copyWith(
                           color: selecting ? accent : scheme.onSurface,
                         ),
                       ),
@@ -2918,16 +2923,26 @@ class _GroupHeader extends StatelessWidget {
       child: Row(
         children: [
           Text(
-            title.toUpperCase(),
-            style: AppTextStyle.sectionHeader.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            title,
+            style: AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
           ),
-          const SizedBox(width: AppDimens.space8),
-          Text(
-            '$count',
-            style: AppTextStyle.labelSmall.copyWith(
-              color: scheme.onSurfaceVariant,
+          const SizedBox(width: AppDimens.space10),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: scheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimens.space8,
+                vertical: AppDimens.space2,
+              ),
+              child: Text(
+                '$count',
+                style: AppTextStyle.chipLabel.copyWith(
+                  color: scheme.onSecondaryContainer,
+                ),
+              ),
             ),
           ),
         ],

@@ -978,7 +978,7 @@ class _ViewerError extends StatelessWidget {
               Text(
                 'Can\u2019t open this photo',
                 textAlign: TextAlign.center,
-                style: AppTextStyle.sectionHeader.copyWith(
+                style: AppTextStyle.expressiveRow.copyWith(
                   color: scheme.onSurface,
                 ),
               ),
@@ -1674,34 +1674,64 @@ class _BottomBar extends StatelessWidget {
           opacity: visible ? 1 : 0,
           duration: AppMotion.resolve(context, AppMotion.fast),
           curve: AppMotion.standard,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _MediaAction(
-                icon: Icons.share_outlined,
-                label: 'Share',
-                tooltip: 'Share',
-                onTap: onShare,
+          // One tonal capsule for every photo action. The image stays the
+          // focus; the controls are a compact bar, not four floating discs.
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 400),
+              child: Theme(
+                // The bar is chrome over a photo: resolve it against the dark
+                // scheme so its content is legible on every photo.
+                data: Theme.of(context).copyWith(
+                  brightness: Brightness.dark,
+                  colorScheme: AppColors.scheme(Brightness.dark),
+                ),
+                child: Material(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHigh
+                      .withValues(alpha: 0.96),
+                  clipBehavior: Clip.antiAlias,
+                  shape: const StadiumBorder(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.space8,
+                      vertical: AppDimens.space4,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        _MediaAction(
+                          icon: Icons.share_outlined,
+                          label: 'Share',
+                          tooltip: 'Share',
+                          onTap: onShare,
+                        ),
+                        _MediaAction(
+                          icon: Icons.download_outlined,
+                          label: 'Save',
+                          tooltip: 'Save to device',
+                          onTap: onDownload,
+                        ),
+                        _MediaAction(
+                          icon: Icons.info_outline_rounded,
+                          label: 'Info',
+                          tooltip: 'Details',
+                          onTap: onDetails,
+                        ),
+                        _MediaAction(
+                          icon: Icons.delete_outline_rounded,
+                          label: 'Trash',
+                          tooltip: 'Move to Trash',
+                          onTap: onDelete,
+                          destructive: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              _MediaAction(
-                icon: Icons.download_outlined,
-                label: 'Save',
-                tooltip: 'Save to device',
-                onTap: onDownload,
-              ),
-              _MediaAction(
-                icon: Icons.info_outline_rounded,
-                label: 'Info',
-                tooltip: 'Details',
-                onTap: onDetails,
-              ),
-              _MediaAction(
-                icon: Icons.delete_outline_rounded,
-                label: 'Trash',
-                tooltip: 'Move to Trash',
-                onTap: onDelete,
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1714,57 +1744,44 @@ class _MediaAction extends StatelessWidget {
   final String label;
   final String tooltip;
   final VoidCallback onTap;
+  final bool destructive;
 
   const _MediaAction({
     required this.icon,
     required this.label,
     required this.tooltip,
     required this.onTap,
+    this.destructive = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final content = destructive ? scheme.error : scheme.onSurface;
     return Semantics(
       button: true,
       label: tooltip,
       child: InkWell(
         onTap: onTap,
-        customBorder: const CircleBorder(),
+        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppDimens.space8,
+            horizontal: AppDimens.space12,
             vertical: AppDimens.space4,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              DecoratedBox(
-                decoration: const BoxDecoration(
-                  color: AppColors.scrim,
-                  shape: BoxShape.circle,
-                ),
-                child: SizedBox(
-                  width: AppDimens.touchTarget,
-                  height: AppDimens.touchTarget,
-                  child: Icon(
-                    icon,
-                    color: Colors.white,
-                    size: AppDimens.iconMedium,
-                  ),
-                ),
+              SizedBox(
+                width: AppDimens.touchTarget,
+                height: AppDimens.touchTarget - 10,
+                child: Icon(icon, color: content, size: AppDimens.iconMedium),
               ),
-              const SizedBox(height: AppDimens.space6),
+              const SizedBox(height: AppDimens.space2),
               Text(
                 label,
-                style: AppTextStyle.caption.copyWith(
-                  color: Colors.white,
-                  shadows: const [
-                    Shadow(
-                      color: AppColors.scrim,
-                      blurRadius: AppDimens.space6,
-                    ),
-                  ],
-                ),
+                maxLines: 1,
+                style: AppTextStyle.chipLabel.copyWith(color: content),
               ),
             ],
           ),

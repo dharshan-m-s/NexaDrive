@@ -355,34 +355,23 @@ class _TransfersScreenState extends State<TransfersScreen> {
             item.state == UploadState.cancelled)
         .toList();
 
-    Widget group(List<UploadItem> entries) {
-      return NexaSurface(
-        level: NexaSurfaceLevel.grouped,
-        padding: const EdgeInsets.symmetric(vertical: AppDimens.space4),
-        child: Column(
+    // One grouped surface with rounded joints, not a divided table.
+    Widget group(List<UploadItem> entries) => NexaCardGroup(
           children: [
-            for (var index = 0; index < entries.length; index++) ...[
-              _TransferRow(
-                item: entries[index],
-                selecting: _selecting,
-                selected: _selected.contains(entries[index].id),
-                onSelect: _toggleSelected,
-                onToggle: _toggle,
-                onRemove: _remove,
-              ),
-              if (index < entries.length - 1)
-                const Padding(
-                  padding: EdgeInsets.only(
-                    left: AppDimens.space20,
-                    right: AppDimens.space16,
-                  ),
-                  child: Divider(height: AppDimens.space8),
+            for (final entry in entries)
+              Material(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                child: _TransferRow(
+                  item: entry,
+                  selecting: _selecting,
+                  selected: _selected.contains(entry.id),
+                  onSelect: _toggleSelected,
+                  onToggle: _toggle,
+                  onRemove: _remove,
                 ),
-            ],
+              ),
           ],
-        ),
-      );
-    }
+        );
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(
@@ -426,15 +415,18 @@ class _Section extends StatelessWidget {
         AppDimens.space8,
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            title,
-            style: AppTextStyle.labelLarge.copyWith(color: muted),
+          Expanded(
+            child: Text(
+              title,
+              style: AppTextStyle.groupTitle.copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
           ),
           Text(
             detail,
-            style: AppTextStyle.labelSmall.copyWith(color: muted),
+            style: AppTextStyle.chipLabel.copyWith(color: muted),
           ),
         ],
       ),
@@ -471,11 +463,9 @@ class _TransferRow extends StatelessWidget {
     final paused = state == UploadState.paused;
 
     final Color statusColor;
-    final Color statusContainer;
     final Widget? trailing;
     if (failed) {
       statusColor = scheme.error;
-      statusContainer = scheme.errorContainer;
       trailing = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -493,7 +483,6 @@ class _TransferRow extends StatelessWidget {
       );
     } else if (completed) {
       statusColor = scheme.primary;
-      statusContainer = scheme.primaryContainer;
       trailing = IconButton(
         tooltip: 'Remove',
         icon: const Icon(Icons.close_rounded),
@@ -501,8 +490,6 @@ class _TransferRow extends StatelessWidget {
       );
     } else {
       statusColor = paused ? scheme.onSurfaceVariant : scheme.primary;
-      statusContainer =
-          paused ? scheme.surfaceContainerHigh : scheme.primaryContainer;
       trailing = IconButton(
         tooltip: paused ? 'Resume' : 'Pause',
         icon: Icon(
@@ -531,41 +518,45 @@ class _TransferRow extends StatelessWidget {
                       onSelect == null ? null : (_) => onSelect!(item.id),
                   semanticLabel: 'Select ${item.name}',
                 )
-              : Container(
-                  width: AppDimens.iconTile,
-                  height: AppDimens.iconTile,
-                  decoration: BoxDecoration(
-                    color: statusContainer,
-                    borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-                  ),
-                  child: Center(
-                    child: uploading
-                        ? SizedBox(
-                            width: AppDimens.iconSmall,
-                            height: AppDimens.iconSmall,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: statusColor,
-                            ),
-                          )
-                        : Icon(
-                            completed
-                                ? Icons.check_circle_outline_rounded
-                                : failed
-                                    ? Icons.error_outline_rounded
-                                    : paused
-                                        ? Icons.pause_circle_outline_rounded
-                                        : Icons.cloud_upload_outlined,
-                            size: AppDimens.iconMedium,
+              : uploading
+                  ? SizedBox(
+                      width: AppDimens.iconTile,
+                      height: AppDimens.iconTile,
+                      child: Center(
+                        child: SizedBox(
+                          width: AppDimens.iconMedium,
+                          height: AppDimens.iconMedium,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
                             color: statusColor,
                           ),
-                  ),
-                ),
+                        ),
+                      ),
+                    )
+                  : NexaIconBadge(
+                      // Shape is state: a queued transfer is a plain circle, a
+                      // paused or finished one is active.
+                      icon: completed
+                          ? Icons.check_rounded
+                          : failed
+                              ? Icons.error_outline_rounded
+                              : paused
+                                  ? Icons.pause_rounded
+                                  : Icons.cloud_upload_rounded,
+                      tone: failed
+                          ? NexaTone.error
+                          : completed
+                              ? NexaTone.primary
+                              : NexaTone.secondary,
+                      active: completed || failed,
+                    ),
           title: Text(
             item.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.titleMedium.copyWith(color: scheme.onSurface),
+            style: AppTextStyle.expressiveRow.copyWith(
+              color: scheme.onSurface,
+            ),
           ),
           subtitle: Text(
             _label(state, item),

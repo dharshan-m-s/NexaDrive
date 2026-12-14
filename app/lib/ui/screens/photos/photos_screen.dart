@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_haptics.dart';
 import '../../../core/design/app_motion.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/models/file_entry.dart';
 import '../../../core/utils/file_kind.dart';
@@ -1375,15 +1376,19 @@ class _MonthHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDimens.space20,
+        AppDimens.space24,
         AppDimens.space20,
-        AppDimens.space20,
-        AppDimens.space8,
+        AppDimens.space10,
       ),
       child: Row(
         children: [
-          Text(
-            label,
-            style: AppTextStyle.sectionHeader.copyWith(color: scheme.onSurface),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
+            ),
           ),
           const SizedBox(width: AppDimens.space10),
           DecoratedBox(
@@ -1393,12 +1398,12 @@ class _MonthHeader extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.space8,
+                horizontal: AppDimens.space10,
                 vertical: AppDimens.space4,
               ),
               child: Text(
                 Format.count(count, 'item'),
-                style: AppTextStyle.labelSmall.copyWith(
+                style: AppTextStyle.chipLabel.copyWith(
                   color: scheme.onSecondaryContainer,
                 ),
               ),
@@ -1490,59 +1495,47 @@ class _PhotoCell extends StatelessWidget {
                 Radius.circular(AppDimens.radiusExtraSmall),
               ),
             ),
-            child: AnimatedContainer(
-              duration: duration,
-              curve: curve,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppDimens.radiusExtraSmall),
-                border: Border.all(
-                  color: selected ? scheme.primary : Colors.transparent,
-                  width: AppDimens.space1,
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppDimens.radiusExtraSmall),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // No Hero: this tile is cover-cropped while the viewer is
-                    // fitted. A shared-element flight would stretch it to the
-                    // full viewport before the photo snapped to its real size.
-                    content,
-                    if (badge != null)
-                      Positioned(
-                        left: AppDimens.space6,
-                        bottom: AppDimens.space6,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerHigh
-                                .withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(
-                              AppDimens.radiusSmall,
-                            ),
+            child: ClipRRect(
+              // A soft expressive corner, shared with file tiles so the two
+              // libraries read as one product.
+              borderRadius: BorderRadius.circular(AppShape.control),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  content,
+                  if (badge != null)
+                    Positioned(
+                      left: AppDimens.space6,
+                      bottom: AppDimens.space6,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHighest
+                              .withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(
+                            AppDimens.radiusPill,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppDimens.space6,
-                              vertical: AppDimens.space2,
-                            ),
-                            child: Text(
-                              badge,
-                              style: AppTextStyle.labelSmall.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDimens.space8,
+                            vertical: AppDimens.space2,
+                          ),
+                          child: Text(
+                            badge,
+                            style: AppTextStyle.chipLabel.copyWith(
+                              color: scheme.onSurface,
                             ),
                           ),
                         ),
                       ),
-                    AnimatedOpacity(
-                      opacity: selected ? 1 : 0,
-                      duration: duration,
-                      curve: curve,
-                      child: const IgnorePointer(child: _SelectedOverlay()),
                     ),
-                  ],
-                ),
+                  AnimatedOpacity(
+                    opacity: selected ? 1 : 0,
+                    duration: duration,
+                    curve: curve,
+                    child: const IgnorePointer(child: _SelectedOverlay()),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1584,23 +1577,28 @@ class _SelectedOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Align(
-      alignment: Alignment.topRight,
-      child: Padding(
-        padding: const EdgeInsets.all(AppDimens.space6),
-        child: Container(
-          padding: const EdgeInsets.all(AppDimens.space2),
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            Icons.check_rounded,
-            color: scheme.onPrimaryContainer,
-            size: AppDimens.iconSmall,
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // A tint, not an outline: the whole cell enters the selected state.
+        ColoredBox(color: scheme.primary.withValues(alpha: 0.18)),
+        Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: const EdgeInsets.all(AppDimens.space6),
+            child: NexaStateShape(
+              active: true,
+              color: scheme.primaryContainer,
+              size: AppDimens.iconTile - AppDimens.space8,
+              child: Icon(
+                Icons.check_rounded,
+                color: scheme.onPrimaryContainer,
+                size: AppDimens.iconSmall,
+              ),
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

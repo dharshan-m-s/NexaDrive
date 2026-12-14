@@ -303,10 +303,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                'Now playing',
+                                'NOW PLAYING',
                                 textAlign: TextAlign.center,
-                                style: AppTextStyle.labelMedium.copyWith(
-                                  color: scheme.onSurface,
+                                style: AppTextStyle.expressiveCaption.copyWith(
+                                  color: scheme.primary,
                                 ),
                               ),
                               if (_queue.length > 1)
@@ -432,7 +432,8 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.center,
-                                      style: AppTextStyle.title1.copyWith(
+                                      style:
+                                          AppTextStyle.expressiveTitle.copyWith(
                                         color: scheme.onSurface,
                                       ),
                                     ),
@@ -877,30 +878,41 @@ class _PlayButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // Shape is state: a circle when idle, a rounded square while playing, with
+    // the same footprint so the control never jumps.
+    final radius = playing ? 20.0 : AppDimens.iconHero;
     return Semantics(
       button: true,
       label: playing ? 'Pause' : 'Play',
       child: SizedBox(
         width: AppDimens.iconHero,
         height: AppDimens.iconHero,
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            shape: const CircleBorder(),
-            padding: EdgeInsets.zero,
-            minimumSize: const Size(
-              AppDimens.iconHero,
-              AppDimens.iconHero,
-            ),
+        child: AnimatedContainer(
+          duration: AppMotion.resolve(context, AppMotion.normal),
+          curve: AppMotion.curveFor(context, AppMotion.fluid),
+          decoration: BoxDecoration(
+            color: scheme.primary,
+            borderRadius: BorderRadius.circular(radius),
           ),
-          onPressed: onPressed,
-          child: AnimatedSwitcher(
-            duration: AppMotion.resolve(context, AppMotion.fast),
-            switchInCurve: AppMotion.curveFor(context, AppMotion.enter),
-            switchOutCurve: AppMotion.curveFor(context, AppMotion.exit),
-            child: Icon(
-              playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              key: ValueKey(playing),
-              size: AppDimens.iconTile,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onPressed,
+              borderRadius: BorderRadius.circular(radius),
+              child: Center(
+                child: AnimatedSwitcher(
+                  duration: AppMotion.resolve(context, AppMotion.fast),
+                  switchInCurve: AppMotion.curveFor(context, AppMotion.enter),
+                  switchOutCurve: AppMotion.curveFor(context, AppMotion.exit),
+                  child: Icon(
+                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    key: ValueKey(playing),
+                    color: scheme.onPrimary,
+                    size: AppDimens.iconTile,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
