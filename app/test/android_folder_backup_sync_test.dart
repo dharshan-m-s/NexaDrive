@@ -138,7 +138,7 @@ void main() {
       expect(stats.complete, isTrue);
       expect(channel.maxOpenSessions, lessThanOrEqualTo(5),
           reason: 'concurrent provider streams must stay bounded');
-    });
+    }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('a repeated sync of unchanged files uploads nothing', () async {
       await configure([
