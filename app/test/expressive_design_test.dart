@@ -155,8 +155,8 @@ void main() {
           const NexaStateShape(
             active: false,
             color: Colors.amber,
-            child: SizedBox.shrink(),
             size: 40,
+            child: SizedBox.shrink(),
           ),
         ),
       );
@@ -174,8 +174,8 @@ void main() {
           const NexaStateShape(
             active: true,
             color: Colors.amber,
-            child: SizedBox.shrink(),
             size: 40,
+            child: SizedBox.shrink(),
           ),
         ),
       );
@@ -190,8 +190,8 @@ void main() {
           const NexaStateShape(
             active: true,
             color: Colors.amber,
-            child: SizedBox.shrink(),
             size: 40,
+            child: SizedBox.shrink(),
           ),
           reduce: true,
         ),
