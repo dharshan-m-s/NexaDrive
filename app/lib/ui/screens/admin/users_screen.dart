@@ -52,11 +52,10 @@ class _UsersScreenState extends State<UsersScreen> {
         return NexaPage(
           title: 'Users',
           subtitle: 'Manage accounts and access',
-          headerAction: NexaLiquidGlass(
-            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+          headerAction: NexaSurface(
+            level: NexaSurfaceLevel.floating,
+            radius: AppDimens.radiusPill,
             padding: const EdgeInsets.all(AppDimens.space2),
-            blurSigma: 12,
-            showShadow: false,
             child: IconButton(
               tooltip: 'Add user',
               onPressed: () => _showCreateSheet(context),
@@ -151,23 +150,14 @@ class _UsersScreenState extends State<UsersScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.only(bottom: AppDimens.space12),
-            child: NexaLiquidGlass(
-              borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.space8,
-                vertical: AppDimens.space4,
-              ),
-              blurSigma: 12,
-              showShadow: false,
-              child: NexaSearchField(
-                controller: _search,
-                hint: 'Search accounts',
-                onChanged: c.setQuery,
-                onClear: () {
-                  _search.clear();
-                  c.setQuery('');
-                },
-              ),
+            child: NexaSearchField(
+              controller: _search,
+              hint: 'Search accounts',
+              onChanged: c.setQuery,
+              onClear: () {
+                _search.clear();
+                c.setQuery('');
+              },
             ),
           ),
           if (c.visible.isEmpty)
@@ -188,17 +178,14 @@ class _UsersScreenState extends State<UsersScreen> {
             NexaGroupedList(
               withDividers: false,
               children: [
-                for (var i = 0; i < c.visible.length; i++) ...[
+                for (final user in c.visible)
                   _UserRow(
-                    user: c.visible[i],
+                    user: user,
                     session: c.session,
-                    isAdminSelf:
-                        c.visible[i].isAdmin && c.visible[i].isSelf(c.session),
-                    onOpen: () => _showEditSheet(context, c.visible[i]),
-                    onActions: () => _showActionsSheet(context, c.visible[i]),
+                    isAdminSelf: user.isAdmin && user.isSelf(c.session),
+                    onOpen: () => _showEditSheet(context, user),
+                    onActions: () => _showActionsSheet(context, user),
                   ),
-                  if (i < c.visible.length - 1) const NexaDivider.inset(),
-                ],
               ],
             ),
           ],
@@ -408,19 +395,13 @@ class _SummaryStrip extends StatelessWidget {
             AppColors.accentFor(brightness),
             plural(summary.total, 'account'),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppDimens.space8),
-            child: NexaVerticalDivider(height: 20),
-          ),
+          const SizedBox(width: AppDimens.space12),
           cell(
             Icons.admin_panel_settings_outlined,
             AppColors.accentTextFor(brightness),
             plural(summary.admins, 'administrator'),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppDimens.space8),
-            child: NexaVerticalDivider(height: 20),
-          ),
+          const SizedBox(width: AppDimens.space12),
           cell(
             Icons.block_rounded,
             AppColors.warningFor(brightness),

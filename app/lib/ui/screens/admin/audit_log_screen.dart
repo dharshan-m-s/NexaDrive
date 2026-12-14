@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/utils/format.dart';
@@ -43,8 +42,6 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-
     return Scaffold(
       body: SafeArea(
         top: false,
@@ -55,11 +52,10 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
               ? null
               : '${_entries.length} event${_entries.length == 1 ? '' : 's'}',
           leading: const NexaBackButton(),
-          headerAction: NexaLiquidGlass(
-            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+          headerAction: NexaSurface(
+            level: NexaSurfaceLevel.floating,
+            radius: AppDimens.radiusPill,
             padding: EdgeInsets.zero,
-            blurSigma: 12,
-            showShadow: false,
             child: IconButton(
               tooltip: 'Refresh audit log',
               onPressed: _loading ? null : load,
@@ -84,7 +80,6 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
                         hint: 'Security events will be listed here.',
                       )
                     : NexaGroupedList(
-                        withDividers: true,
                         children: [
                           for (final entry in _entries)
                             _AuditRow(
@@ -92,7 +87,6 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
                               path: entry['path']?.toString() ?? '',
                               username: entry['username']?.toString(),
                               createdAt: entry['created_at']?.toString(),
-                              brightness: brightness,
                             ),
                         ],
                       ),
@@ -115,14 +109,12 @@ class _AuditRow extends StatelessWidget {
   final String path;
   final String? username;
   final String? createdAt;
-  final Brightness brightness;
 
   const _AuditRow({
     required this.action,
     required this.path,
     required this.username,
     required this.createdAt,
-    required this.brightness,
   });
 
   @override
@@ -133,14 +125,14 @@ class _AuditRow extends StatelessWidget {
     return NexaGroupTile(
       showChevron: false,
       onTap: null,
-      leading: CircleAvatar(
-        radius: AppDimens.space16,
-        backgroundColor:
-            AppColors.accentFor(brightness).withValues(alpha: 0.14),
+      leading: NexaStateShape(
+        active: false,
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        size: AppDimens.iconTile,
         child: Text(
           _initialOf(who),
-          style: AppTextStyle.micro.copyWith(
-            color: AppColors.accentFor(brightness),
+          style: AppTextStyle.expressiveRow.copyWith(
+            color: Theme.of(context).colorScheme.onSecondaryContainer,
             fontWeight: FontWeight.w700,
           ),
         ),

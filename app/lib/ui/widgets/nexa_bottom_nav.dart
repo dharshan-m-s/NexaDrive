@@ -5,7 +5,7 @@ import '../../core/design/app_haptics.dart';
 import '../../core/design/app_motion.dart';
 import '../../core/design/app_shadows.dart';
 import '../../core/design/app_typography.dart';
-import 'nexa_liquid_glass.dart';
+import '../../core/design/nexa_surfaces.dart';
 
 /// The floating navigation pill — NexaDrive's one signature element.
 ///
@@ -35,10 +35,10 @@ class NexaBottomNav extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppDimens.radiusPill),
           boxShadow: AppShadows.floatingPill(Theme.of(context).brightness),
         ),
-        child: NexaLiquidGlass(
-          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+        child: NexaSurface(
+          level: NexaSurfaceLevel.floating,
+          radius: AppDimens.radiusPill,
           padding: EdgeInsets.zero,
-          showShadow: false,
           child: SizedBox(
             width: double.infinity,
             height: AppDimens.bottomNavHeight,

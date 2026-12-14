@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/design/app_dimensions.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/models/file_entry.dart';
 import '../../../core/utils/format.dart';
@@ -221,7 +222,6 @@ class _TrashScreenState extends State<TrashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final bottomClearance = MediaQuery.paddingOf(context).bottom;
     final allSelected =
         _items.isNotEmpty && _selectedIds.length == _items.length;
@@ -236,78 +236,15 @@ class _TrashScreenState extends State<TrashScreen> {
         children: [
           if (!_loading && _error == null && _items.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(bottom: AppDimens.space12),
-              child: NexaSurface(
-                level: NexaSurfaceLevel.grouped,
-                radius: AppDimens.radiusCard,
-                padding: const EdgeInsets.all(AppDimens.space16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${_items.length} ${_items.length == 1 ? 'item' : 'items'}',
-                            style: AppTextStyle.titleMedium.copyWith(
-                              color: scheme.onSurface,
-                            ),
-                          ),
-                          Text(
-                            _selectedIds.isEmpty
-                                ? 'Select items to restore or remove'
-                                : '${_selectedIds.length} selected',
-                            style: AppTextStyle.bodySmall.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton.icon(
-                      onPressed: _emptying ? null : _toggleSelectAll,
-                      icon: Icon(
-                        allSelected
-                            ? Icons.deselect_rounded
-                            : Icons.select_all_rounded,
-                        size: AppDimens.iconSmall,
-                      ),
-                      label: Text(allSelected ? 'Clear' : 'Select'),
-                    ),
-                    const SizedBox(width: AppDimens.space4),
-                    FilledButton(
-                      onPressed:
-                          _emptying ? null : () => _deleteMany(all: deleteAll),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: scheme.error,
-                        foregroundColor: scheme.onError,
-                        shape: const StadiumBorder(),
-                      ),
-                      child: _emptying
-                          ? SizedBox(
-                              width: AppDimens.iconSmall,
-                              height: AppDimens.iconSmall,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: scheme.onError,
-                              ),
-                            )
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  deleteAll
-                                      ? Icons.delete_sweep_outlined
-                                      : Icons.delete_outline_rounded,
-                                  size: AppDimens.iconSmall,
-                                ),
-                                const SizedBox(width: AppDimens.space8),
-                                Text(deleteAll ? 'Empty' : 'Delete'),
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
+              padding: const EdgeInsets.only(bottom: AppDimens.space16),
+              child: _RecoveryBar(
+                count: _items.length,
+                selectedCount: _selectedIds.length,
+                allSelected: allSelected,
+                busy: _emptying,
+                destructiveLabel: deleteAll ? 'Empty' : 'Delete',
+                onSelectAll: _toggleSelectAll,
+                onDelete: () => _deleteMany(all: deleteAll),
               ),
             ),
           Expanded(
@@ -378,6 +315,118 @@ class _TrashScreenState extends State<TrashScreen> {
           : _items.isEmpty
               ? 'empty'
               : 'content';
+}
+
+/// The recovery bar: how much is here, what is selected, and the one
+/// destructive action. The count is the expressive voice; the actions stay
+/// pills so a mis-tap on "Empty" never looks like the ordinary button beside
+/// it.
+class _RecoveryBar extends StatelessWidget {
+  final int count;
+  final int selectedCount;
+  final bool allSelected;
+  final bool busy;
+  final String destructiveLabel;
+  final VoidCallback onSelectAll;
+  final VoidCallback onDelete;
+
+  const _RecoveryBar({
+    required this.count,
+    required this.selectedCount,
+    required this.allSelected,
+    required this.busy,
+    required this.destructiveLabel,
+    required this.onSelectAll,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return NexaExpressiveCard(
+      radius: AppShape.card,
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.space20,
+        AppDimens.space16,
+        AppDimens.space12,
+        AppDimens.space16,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$count ${count == 1 ? 'item' : 'items'}',
+                  style: AppTextStyle.groupTitle.copyWith(
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: AppDimens.space2),
+                Text(
+                  selectedCount == 0
+                      ? 'Select items to restore or remove'
+                      : '$selectedCount selected',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.bodySmall.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppDimens.space8),
+          SizedBox(
+            height: AppDimens.touchTarget,
+            child: TextButton.icon(
+              onPressed: busy ? null : onSelectAll,
+              icon: Icon(
+                allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+                size: AppDimens.iconSmall,
+              ),
+              label: Text(allSelected ? 'Clear' : 'Select'),
+              style: TextButton.styleFrom(
+                shape: const StadiumBorder(),
+                foregroundColor: scheme.onSecondaryContainer,
+                backgroundColor: scheme.secondaryContainer,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.space12,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppDimens.space8),
+          SizedBox(
+            height: AppDimens.touchTarget,
+            child: FilledButton(
+              onPressed: busy ? null : onDelete,
+              style: FilledButton.styleFrom(
+                backgroundColor: scheme.error,
+                foregroundColor: scheme.onError,
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.space16,
+                ),
+              ),
+              child: busy
+                  ? SizedBox(
+                      width: AppDimens.iconSmall,
+                      height: AppDimens.iconSmall,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: scheme.onError,
+                      ),
+                    )
+                  : Text(destructiveLabel),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// One trashed entry as a Material 3 tonal surface row.

@@ -10,7 +10,6 @@ import 'package:nexadrive/core/design/nexa_surfaces.dart';
 import 'package:nexadrive/main.dart';
 import 'package:nexadrive/services/session.dart';
 import 'package:nexadrive/ui/widgets/nexa_bottom_nav.dart';
-import 'package:nexadrive/ui/widgets/nexa_liquid_glass.dart';
 import 'package:nexadrive/ui/widgets/nexa_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -49,7 +48,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('NexaLiquidGlass renders a tonal Material surface',
+  testWidgets('NexaSurface floating level renders a tonal Material surface',
       (tester) async {
     final scheme = AppColors.lightScheme;
     await tester.pumpWidget(
@@ -57,7 +56,8 @@ void main() {
         theme: AppTheme.light(),
         home: const Scaffold(
           body: Center(
-            child: NexaLiquidGlass(
+            child: NexaSurface(
+              level: NexaSurfaceLevel.floating,
               child: Text('Tonal control'),
             ),
           ),
@@ -68,14 +68,14 @@ void main() {
 
     expect(
       find.descendant(
-        of: find.byType(NexaLiquidGlass),
+        of: find.byType(NexaSurface),
         matching: find.byWidgetPredicate(
           (widget) =>
               widget is Material && widget.color == scheme.surfaceContainerHigh,
         ),
       ),
       findsOneWidget,
-      reason: 'the compatibility wrapper now paints an M3 container role',
+      reason: 'floating chrome paints the M3 high container role',
     );
     expect(
       find.byType(BackdropFilter),

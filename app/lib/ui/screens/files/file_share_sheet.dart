@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_motion.dart';
 import '../../../core/design/app_typography.dart';
+import '../../../core/design/nexa_surfaces.dart';
 import '../../../core/models/file_entry.dart';
 import '../../../services/api.dart';
 
@@ -499,70 +500,61 @@ class _CreatedLinks extends StatelessWidget {
                   const SizedBox(height: AppDimens.space8),
               itemBuilder: (context, i) {
                 final link = links[i];
-                return Card(
-                  color: scheme.surfaceContainerLow,
-                  surfaceTintColor: Colors.transparent,
-                  elevation: AppDimens.elevationSubtle,
-                  shadowColor: scheme.shadow,
-                  shape: RoundedRectangleBorder(
-                    borderRadius:
-                        BorderRadius.circular(AppDimens.radiusStandard),
+                return NexaSurface(
+                  level: NexaSurfaceLevel.surface,
+                  radius: AppDimens.radiusStandard,
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimens.space12,
+                    AppDimens.space8,
+                    AppDimens.space4,
+                    AppDimens.space8,
                   ),
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppDimens.space12,
-                      AppDimens.space8,
-                      AppDimens.space4,
-                      AppDimens.space8,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                link.fileName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyle.titleSmall.copyWith(
-                                  color: scheme.onSurface,
-                                ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              link.fileName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.titleSmall.copyWith(
+                                color: scheme.onSurface,
                               ),
-                              Text(
-                                link.url,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyle.bodySmall.copyWith(
-                                  color: secondary,
-                                ),
+                            ),
+                            Text(
+                              link.url,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.bodySmall.copyWith(
+                                color: secondary,
                               ),
-                            ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (link.isLink)
+                        IconButton(
+                          tooltip: 'Copy link for ${link.fileName}',
+                          onPressed: () => onCopy(link),
+                          icon: const Icon(
+                            Icons.copy_rounded,
+                            size: AppDimens.iconSmall,
+                          ),
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDimens.space8,
+                          ),
+                          child: Icon(
+                            Icons.lock_outline_rounded,
+                            size: AppDimens.iconSmall,
+                            color: secondary,
                           ),
                         ),
-                        if (link.isLink)
-                          IconButton(
-                            tooltip: 'Copy link for ${link.fileName}',
-                            onPressed: () => onCopy(link),
-                            icon: const Icon(
-                              Icons.copy_rounded,
-                              size: AppDimens.iconSmall,
-                            ),
-                          )
-                        else
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppDimens.space8,
-                            ),
-                            child: Icon(
-                              Icons.lock_outline_rounded,
-                              size: AppDimens.iconSmall,
-                              color: secondary,
-                            ),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
                 );
               },

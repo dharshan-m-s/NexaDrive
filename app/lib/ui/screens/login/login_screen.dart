@@ -6,7 +6,7 @@ import '../../../services/api.dart';
 import '../../../services/background_transfer_service.dart';
 import '../../../services/session.dart';
 import '../../shell/app_shell.dart';
-import '../../widgets/nexa_text_field.dart';
+import '../../widgets/nexa_components.dart';
 
 class LoginScreen extends StatefulWidget {
   final Session session;
@@ -160,23 +160,15 @@ class _LoginScreenState extends State<LoginScreen> {
   /// separation comes from the `primaryContainer` role, not a custom shadow.
   Widget _brandTile() {
     final scheme = Theme.of(context).colorScheme;
-    return Card(
+    return NexaStateShape(
+      active: true,
       color: scheme.primaryContainer,
-      surfaceTintColor: Colors.transparent,
-      elevation: AppDimens.elevationSubtle,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
-      ),
-      child: SizedBox(
-        width: AppDimens.iconHero,
-        height: AppDimens.iconHero,
-        child: Center(
-          child: Icon(
-            Icons.cloud_rounded,
-            size: AppDimens.iconTileLarge,
-            color: scheme.onPrimaryContainer,
-          ),
-        ),
+      size: AppDimens.iconHero,
+      semanticLabel: 'NexaDrive',
+      child: Icon(
+        Icons.cloud_rounded,
+        size: AppDimens.iconTileLarge,
+        color: scheme.onPrimaryContainer,
       ),
     );
   }
@@ -367,37 +359,27 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         SizedBox(
                           width: double.infinity,
-                          child: Card(
-                            color: scheme.surfaceContainerLow,
-                            surfaceTintColor: Colors.transparent,
-                            elevation: AppDimens.elevationSubtle,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppDimens.radiusCard,
-                              ),
+                          child: NexaExpressiveCard(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: wide ? AppDimens.space20 : 0,
+                              vertical:
+                                  wide ? AppDimens.space20 : AppDimens.space8,
                             ),
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: wide ? AppDimens.space20 : 0,
-                                vertical:
-                                    wide ? AppDimens.space20 : AppDimens.space8,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _fields(dense: short),
-                                  if (error != null) ...[
-                                    const SizedBox(height: AppDimens.space12),
-                                    _ErrorBanner(message: error!),
-                                  ],
-                                  SizedBox(
-                                    height: short
-                                        ? AppDimens.space4
-                                        : AppDimens.space16,
-                                  ),
-                                  _submitButton(),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                _fields(dense: short),
+                                if (error != null) ...[
+                                  const SizedBox(height: AppDimens.space12),
+                                  _ErrorBanner(message: error!),
                                 ],
-                              ),
+                                SizedBox(
+                                  height: short
+                                      ? AppDimens.space4
+                                      : AppDimens.space16,
+                                ),
+                                _submitButton(),
+                              ],
                             ),
                           ),
                         ),
@@ -433,34 +415,27 @@ class _ErrorBanner extends StatelessWidget {
 
     return Semantics(
       liveRegion: true,
-      child: Card(
-        color: scheme.errorContainer,
-        surfaceTintColor: Colors.transparent,
-        elevation: AppDimens.elevationSubtle,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(AppDimens.space12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.error_outline_rounded,
-                size: AppDimens.iconMedium,
-                color: scheme.onErrorContainer,
-              ),
-              const SizedBox(width: AppDimens.space12),
-              Expanded(
-                child: Text(
-                  message,
-                  style: AppTextStyle.bodyMedium.copyWith(
-                    color: scheme.onErrorContainer,
-                  ),
+      child: NexaExpressiveCard(
+        tone: NexaTone.error,
+        padding: const EdgeInsets.all(AppDimens.space12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.error_outline_rounded,
+              size: AppDimens.iconMedium,
+              color: scheme.onErrorContainer,
+            ),
+            const SizedBox(width: AppDimens.space12),
+            Expanded(
+              child: Text(
+                message,
+                style: AppTextStyle.bodyMedium.copyWith(
+                  color: scheme.onErrorContainer,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

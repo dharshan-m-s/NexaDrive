@@ -242,52 +242,33 @@ class _SecurityScreenState extends State<SecurityScreen> {
             'Other sessions',
             trailing: others.isEmpty
                 ? null
-                : Text(
-                    '${others.length}',
-                    style: AppTextStyle.labelMedium.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
+                : NexaTonalPill('${others.length}', tone: NexaTone.secondary),
           ),
           if (others.isEmpty)
-            Card(
-              color: scheme.surfaceContainerLow,
-              surfaceTintColor: Colors.transparent,
-              elevation: AppDimens.elevationSubtle,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppDimens.radiusCard),
-              ),
-              child: ListTile(
-                minTileHeight: AppDimens.listHeightLarge,
-                leading: CircleAvatar(
-                  backgroundColor: scheme.primaryContainer,
-                  foregroundColor: scheme.onPrimaryContainer,
-                  child: const Icon(Icons.check_circle_outline_rounded),
+            NexaGroupedList(
+              children: const [
+                NexaGroupTile(
+                  leadingIcon: Icons.check_circle_outline_rounded,
+                  title: 'No other sessions',
+                  subtitle: 'This account is signed in only on this device.',
+                  showChevron: false,
                 ),
-                title: const Text('No other sessions'),
-                subtitle: const Text(
-                  'This account is signed in only on this device.',
-                ),
-              ),
+              ],
             )
           else
             NexaGroupedList(
-              withDividers: false,
               children: [
-                for (var i = 0; i < others.length; i++) ...[
+                for (final session in others)
                   _SessionTile(
-                    session: others[i],
+                    session: session,
                     busy: _busy,
-                    onRevoke: () => _revoke(others[i]),
+                    onRevoke: () => _revoke(session),
                   ),
-                  if (i < others.length - 1) const NexaDivider.inset(),
-                ],
               ],
             ),
           const SizedBox(height: AppDimens.space8),
           NexaSectionHeader('Sign out'),
           NexaGroupedList(
-            withDividers: false,
             children: [
               NexaListTile(
                 leadingIcon: Icons.devices_other_rounded,
@@ -297,7 +278,6 @@ class _SecurityScreenState extends State<SecurityScreen> {
                 subtitle: 'Keeps this device signed in',
                 onTap: _revokeOtherSessions,
               ),
-              const NexaDivider.inset(),
               NexaListTile(
                 leadingIcon: Icons.logout_rounded,
                 leadingIconColor: scheme.error,
@@ -394,95 +374,92 @@ class _CurrentDeviceCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final subtitle = _currentDeviceSubtitle(session);
 
-    return Card(
-      color: scheme.primaryContainer,
-      surfaceTintColor: Colors.transparent,
-      elevation: AppDimens.elevationSubtle,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppDimens.radiusCard),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppDimens.space16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              minTileHeight: AppDimens.listHeight,
-              leading: CircleAvatar(
-                backgroundColor: scheme.onPrimaryContainer,
-                foregroundColor: scheme.primaryContainer,
+    return NexaExpressiveCard(
+      tone: NexaTone.primary,
+      padding: const EdgeInsets.all(AppDimens.space20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              NexaStateShape(
+                active: true,
+                color: scheme.onPrimaryContainer,
+                size: AppDimens.iconTile,
                 child: Icon(
                   _platformIcon(session.platform),
                   size: AppDimens.iconMedium,
+                  color: scheme.primaryContainer,
                 ),
               ),
-              title: Text(
-                'This device',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.titleMedium.copyWith(
-                  color: scheme.onPrimaryContainer,
-                ),
-              ),
-              subtitle: subtitle == null
-                  ? null
-                  : Text(
-                      subtitle,
+              const SizedBox(width: AppDimens.space12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'This device',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.bodySmall.copyWith(
+                      style: AppTextStyle.groupTitle.copyWith(
                         color: scheme.onPrimaryContainer,
                       ),
                     ),
-              trailing: Chip(
-                label: const Text('Current'),
-                backgroundColor: scheme.primary,
-                labelStyle: AppTextStyle.labelSmall.copyWith(
-                  color: scheme.onPrimary,
-                ),
-                side: BorderSide.none,
-                shape: const StadiumBorder(),
-                visualDensity: VisualDensity.compact,
-              ),
-            ),
-            const Divider(),
-            const SizedBox(height: AppDimens.space8),
-            _MetaRow(
-              label: 'Last active',
-              value: _sessionRelativeTime(session.lastActivity),
-            ),
-            const SizedBox(height: AppDimens.space8),
-            _MetaRow(
-              label: 'Signed in',
-              value: _sessionShortDate(session.createdAt),
-            ),
-            const SizedBox(height: AppDimens.space8),
-            _MetaRow(
-              label: 'Expires',
-              value: _sessionShortDate(session.expiresAt),
-            ),
-            const SizedBox(height: AppDimens.space8),
-            Tooltip(
-              message: 'Sign out of this device',
-              child: SizedBox(
-                width: double.infinity,
-                child: TextButton.icon(
-                  onPressed: busy ? null : onRevoke,
-                  icon: const Icon(
-                    Icons.logout_rounded,
-                    size: AppDimens.iconMedium,
-                  ),
-                  label: const Text('Sign out of this device'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: scheme.error,
-                    minimumSize: const Size.fromHeight(AppDimens.touchTarget),
-                  ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.bodySmall.copyWith(
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                  ],
                 ),
               ),
+              const SizedBox(width: AppDimens.space8),
+              NexaTonalPill(
+                'Current',
+                tone: NexaTone.secondary,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppDimens.space16),
+          _MetaRow(
+            label: 'Last active',
+            value: _sessionRelativeTime(session.lastActivity),
+          ),
+          const SizedBox(height: AppDimens.space8),
+          _MetaRow(
+            label: 'Signed in',
+            value: _sessionShortDate(session.createdAt),
+          ),
+          const SizedBox(height: AppDimens.space8),
+          _MetaRow(
+            label: 'Expires',
+            value: _sessionShortDate(session.expiresAt),
+          ),
+          const SizedBox(height: AppDimens.space8),
+          Tooltip(
+            message: 'Sign out of this device',
+            child: SizedBox(
+              width: double.infinity,
+              child: TextButton.icon(
+                onPressed: busy ? null : onRevoke,
+                icon: const Icon(
+                  Icons.logout_rounded,
+                  size: AppDimens.iconMedium,
+                ),
+                label: const Text('Sign out of this device'),
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.error,
+                  minimumSize: const Size.fromHeight(AppDimens.touchTarget),
+                ),
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

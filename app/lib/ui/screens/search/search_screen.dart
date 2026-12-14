@@ -245,55 +245,60 @@ class _SearchScreenState extends State<SearchScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppDimens.pageMargin,
-                AppDimens.space8,
-                AppDimens.pageMargin,
-                AppDimens.space8,
+        top: false,
+        bottom: false,
+        child: NexaPage(
+          title: 'Search',
+          subtitle: _query.isEmpty
+              ? 'Files, folders and photos'
+              : _loading
+                  ? 'Searching…'
+                  : 'Results for “$_query”',
+          leading: const NexaBackButton(),
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.pageMargin,
+            0,
+            AppDimens.pageMargin,
+            AppDimens.space16,
+          ),
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Builder(
+                builder: (context) {
+                  final scheme = Theme.of(context).colorScheme;
+                  return SearchBar(
+                    controller: _controller,
+                    hintText: 'Search your files',
+                    leading: const Icon(Icons.search_rounded),
+                    trailing: [
+                      IconButton(
+                        tooltip: 'Clear search',
+                        onPressed: _clear,
+                        icon: Icon(
+                          Icons.close_rounded,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    onChanged: _onChanged,
+                    onSubmitted: _onChanged,
+                  );
+                },
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Builder(
-                    builder: (context) {
-                      final scheme = Theme.of(context).colorScheme;
-                      return SearchBar(
-                        controller: _controller,
-                        hintText: 'Search your files',
-                        leading: const NexaBackButton(),
-                        trailing: [
-                          IconButton(
-                            tooltip: 'Clear search',
-                            onPressed: _clear,
-                            icon: Icon(
-                              Icons.close_rounded,
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                        onChanged: _onChanged,
-                        onSubmitted: _onChanged,
-                      );
-                    },
-                  ),
-                  if (_query.isNotEmpty && _error == null) ...[
-                    const SizedBox(height: AppDimens.space8),
-                    _buildFilters(),
-                  ],
-                ],
+              if (_query.isNotEmpty && _error == null) ...[
+                const SizedBox(height: AppDimens.space12),
+                _buildFilters(),
+              ],
+              const SizedBox(height: AppDimens.space8),
+              Expanded(
+                child: NexaStateSwitcher(
+                  stateKey: ValueKey(_stateKey),
+                  child: _buildResults(row),
+                ),
               ),
-            ),
-            Expanded(
-              child: NexaStateSwitcher(
-                stateKey: ValueKey(_stateKey),
-                child: _buildResults(row),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -379,8 +384,8 @@ class _SearchScreenState extends State<SearchScreen> {
           children: [
             Text(
               'Recent searches',
-              style: AppTextStyle.labelMedium.copyWith(
-                color: scheme.onSurfaceVariant,
+              style: AppTextStyle.groupTitle.copyWith(
+                color: scheme.onSurface,
               ),
             ),
             const Spacer(),
@@ -469,12 +474,12 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ),
         if (folders.isNotEmpty) ...[
-          const _SearchHeader('Folders'),
+          _SearchHeader('Folders', count: folders.length),
           for (final entry in folders) row(entry),
         ],
         if (files.isNotEmpty) ...[
           const SizedBox(height: AppDimens.space8),
-          const _SearchHeader('Files'),
+          _SearchHeader('Files', count: files.length),
           for (final entry in files) row(entry),
         ],
       ],
@@ -574,22 +579,30 @@ class _QuietState extends StatelessWidget {
 
 class _SearchHeader extends StatelessWidget {
   final String title;
-  const _SearchHeader(this.title);
+  final int count;
+  const _SearchHeader(this.title, {required this.count});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDimens.space4,
+        AppDimens.space16,
+        AppDimens.space4,
         AppDimens.space8,
-        AppDimens.space4,
-        AppDimens.space4,
       ),
-      child: Text(
-        title,
-        style: AppTextStyle.labelMedium.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: AppTextStyle.groupTitle.copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          ),
+          NexaTonalPill('$count'),
+        ],
       ),
     );
   }

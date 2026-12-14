@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../services/cache_policy.dart';
 import '../../../services/storage_usage.dart';
 import '../../../services/thumbnail_cache.dart';
+import '../../widgets/nexa_components.dart';
 
 /// Storage & cache management.
 ///
@@ -97,298 +99,286 @@ class _StorageCacheScreenState extends State<StorageCacheScreen> {
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
     final usage = _usage;
     final retention = CachePolicy.current.value;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Storage & cache'),
-        actions: [
-          if (_busy)
-            const Padding(
-              padding: EdgeInsets.all(12),
-              child: SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _SummaryCard(usage: usage),
-          const SizedBox(height: 16),
-          _BreakdownCard(usage: usage),
-          const SizedBox(height: 16),
-          _CategoryList(usage: usage),
-          if (_error != null) ...[
-            const SizedBox(height: 16),
-            _ErrorCard(message: _error!),
-          ],
-          const SizedBox(height: 16),
-          _InfoList(retention: retention),
-          const SizedBox(height: 24),
-          _ClearAction(
-            usage: usage,
-            busy: _busy,
-            lastFreed: _lastFreed,
-            onClear: _confirmClear,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: NexaPage(
+          title: 'Storage & cache',
+          subtitle: usage == null
+              ? 'Measuring application storage'
+              : '${usage.totalHuman} used by the app',
+          leading: const NexaBackButton(),
+          headerAction: IconButton(
+            tooltip: 'Refresh usage',
+            onPressed: _busy ? null : _load,
+            icon: const Icon(Icons.refresh_rounded),
           ),
-          const SizedBox(height: 24),
-        ],
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.pageMargin,
+            0,
+            AppDimens.pageMargin,
+            AppDimens.space32,
+          ),
+          body: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              _SummaryHero(usage: usage),
+              if (_error != null) ...[
+                const SizedBox(height: AppDimens.space12),
+                _ErrorNote(message: _error!),
+              ],
+              NexaGroupedList(
+                header: 'Breakdown',
+                children: _breakdownChildren(context, usage),
+              ),
+              NexaGroupedList(
+                header: 'By category',
+                children: _categoryChildren(context, usage),
+              ),
+              NexaGroupedList(
+                header: 'Retention',
+                children: _retentionChildren(context, retention),
+              ),
+              const SizedBox(height: AppDimens.space8),
+              _ClearAction(
+                usage: usage,
+                busy: _busy,
+                lastFreed: _lastFreed,
+                onClear: _confirmClear,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static List<Widget> _breakdownChildren(
+    BuildContext context,
+    StorageUsage? usage,
+  ) {
+    if (usage == null) {
+      return const [
+        NexaGroupTile(
+          leadingIcon: Icons.hourglass_empty_rounded,
+          title: 'Measuring storage usage…',
+          showChevron: false,
+        ),
+      ];
+    }
+    var regenerable = 0;
+    StorageUsageEntry? persistent;
+    StorageUsageEntry? temporary;
+    for (final entry in usage.entries) {
+      if (entry.id != 'persistent_data') regenerable += entry.bytes;
+      if (entry.id == 'persistent_data') persistent = entry;
+      if (entry.id == 'temporary_files') temporary = entry;
+    }
+    return [
+      NexaGroupTile(
+        leadingIcon: Icons.autorenew_rounded,
+        title: 'Regenerable cache',
+        subtitle: 'Rebuilt automatically when needed',
+        trailing: _Value(formatBytes(regenerable)),
+        showChevron: false,
+      ),
+      NexaGroupTile(
+        leadingIcon: Icons.delete_sweep_outlined,
+        title: 'Removable temporary files',
+        subtitle: 'Safe to clear at any time',
+        trailing: _Value(temporary?.human ?? formatBytes(0)),
+        showChevron: false,
+      ),
+      NexaGroupTile(
+        leadingIcon: Icons.lock_outline_rounded,
+        title: 'Persistent data',
+        subtitle: 'Kept when the cache is cleared',
+        trailing: _Value(persistent?.human ?? formatBytes(0)),
+        showChevron: false,
+      ),
+    ];
+  }
+
+  static List<Widget> _categoryChildren(
+    BuildContext context,
+    StorageUsage? usage,
+  ) {
+    if (usage == null || usage.entries.isEmpty) {
+      return const [
+        NexaGroupTile(
+          leadingIcon: Icons.category_outlined,
+          title: 'No categories measured yet',
+          showChevron: false,
+        ),
+      ];
+    }
+    return [
+      for (final entry in usage.entries)
+        NexaGroupTile(
+          leadingIcon: entry.id == 'persistent_data'
+              ? Icons.lock_outline_rounded
+              : entry.id == 'temporary_files'
+                  ? Icons.folder_delete_outlined
+                  : Icons.image_outlined,
+          title: entry.label,
+          subtitle:
+              '${entry.fileCount} ${entry.fileCount == 1 ? 'file' : 'files'}',
+          trailing: _Value(entry.human),
+          showChevron: false,
+        ),
+    ];
+  }
+
+  static List<Widget> _retentionChildren(
+    BuildContext context,
+    Duration retention,
+  ) {
+    final lastCleanup = StorageUsageService.lastCleanup;
+    return [
+      NexaGroupTile(
+        leadingIcon: Icons.schedule_rounded,
+        title: 'Cache retention',
+        subtitle: 'How long regenerable files stay',
+        trailing: _Value(CachePolicy.label(retention)),
+        showChevron: false,
+      ),
+      NexaGroupTile(
+        leadingIcon: Icons.photo_library_outlined,
+        title: 'Thumbnail cache limit',
+        subtitle:
+            '${ThumbnailCache.maxEntries} entries · ${ThumbnailCache.maxBytes} bytes',
+        showChevron: false,
+      ),
+      NexaGroupTile(
+        leadingIcon: Icons.history_rounded,
+        title: 'Last cleanup',
+        subtitle:
+            lastCleanup == null ? 'Never run' : '${lastCleanup.toLocal()}',
+        showChevron: false,
+      ),
+    ];
+  }
+}
+
+/// A small tabular value at the end of a row.
+class _Value extends StatelessWidget {
+  const _Value(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: AppTextStyle.expressiveRow.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     );
   }
 }
 
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.usage});
+/// The measured total, as the one number this page is about.
+class _SummaryHero extends StatelessWidget {
+  const _SummaryHero({required this.usage});
 
   final StorageUsage? usage;
 
   @override
   Widget build(BuildContext context) {
-    final usage = this.usage;
     final scheme = Theme.of(context).colorScheme;
     final total = usage?.totalBytes ?? 0;
     final files = usage?.totalFiles ?? 0;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Total application storage',
-              style: AppTextStyle.titleMedium.copyWith(
-                color: scheme.onSurface,
-              ),
+    final data = usage;
+    final segments = <NexaUsageSegment>[];
+    if (data != null && total > 0) {
+      const tones = [
+        NexaTone.primary,
+        NexaTone.secondary,
+        NexaTone.tertiary,
+      ];
+      var index = 0;
+      for (final entry in data.entries) {
+        if (entry.bytes <= 0) continue;
+        final colors = nexaToneColors(tones[index % tones.length], scheme);
+        segments.add(
+          NexaUsageSegment(
+            value: entry.bytes,
+            color: colors.container,
+            label: entry.label,
+          ),
+        );
+        index++;
+      }
+    }
+    return NexaExpressiveCard(
+      tone: NexaTone.primary,
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.space20,
+        AppDimens.space16,
+        AppDimens.space20,
+        AppDimens.space20,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'APPLICATION STORAGE',
+            style: AppTextStyle.expressiveCaption.copyWith(
+              color: scheme.onPrimaryContainer,
             ),
-            const SizedBox(height: 4),
-            Text(
-              '${usage?.totalHuman ?? formatBytes(total)} · $files files',
-              style: AppTextStyle.bodyMedium.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+          ),
+          const SizedBox(height: AppDimens.space8),
+          Text(
+            usage?.totalHuman ?? formatBytes(total),
+            style: AppTextStyle.expressiveMetric.copyWith(
+              color: scheme.onPrimaryContainer,
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppDimens.space4),
+          Text(
+            '$files ${files == 1 ? 'file' : 'files'} on this device',
+            style: AppTextStyle.bodyMedium.copyWith(
+              color: scheme.onPrimaryContainer.withValues(alpha: 0.78),
+            ),
+          ),
+          const SizedBox(height: AppDimens.space16),
+          NexaUsageBar(segments: segments, total: total),
+        ],
       ),
     );
   }
 }
 
-/// Shows the required summary splits: total regenerable cache, actual
-/// removable temporary files and persistent application data.
-class _BreakdownCard extends StatelessWidget {
-  const _BreakdownCard({required this.usage});
-
-  final StorageUsage? usage;
-
-  @override
-  Widget build(BuildContext context) {
-    final usage = this.usage;
-    final scheme = Theme.of(context).colorScheme;
-    if (usage == null) {
-      return const _EmptyCard('Measuring storage usage…');
-    }
-    int regenerable = 0;
-    for (final entry in usage.entries) {
-      if (entry.id != 'persistent_data') regenerable += entry.bytes;
-    }
-    StorageUsageEntry? persistent;
-    for (final entry in usage.entries) {
-      if (entry.id == 'persistent_data') persistent = entry;
-    }
-    StorageUsageEntry? temporary;
-    for (final entry in usage.entries) {
-      if (entry.id == 'temporary_files') temporary = entry;
-    }
-    final rows = <List<Widget>>[
-      [
-        Text(
-          'Total regenerable cache',
-          style: AppTextStyle.titleSmall.copyWith(
-            color: scheme.onSurface,
-          ),
-        ),
-        Text(formatBytes(regenerable)),
-      ],
-      [
-        Text(
-          'Actual removable temporary files',
-          style: AppTextStyle.titleSmall.copyWith(
-            color: scheme.onSurface,
-          ),
-        ),
-        Text(temporary?.human ?? formatBytes(0)),
-      ],
-      [
-        Text(
-          'Persistent application data',
-          style: AppTextStyle.titleSmall.copyWith(
-            color: scheme.onSurface,
-          ),
-        ),
-        Text(persistent?.human ?? formatBytes(0)),
-      ],
-    ];
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final row in rows)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    row[0],
-                    row[1],
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CategoryList extends StatelessWidget {
-  const _CategoryList({required this.usage});
-
-  final StorageUsage? usage;
-
-  @override
-  Widget build(BuildContext context) {
-    final usage = this.usage;
-    if (usage == null) {
-      return const _EmptyCard('Measuring storage usage…');
-    }
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final entry in usage.entries)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            entry.label,
-                            style: AppTextStyle.titleSmall.copyWith(
-                              color: scheme.onSurface,
-                            ),
-                          ),
-                          Text(
-                            '${entry.fileCount} file(s) · ${entry.human}',
-                            style: AppTextStyle.bodySmall.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      entry.human,
-                      style: AppTextStyle.bodySmall.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ErrorCard extends StatelessWidget {
-  const _ErrorCard({required this.message});
+/// A quiet inline error. It never replaces the measured data.
+class _ErrorNote extends StatelessWidget {
+  const _ErrorNote({required this.message});
 
   final String message;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text(
-          message,
-          style: AppTextStyle.bodyMedium.copyWith(
-            color: scheme.error,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InfoList extends StatelessWidget {
-  const _InfoList({required this.retention});
-
-  final Duration retention;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final lastCleanup = StorageUsageService.lastCleanup;
-    final items = <List<String>>[
-      ['Current retention', CachePolicy.label(retention)],
-      [
-        'Thumbnail cache limit',
-        '${ThumbnailCache.maxEntries} entries, ${ThumbnailCache.maxBytes} bytes',
-      ],
-      [
-        'Last cleanup',
-        lastCleanup == null ? 'Never' : lastCleanup.toString(),
-      ],
-    ];
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final item in items)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      item[0],
-                      style: AppTextStyle.bodySmall.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    Text(
-                      item[1],
-                      style: AppTextStyle.bodySmall.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
+    return NexaExpressiveCard(
+      tone: NexaTone.error,
+      padding: const EdgeInsets.all(AppDimens.space16),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline_rounded, color: scheme.onErrorContainer),
+          const SizedBox(width: AppDimens.space12),
+          Expanded(
+            child: Text(
+              message,
+              style: AppTextStyle.bodyMedium.copyWith(
+                color: scheme.onErrorContainer,
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -414,64 +404,48 @@ class _ClearAction extends StatelessWidget {
             .where((e) => e.id != 'persistent_data')
             .fold<int>(0, (sum, e) => sum + e.bytes) ??
         0;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Clear regenerable cache',
-              style: AppTextStyle.titleMedium.copyWith(
-                color: scheme.onSurface,
-              ),
+    return NexaExpressiveCard(
+      padding: const EdgeInsets.all(AppDimens.space20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Clear regenerable cache',
+            style: AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
+          ),
+          const SizedBox(height: AppDimens.space4),
+          Text(
+            'Removes about ${formatBytes(removable)} of cache and temporary '
+            'files. Persistent application data is kept.',
+            style: AppTextStyle.bodyMedium.copyWith(
+              color: scheme.onSurfaceVariant,
             ),
-            const SizedBox(height: 4),
+          ),
+          if (lastFreed != null) ...[
+            const SizedBox(height: AppDimens.space4),
             Text(
-              'Removes regenerable cache files (about ${formatBytes(removable)}). '
-              'Persistent application data is kept.',
+              'Last cleanup freed ${formatBytes(lastFreed!)}.',
               style: AppTextStyle.bodySmall.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
             ),
-            if (lastFreed != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                'Last cleanup freed $lastFreed bytes.',
-                style: AppTextStyle.bodySmall.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: busy ? null : onClear,
-              child: const Text('Clear regenerable cache'),
-            ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyCard extends StatelessWidget {
-  const _EmptyCard(this.message);
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text(
-          message,
-          style: AppTextStyle.bodyMedium.copyWith(
-            color: scheme.onSurfaceVariant,
+          const SizedBox(height: AppDimens.space16),
+          SizedBox(
+            height: AppDimens.touchTarget,
+            child: FilledButton.icon(
+              onPressed: busy ? null : onClear,
+              icon: busy
+                  ? const SizedBox(
+                      width: AppDimens.iconSmall,
+                      height: AppDimens.iconSmall,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.cleaning_services_outlined),
+              label: const Text('Clear regenerable cache'),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

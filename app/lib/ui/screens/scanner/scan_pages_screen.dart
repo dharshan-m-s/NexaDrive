@@ -131,14 +131,13 @@ class _ScanPagesScreenState extends State<ScanPagesScreen> {
                         brightness: Brightness.dark,
                       ),
                 ),
-                child: NexaLiquidGlass(
-                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-                  blurSigma: 16,
+                child: NexaSurface(
+                  level: NexaSurfaceLevel.floating,
+                  radius: AppDimens.radiusPill,
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppDimens.space4,
                     vertical: AppDimens.space2,
                   ),
-                  showShadow: false,
                   child: Row(
                     children: [
                       IconButton(
@@ -235,11 +234,10 @@ class _ActionBar extends StatelessWidget {
                 brightness: Brightness.dark,
               ),
         ),
-        child: NexaLiquidGlass(
-          borderRadius: BorderRadius.circular(AppDimens.radiusXLarge),
-          blurSigma: 18,
+        child: NexaSurface(
+          level: NexaSurfaceLevel.floating,
+          radius: AppDimens.radiusXLarge,
           padding: const EdgeInsets.all(AppDimens.space8),
-          showShadow: true,
           child: SafeArea(
             top: false,
             child: FilledButton.icon(

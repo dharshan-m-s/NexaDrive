@@ -217,7 +217,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 }
 
-/// Material 3 segmented button replaces the former glass pill control.
+/// Two pill filters: the selected scope fills with the primary container so
+/// the active inbox reads at a glance.
 class _NotificationScope extends StatelessWidget {
   final bool unreadOnly;
   final ValueChanged<bool> onChanged;
@@ -229,16 +230,49 @@ class _NotificationScope extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<bool>(
-      showSelectedIcon: false,
-      segments: const [
-        ButtonSegment<bool>(value: false, label: Text('All activity')),
-        ButtonSegment<bool>(value: true, label: Text('Unread')),
+    return Row(
+      children: [
+        _ScopePill(
+          label: 'All activity',
+          selected: !unreadOnly,
+          onTap: () => onChanged(false),
+        ),
+        const SizedBox(width: AppDimens.space8),
+        _ScopePill(
+          label: 'Unread',
+          selected: unreadOnly,
+          onTap: () => onChanged(true),
+        ),
       ],
-      selected: <bool>{unreadOnly},
-      onSelectionChanged: (selection) {
-        if (selection.isNotEmpty) onChanged(selection.first);
-      },
+    );
+  }
+}
+
+class _ScopePill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ScopePill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: ExcludeSemantics(
+        child: NexaChip(
+          label: label,
+          selected: selected,
+          onTap: onTap,
+          variant: selected ? NexaChipVariant.filled : NexaChipVariant.tonal,
+        ),
+      ),
     );
   }
 }
@@ -263,11 +297,13 @@ class _NotificationRow extends StatelessWidget {
     final subtitle = message.isEmpty ? timestamp : '$message · $timestamp';
 
     return NexaGroupTile(
-      leadingIcon: _icon(kind),
-      leadingIconColor:
-          read ? scheme.onSurfaceVariant : scheme.onPrimaryContainer,
-      leadingBackgroundColor:
-          read ? scheme.surfaceContainerHigh : scheme.primaryContainer,
+      leading: NexaIconBadge(
+        icon: _icon(kind),
+        tone: read ? NexaTone.neutral : NexaTone.primary,
+        // Unread is the active state, so its badge is the scalloped shape.
+        active: !read,
+        semanticLabel: read ? 'Read notification' : 'Unread notification',
+      ),
       title: item['title']?.toString() ?? 'Notification',
       // Pair the tonal emphasis with explicit state text, never color alone.
       subtitle: read ? subtitle : 'Unread · $subtitle',

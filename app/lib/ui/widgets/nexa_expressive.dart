@@ -246,33 +246,6 @@ class NexaCardGroup extends StatelessWidget {
   }
 }
 
-/// A quiet caption above a group.
-class NexaGroupHeader extends StatelessWidget {
-  const NexaGroupHeader(this.text, {super.key, this.padding});
-
-  final String text;
-  final EdgeInsetsGeometry? padding;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: padding ??
-          const EdgeInsets.only(
-            left: AppDimens.space12,
-            right: AppDimens.space12,
-            bottom: AppDimens.space8,
-            top: AppDimens.space4,
-          ),
-      child: Text(
-        text,
-        style: AppTextStyle.sectionHeader.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-}
-
 /// A quick action: badge plus label, sized for a two-column grid.
 class NexaToolBlock extends StatelessWidget {
   const NexaToolBlock({
