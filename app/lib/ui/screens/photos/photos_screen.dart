@@ -140,6 +140,26 @@ class _PhotosScreenState extends State<PhotosScreen> {
 
   static const _gridColumnsPreference = 'nexadrive.photos.grid_columns';
 
+  /// Width the saved density is calibrated against. The same saved count on a
+  /// desktop window would stretch every thumbnail into a poster.
+  static const double _densityReferenceWidth = 390;
+
+  double _gridContentWidth() =>
+      (MediaQuery.sizeOf(context).width - AppDimens.pageMargin * 2)
+          .clamp(1.0, double.infinity);
+
+  int _renderColumnsFor(double width) {
+    if (width <= _densityReferenceWidth) return _gridColumns;
+    final scaled = (_gridColumns * width / _densityReferenceWidth).round();
+    return NexaGridLayout.clamp(scaled);
+  }
+
+  int _preferenceFor(int columns, double width) {
+    if (width <= _densityReferenceWidth) return NexaGridLayout.clamp(columns);
+    final scaled = (columns * _densityReferenceWidth / width).round();
+    return NexaGridLayout.clamp(scaled);
+  }
+
   Future<void> _loadGridColumns() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -250,7 +270,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
     // Cheap early capture when the recognizer happens to accept with two
     // fingers. The common one-finger accept is handled lazily in _onScaleUpdate.
     if (details.pointerCount == 2) {
-      _pinchBaseColumns = _gridColumns.toDouble();
+      _pinchBaseColumns = _renderColumnsFor(_gridContentWidth()).toDouble();
     }
   }
 
@@ -261,7 +281,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
       // Flutter's scale recognizer normally accepts with a single pointer, so
       // onScaleStart rarely sees two. Capture the base on the first genuine
       // two-finger update instead, or the pinch never engages at all.
-      base = _gridColumns.toDouble();
+      base = _renderColumnsFor(_gridContentWidth()).toDouble();
       _pinchBaseColumns = base;
     }
     if (!base.isFinite || base <= 0) return;
@@ -270,7 +290,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
     // coming together (scale < 1) reveal more columns, spreading shows fewer.
     if (!scale.isFinite || scale <= 0) return;
     final columns = NexaGridLayout.columnsFor(base, scale);
-    if (columns == _gridColumns) return;
+    if (columns == _renderColumnsFor(_gridContentWidth())) return;
     _applyGridColumns(columns, focalY: details.localFocalPoint.dy);
     AppHaptics.selection();
   }
@@ -286,7 +306,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
     final oldExtent = position == null
         ? 0.0
         : position.maxScrollExtent + position.viewportDimension;
-    setState(() => _gridColumns = columns);
+    setState(() => _gridColumns = _preferenceFor(columns, _gridContentWidth()));
     if (position == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !controller.hasClients) return;
@@ -305,8 +325,9 @@ class _PhotosScreenState extends State<PhotosScreen> {
   /// Menu/keyboard density change with no pinch midpoint: anchor the middle
   /// of the viewport so the gallery stays visually in place.
   void _adjustDensity(int delta) {
-    final next = NexaGridLayout.clamp(_gridColumns + delta);
-    if (next == _gridColumns) return;
+    final rendered = _renderColumnsFor(_gridContentWidth());
+    final next = NexaGridLayout.clamp(rendered + delta);
+    if (next == rendered) return;
     _applyGridColumns(next, focalY: MediaQuery.sizeOf(context).height / 2);
     AppHaptics.selection();
     unawaited(_saveGridColumns(next));
@@ -786,8 +807,8 @@ class _PhotosScreenState extends State<PhotosScreen> {
     final step = switch (key) {
       LogicalKeyboardKey.arrowLeft => -1,
       LogicalKeyboardKey.arrowRight => 1,
-      LogicalKeyboardKey.arrowUp => -_gridColumns,
-      LogicalKeyboardKey.arrowDown => _gridColumns,
+      LogicalKeyboardKey.arrowUp => -_renderColumnsFor(_gridContentWidth()),
+      LogicalKeyboardKey.arrowDown => _renderColumnsFor(_gridContentWidth()),
       _ => null,
     };
     if (step == null) return KeyEventResult.ignored;
@@ -1028,12 +1049,14 @@ class _PhotosScreenState extends State<PhotosScreen> {
                 // commands replace the removed picker.
                 PopupMenuItem(
                   value: _PhotosMenuAction.largerTiles,
-                  enabled: _gridColumns > NexaGridLayout.minColumns,
+                  enabled: _renderColumnsFor(_gridContentWidth()) >
+                      NexaGridLayout.minColumns,
                   child: const Text('Larger tiles'),
                 ),
                 PopupMenuItem(
                   value: _PhotosMenuAction.smallerTiles,
-                  enabled: _gridColumns < NexaGridLayout.maxColumns,
+                  enabled: _renderColumnsFor(_gridContentWidth()) <
+                      NexaGridLayout.maxColumns,
                   child: const Text('Smaller tiles'),
                 ),
               ],
@@ -1158,8 +1181,9 @@ class _PhotosScreenState extends State<PhotosScreen> {
     final viewportWidth = MediaQuery.sizeOf(context).width;
     final contentWidth = (viewportWidth - AppDimens.pageMargin * 2)
         .clamp(80.0, AppDimens.contentMaxWidth);
+    final columns = _renderColumnsFor(contentWidth);
     final tileWidth =
-        (contentWidth - AppDimens.space2 * (_gridColumns - 1)) / _gridColumns;
+        (contentWidth - AppDimens.space2 * (columns - 1)) / columns;
     final decodeWidth =
         (tileWidth * MediaQuery.devicePixelRatioOf(context)).round();
 
@@ -1175,7 +1199,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
           padding: const EdgeInsets.symmetric(horizontal: AppDimens.space2),
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: _gridColumns,
+              crossAxisCount: columns,
               mainAxisSpacing: AppDimens.space2,
               crossAxisSpacing: AppDimens.space2,
               childAspectRatio: 1,

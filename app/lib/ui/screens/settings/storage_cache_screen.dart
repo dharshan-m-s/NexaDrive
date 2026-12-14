@@ -16,7 +16,11 @@ import '../../widgets/nexa_components.dart';
 /// cleanup.
 /// The primary action clears only regenerable files.
 class StorageCacheScreen extends StatefulWidget {
-  const StorageCacheScreen({super.key});
+  /// Overridable measurement, so a visual test can render the real layout
+  /// without a platform filesystem.
+  final Future<StorageUsage> Function()? measureUsage;
+
+  const StorageCacheScreen({super.key, this.measureUsage});
 
   @override
   State<StorageCacheScreen> createState() => _StorageCacheScreenState();
@@ -36,7 +40,8 @@ class _StorageCacheScreenState extends State<StorageCacheScreen> {
 
   Future<void> _load() async {
     try {
-      final usage = await StorageUsageService.measure();
+      final usage =
+          await (widget.measureUsage ?? StorageUsageService.measure)();
       if (!mounted) return;
       setState(() {
         _usage = usage;
@@ -98,7 +103,6 @@ class _StorageCacheScreenState extends State<StorageCacheScreen> {
     }
   }
 
-  @override
   @override
   Widget build(BuildContext context) {
     final usage = _usage;

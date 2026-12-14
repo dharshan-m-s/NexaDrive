@@ -157,13 +157,9 @@ class NexaFileTile extends StatelessWidget {
     return _FileLeading(entry: entry, thumbnail: thumbnail, selected: selected);
   }
 
-  static NexaTone _toneFor(FileEntry entry) {
-    if (entry.isFolder) return NexaTone.secondary;
-    if (entry.category == Category.image || entry.category == Category.video) {
-      return NexaTone.tertiary;
-    }
-    return NexaTone.neutral;
-  }
+  /// Tiles stay neutral so the format mark carries the identity of a file.
+  /// A tonal fill per media type turned a photo folder into a wall of amber.
+  static NexaTone _toneFor(FileEntry entry) => NexaTone.neutral;
 
   static String _metadata(BuildContext context, FileEntry entry) {
     final parts = <String>[];

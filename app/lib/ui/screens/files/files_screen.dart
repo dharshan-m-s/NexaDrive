@@ -93,6 +93,30 @@ class _FilesScreenState extends State<FilesScreen> {
   /// The tile aspect ratio shared by the delegate and the pinch anchor maths.
   static const double _gridAspectRatio = 0.72;
 
+  /// The width the saved density is calibrated against. A saved column count
+  /// describes a phone; the same count on a desktop window would produce
+  /// four-hundred-pixel tiles.
+  static const double _densityReferenceWidth = 390;
+
+  double _gridContentWidth() =>
+      (MediaQuery.sizeOf(context).width - AppDimens.pageMargin * 2)
+          .clamp(1.0, double.infinity);
+
+  /// Columns actually rendered at [width]: the saved density scaled to the
+  /// available room, so tile size stays consistent across screens.
+  int _renderColumnsFor(double width) {
+    if (width <= _densityReferenceWidth) return _gridColumns;
+    final scaled = (_gridColumns * width / _densityReferenceWidth).round();
+    return NexaGridLayout.clamp(scaled);
+  }
+
+  /// Converts a rendered column count back into the saved preference.
+  int _preferenceFor(int columns, double width) {
+    if (width <= _densityReferenceWidth) return NexaGridLayout.clamp(columns);
+    final scaled = (columns * _densityReferenceWidth / width).round();
+    return NexaGridLayout.clamp(scaled);
+  }
+
   /// Owned here so a density change can correct the scroll offset without
   /// rebuilding the scroll view.
   final ScrollController _scrollController = ScrollController();
@@ -662,7 +686,7 @@ class _FilesScreenState extends State<FilesScreen> {
   /// visible content stays where it was.
   void _setGridColumns(int columns) {
     final next = NexaGridLayout.clamp(columns);
-    if (next == _gridColumns) return;
+    if (next == _renderColumnsFor(_gridContentWidth())) return;
     _applyGridColumns(next, focalY: MediaQuery.sizeOf(context).height / 2);
     AppHaptics.selection();
     unawaited(_saveGridColumns(next));
@@ -791,7 +815,7 @@ class _FilesScreenState extends State<FilesScreen> {
       // Density is a grid concept; make the pinch visible even when the user
       // is currently in the compact list.
       _setGrid(true);
-      _pinchBaseColumns = _gridColumns.toDouble();
+      _pinchBaseColumns = _renderColumnsFor(_gridContentWidth()).toDouble();
     }
   }
 
@@ -803,7 +827,7 @@ class _FilesScreenState extends State<FilesScreen> {
       // starts from the compact list. Switch before capturing the base so the
       // list -> grid transition is part of the same gesture.
       _setGrid(true);
-      base = _gridColumns.toDouble();
+      base = _renderColumnsFor(_gridContentWidth()).toDouble();
       _pinchBaseColumns = base;
     }
     if (!base.isFinite || base <= 0) return;
@@ -812,7 +836,7 @@ class _FilesScreenState extends State<FilesScreen> {
     // coming together (scale < 1) reveal more columns, spreading shows fewer.
     if (!scale.isFinite || scale <= 0) return;
     final columns = NexaGridLayout.columnsFor(base, scale);
-    if (columns == _gridColumns) return;
+    if (columns == _renderColumnsFor(_gridContentWidth())) return;
     _applyGridColumns(columns, focalY: details.localFocalPoint.dy);
     AppHaptics.selection();
   }
@@ -835,7 +859,7 @@ class _FilesScreenState extends State<FilesScreen> {
     final controller = _scrollController;
     final position = controller.hasClients ? controller.position : null;
     final width = MediaQuery.sizeOf(context).width - AppDimens.pageMargin * 2;
-    final previous = _gridColumns;
+    final previous = _renderColumnsFor(width);
     final oldRowExtent = NexaGridLayout.rowExtent(
       tileExtent: NexaGridLayout.tileExtent(
         contentWidth: width,
@@ -860,7 +884,7 @@ class _FilesScreenState extends State<FilesScreen> {
         MediaQuery.paddingOf(context).top + _headerContentExtent(context);
     final oldOffset = position?.pixels ?? 0;
 
-    setState(() => _gridColumns = columns);
+    setState(() => _gridColumns = _preferenceFor(columns, width));
 
     if (position == null || oldRowExtent <= 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1039,8 +1063,8 @@ class _FilesScreenState extends State<FilesScreen> {
         base == null ? const <String>{} : Set<String>.from(base);
   }
 
-  /// A grid row is [_gridColumns] items wide; a list row is one item.
-  int get _verticalStep => _grid ? _gridColumns : 1;
+  /// A grid row is as wide as the rendered grid; a list row is one item.
+  int get _verticalStep => _grid ? _renderColumnsFor(_gridContentWidth()) : 1;
 
   void _moveKeyboardSelection(int delta, {required bool extend}) {
     if (_shortcutsBlocked()) return;
@@ -1799,11 +1823,19 @@ class _FilesScreenState extends State<FilesScreen> {
               onBackToRoot: _path.isEmpty ? null : () => _navigateToPath(''),
               onExitSelection: _exitSelection,
               onToggleView: () => _setGrid(!_grid),
-              onLargerTiles: _grid && _gridColumns > NexaGridLayout.minColumns
-                  ? () => _setGridColumns(_gridColumns - 1)
+              onLargerTiles: _grid &&
+                      _renderColumnsFor(_gridContentWidth()) >
+                          NexaGridLayout.minColumns
+                  ? () => _setGridColumns(
+                        _renderColumnsFor(_gridContentWidth()) - 1,
+                      )
                   : null,
-              onSmallerTiles: _grid && _gridColumns < NexaGridLayout.maxColumns
-                  ? () => _setGridColumns(_gridColumns + 1)
+              onSmallerTiles: _grid &&
+                      _renderColumnsFor(_gridContentWidth()) <
+                          NexaGridLayout.maxColumns
+                  ? () => _setGridColumns(
+                        _renderColumnsFor(_gridContentWidth()) + 1,
+                      )
                   : null,
               isGrid: _grid,
               onNewFolder: _selecting ? null : _createFolder,
@@ -2010,7 +2042,7 @@ class _FilesScreenState extends State<FilesScreen> {
           ),
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: _gridColumns,
+              crossAxisCount: _renderColumnsFor(_gridContentWidth()),
               mainAxisSpacing: AppDimens.space16,
               crossAxisSpacing: AppDimens.space12,
               childAspectRatio: _gridAspectRatio,

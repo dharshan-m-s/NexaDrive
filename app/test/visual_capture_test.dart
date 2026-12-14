@@ -1,26 +1,54 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nexadrive/core/design/app_theme.dart';
+import 'package:nexadrive/core/models/file_entry.dart';
 import 'package:nexadrive/services/api.dart';
+import 'package:nexadrive/services/image_pipeline.dart';
 import 'package:nexadrive/services/session.dart';
+import 'package:nexadrive/services/storage_usage.dart';
+import 'package:nexadrive/ui/widgets/nexa_file_tile.dart';
+import 'package:nexadrive/ui/screens/admin/audit_log_screen.dart';
+import 'package:nexadrive/ui/screens/admin/users_screen.dart';
+import 'package:nexadrive/ui/screens/files/file_share_sheet.dart';
 import 'package:nexadrive/ui/screens/files/files_screen.dart';
 import 'package:nexadrive/ui/screens/home/home_screen.dart';
+import 'package:nexadrive/ui/screens/home/storage_insights_screen.dart';
+import 'package:nexadrive/ui/screens/login/login_screen.dart';
 import 'package:nexadrive/ui/screens/notifications/notifications_screen.dart';
+import 'package:nexadrive/ui/screens/photos/photo_viewer.dart';
 import 'package:nexadrive/ui/screens/photos/photos_screen.dart';
 import 'package:nexadrive/ui/screens/search/search_screen.dart';
+import 'package:nexadrive/ui/screens/settings/security_screen.dart';
+import 'package:nexadrive/ui/screens/settings/settings_screen.dart';
+import 'package:nexadrive/ui/screens/settings/storage_cache_screen.dart';
+import 'package:nexadrive/ui/screens/shared/shared_screen.dart';
+import 'package:nexadrive/ui/screens/sync/sync_center_screen.dart';
+import 'package:nexadrive/ui/screens/transfers/transfers_screen.dart';
 import 'package:nexadrive/ui/screens/trash/trash_screen.dart';
+import 'package:nexadrive/update/app_platform.dart';
+import 'package:nexadrive/update/update_controller.dart';
+import 'package:nexadrive/update/update_downloader.dart';
+import 'package:nexadrive/update/update_source.dart';
+import 'package:nexadrive/ui/widgets/nexa_list_tile.dart';
+import 'package:nexadrive/ui/widgets/nexa_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Renders real screens to PNG files under `screenshots/`.
+/// Renders real screens to PNG files under `test/captures/` and checks that
+/// every one of them lays out without an exception or overflow.
 ///
-/// This is a manual review aid, not an assertion suite: there is no golden
-/// comparison. It is skipped unless `CAPTURE_UI=1` so `flutter test` stays
-/// deterministic and fast.
+/// The screens are always built and pumped, so a normal `flutter test` run
+/// (and CI) catches layout faults on these screens at every listed size,
+/// theme, text scale and contrast mode. Set `CAPTURE_UI=1` and pass
+/// `--update-goldens` to also write the PNGs for visual review.
+///
+/// The Flutter test font draws every glyph as a block, so the images verify
+/// layout, spacing, shape, colour and composition. They do not verify type.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['CAPTURE_UI'] == '1';
@@ -35,6 +63,12 @@ void main() {
     return s;
   }
 
+  /// A 1×1 opaque PNG. The viewer only needs decodable bytes to draw a page.
+  final Uint8List photoBytes = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4'
+    '2mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  );
+
   final files = <Map<String, dynamic>>[
     for (final name in [
       'Project brief.pdf',
@@ -42,6 +76,12 @@ void main() {
       'Invoice March.pdf',
       'notes.md',
       'backup.zip',
+      'Sunset over the bay.jpg',
+      'City at night.jpg',
+      'Harbour morning.jpg',
+      'Studio light.jpg',
+      'Weekend hike.jpg',
+      'Launch reel.mp4',
     ])
       {
         'name': name,
@@ -79,8 +119,17 @@ void main() {
             body = {
               'used_bytes': 64000000000,
               'file_count': 1284,
-              'categories': <Object>[],
-              'largest': <Object>[],
+              'quota_bytes': 128000000000,
+              'categories': [
+                {'category': 'image', 'bytes': 26000000000, 'count': 640},
+                {'category': 'video', 'bytes': 22000000000, 'count': 120},
+                {'category': 'document', 'bytes': 12000000000, 'count': 480},
+                {'category': 'archive', 'bytes': 4000000000, 'count': 44},
+              ],
+              'largest': [
+                {'path': 'Team offsite.jpg', 'size': 12000000},
+                {'path': 'backup.zip', 'size': 8000000},
+              ],
             };
           } else if (path.endsWith('/api/photos')) {
             body = files.where((f) => f['type'] == 'file').toList();
@@ -121,11 +170,108 @@ void main() {
             ];
           } else if (path.endsWith('/api/files/search')) {
             body = files.where((f) => f['type'] == 'file').toList();
-          } else if (path.endsWith('/api/files/thumbnail')) {
+          } else if (path.endsWith('/api/files/download') ||
+              path.endsWith('/api/files/thumbnail')) {
+            // The test binding cannot decode images from a mock transport, so
+            // media requests fail and the surfaces render their glyphs.
             return http.Response('', 404);
-          } else if (path.endsWith('/api/shares') ||
-              path.endsWith('/api/shared')) {
-            body = <Object>[];
+          } else if (path.endsWith('/api/shares')) {
+            body = [
+              {
+                'id': 's1',
+                'path': 'Project brief.pdf',
+                'permission': 'view',
+                'created_at': '2026-12-04T10:00:00Z',
+                'link': 'https://example.test/s/abc123',
+              },
+            ];
+          } else if (path.endsWith('/api/shared')) {
+            body = [
+              {
+                'id': 's2',
+                'path': 'Contracts/2026 retainer.pdf',
+                'owner': 'ada',
+                'permission': 'write',
+              },
+              {
+                'id': 's3',
+                'path': 'Shared album',
+                'owner': 'lin',
+                'permission': 'view',
+              },
+            ];
+          } else if (path.endsWith('/api/auth/sessions')) {
+            body = {
+              'sessions': [
+                {
+                  'id': 'current',
+                  'device_name': 'Pixel 8 Pro',
+                  'platform': 'android',
+                  'current': true,
+                  'last_seen_at': '2026-12-14T10:00:00Z',
+                  'created_at': '2026-11-01T09:00:00Z',
+                },
+                {
+                  'id': 'other',
+                  'device_name': 'ThinkPad X1',
+                  'platform': 'linux',
+                  'current': false,
+                  'last_seen_at': '2026-12-11T18:00:00Z',
+                  'created_at': '2026-10-20T09:00:00Z',
+                },
+              ],
+            };
+          } else if (path.endsWith('/api/admin/users')) {
+            body = [
+              {
+                'id': '1',
+                'username': 'admin',
+                'display_name': 'Grace Hopper',
+                'role': 'admin',
+                'created_at': '2026-01-04T10:00:00Z',
+              },
+              {
+                'id': '2',
+                'username': 'ada',
+                'display_name': 'Ada Lovelace',
+                'role': 'user',
+                'disabled': true,
+                'quota_bytes': 20000000000,
+                'created_at': '2026-02-14T10:00:00Z',
+              },
+            ];
+          } else if (path.endsWith('/api/admin/audit')) {
+            body = [
+              {
+                'id': '1',
+                'action': 'login',
+                'actor': 'admin',
+                'target': 'session',
+                'created_at': '2026-12-14T10:00:00Z',
+              },
+              {
+                'id': '2',
+                'action': 'file_delete',
+                'actor': 'ada',
+                'target': 'old-report.pdf',
+                'created_at': '2026-12-13T21:00:00Z',
+              },
+            ];
+          } else if (path.endsWith('/api/sync/devices')) {
+            body = [
+              {
+                'id': 'dev-1',
+                'name': 'Pixel 8 Pro',
+                'platform': 'android',
+                'last_seen_at': '2026-12-14T09:00:00Z',
+              },
+              {
+                'id': 'dev-2',
+                'name': 'ThinkPad X1',
+                'platform': 'linux',
+                'last_seen_at': '2026-12-12T15:30:00Z',
+              },
+            ];
           } else if (path.endsWith('/api/files')) {
             body = files;
           } else {
@@ -145,6 +291,9 @@ void main() {
     String name, {
     Size size = const Size(390, 844),
     bool dark = false,
+    bool highContrast = false,
+    double textScale = 1,
+    Future<void> Function(WidgetTester tester)? interact,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -159,77 +308,320 @@ void main() {
           data: MediaQueryData(
             size: size,
             platformBrightness: dark ? Brightness.dark : Brightness.light,
+            textScaler: TextScaler.linear(textScale),
+            highContrast: highContrast,
           ),
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: dark ? AppTheme.dark() : AppTheme.light(),
+            theme: dark
+                ? AppTheme.dark(highContrast: highContrast)
+                : AppTheme.light(highContrast: highContrast),
             home: Scaffold(body: child),
           ),
         ),
       ),
     );
-    for (var i = 0; i < 8; i++) {
+    for (var i = 0; i < 24; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }
-    // `matchesGoldenFile` writes the PNG with --update-goldens and is the
-    // only image capture path that is reliable inside the test binding.
-    await expectLater(
-      find.byKey(key),
-      matchesGoldenFile('captures/$name.png'),
+    if (interact != null) {
+      await interact(tester);
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+    }
+    if (enabled) {
+      // `matchesGoldenFile` writes the PNG with --update-goldens and is the
+      // only image capture path that is reliable inside the test binding.
+      await expectLater(
+        find.byKey(key),
+        matchesGoldenFile('captures/$name.png'),
+      );
+    } else {
+      // Normal runs assert the screen laid out cleanly, so CI never skips it.
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: '$name rendered without errors',
+      );
+    }
+    // Clear the tree so the next capture starts from a fresh route.
+    await tester.pumpWidget(const SizedBox.shrink());
+  }
+
+  Future<UpdateController> updateController() async {
+    final prefs = await SharedPreferences.getInstance();
+    return UpdateController(
+      source: UpdateSource(baseUrl: 'https://example.test/manifest.json'),
+      downloader: UpdateDownloader(
+        source: UpdateSource(baseUrl: 'https://example.test/manifest.json'),
+      ),
+      detector: const AppPlatformDetector(),
+      selector: const ArtifactSelector(),
+      preferences: UpdatePreferences(prefs),
+      router: const UpdateRouter(),
+      loadCurrentVersion: () async => '1.2.1',
     );
   }
 
-  testWidgets('capture redesigned screens', (tester) async {
-    if (!enabled) return;
-    SharedPreferences.setMockInitialValues({});
+  final photoEntries = [
+    for (final file in files.where((f) => f['type'] == 'file'))
+      Map<String, dynamic>.from(file)..['category'] = 'image',
+  ];
 
+  StorageUsage fakeUsage() => const StorageUsage(
+        totalBytes: 486539264,
+        entries: [
+          StorageUsageEntry(
+            id: 'thumbnails',
+            label: 'Thumbnail cache',
+            bytes: 104857600,
+            fileCount: 812,
+          ),
+          StorageUsageEntry(
+            id: 'temp',
+            label: 'Temporary files',
+            bytes: 62914560,
+            fileCount: 24,
+          ),
+          StorageUsageEntry(
+            id: 'other',
+            label: 'Other cache',
+            bytes: 8388608,
+            fileCount: 6,
+          ),
+          StorageUsageEntry(
+            id: 'data',
+            label: 'App data (kept)',
+            bytes: 314572800,
+            fileCount: 38,
+          ),
+        ],
+      );
+
+  testWidgets('render dashboard and files', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final home = HomeScreen(session: session(), api: api(), onNavigate: (_) {});
+    await capture(tester, home, 'home-light');
+    await capture(tester, home, 'home-dark', dark: true);
+    await capture(tester, home, 'home-desktop', size: const Size(1280, 800));
+    await capture(tester, home, 'home-wide', size: const Size(1600, 900));
+    await capture(tester, home, 'home-high-contrast', highContrast: true);
+    await capture(tester, home, 'home-large-text', textScale: 1.3);
+
+    await capture(tester, FilesScreen(api: api()), 'files-list');
     await capture(
       tester,
-      HomeScreen(session: session(), api: api(), onNavigate: (_) {}),
-      'home-light',
+      FilesScreen(api: api()),
+      'files-list-dark',
+      dark: true,
+    );
+    SharedPreferences.setMockInitialValues(
+      {'nexadrive.files.grid': true, 'nexadrive.files.grid_columns': 3},
+    );
+    await capture(tester, FilesScreen(api: api()), 'files-grid');
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-grid-desktop',
+      size: const Size(1280, 800),
     );
     await capture(
       tester,
-      HomeScreen(session: session(), api: api(), onNavigate: (_) {}),
-      'home-dark',
+      FilesScreen(api: api(), initialPath: 'Photos'),
+      'files-folder',
+    );
+
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('render selection and photos', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-selection',
+      interact: (tester) async {
+        await tester.longPress(find.byType(NexaFileTile).at(1));
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+
+    await capture(
+        tester, PhotosScreen(api: api(), session: session()), 'photos');
+    await capture(
+      tester,
+      PhotosScreen(api: api(), session: session()),
+      'photos-dark',
       dark: true,
     );
     await capture(
       tester,
-      HomeScreen(session: session(), api: api(), onNavigate: (_) {}),
-      'home-desktop',
-      size: const Size(1280, 800),
-    );
-    await capture(
-      tester,
-      FilesScreen(api: api()),
-      'files-light',
-    );
-    await capture(
-      tester,
-      FilesScreen(api: api()),
-      'files-desktop',
-      size: const Size(1280, 800),
-    );
-    await capture(
-      tester,
       PhotosScreen(api: api(), session: session()),
-      'photos-light',
+      'photos-desktop',
+      size: const Size(1280, 800),
     );
+
+    final images = ImageRepository(api());
     await capture(
       tester,
-      NotificationsScreen(api: api()),
-      'notifications-light',
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 0,
+        api: api(),
+        images: images,
+        thumbnailLookup: (_) => photoBytes,
+      ),
+      'photo-viewer',
     );
-    await capture(
-      tester,
-      TrashScreen(api: api()),
-      'trash-light',
-    );
+  });
+
+  testWidgets('render search, shared, trash', (tester) async {
+    SharedPreferences.setMockInitialValues({});
     await capture(
       tester,
       SearchScreen(api: api(), initialQuery: 'invoice'),
-      'search-light',
+      'search-results',
+    );
+    await capture(
+      tester,
+      SearchScreen(api: api(), initialQuery: 'zzzz'),
+      'search-results-empty',
+      dark: true,
+    );
+    await capture(tester, SharedScreen(api: api()), 'shared');
+    await capture(tester, SharedScreen(api: api()), 'shared-dark', dark: true);
+    await capture(tester, TrashScreen(api: api()), 'trash');
+    await capture(tester, TrashScreen(api: api()), 'trash-dark', dark: true);
+  });
+
+  testWidgets('render transfers, sync and settings', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await capture(tester, const TransfersScreen(), 'transfers');
+    await capture(tester, SyncCenterScreen(api: api()), 'sync-center');
+    await capture(
+      tester,
+      SyncCenterScreen(api: api()),
+      'sync-center-dark',
+      dark: true,
+    );
+
+    final controller = await updateController();
+    final settings = SettingsScreen(
+      session: session(),
+      api: api(),
+      updateController: controller,
+      onLogout: () {},
+      onOpenSync: () {},
+      onOpenTransfers: () {},
+      onOpenNotifications: () {},
+    );
+    await capture(tester, settings, 'settings');
+    await capture(tester, settings, 'settings-dark', dark: true);
+    await capture(
+      tester,
+      settings,
+      'settings-desktop',
+      size: const Size(1280, 800),
+    );
+    await capture(
+      tester,
+      SecurityScreen(session: session(), api: api()),
+      'security',
+    );
+    await capture(
+      tester,
+      StorageCacheScreen(measureUsage: () async => fakeUsage()),
+      'storage-cache',
+    );
+  });
+
+  testWidgets('render notifications, admin and login', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await capture(tester, NotificationsScreen(api: api()), 'notifications');
+    await capture(
+      tester,
+      NotificationsScreen(api: api()),
+      'notifications-dark',
+      dark: true,
+    );
+    await capture(tester, UsersScreen(api: api()), 'admin-users');
+    await capture(tester, AuditLogScreen(api: api()), 'audit-log');
+    await capture(tester, LoginScreen(session: session()), 'login');
+    await capture(
+      tester,
+      LoginScreen(session: session()),
+      'login-dark',
+      dark: true,
+    );
+    await capture(
+      tester,
+      LoginScreen(session: session()),
+      'login-desktop',
+      size: const Size(1280, 800),
+    );
+  });
+
+  testWidgets('render share sheet and insights', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final entries = [
+      FileEntry.fromJson(files.first),
+      FileEntry.fromJson(files[3]),
+    ];
+    await capture(
+      tester,
+      FileShareSheet(api: api(), files: entries),
+      'share-sheet',
+    );
+    await capture(
+        tester, StorageInsightsScreen(api: api()), 'storage-insights');
+  });
+
+  testWidgets('render a modal sheet on desktop', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await capture(
+      tester,
+      Builder(
+        builder: (context) => Center(
+          child: TextButton(
+            onPressed: () => showNexaSheet<void>(
+              context,
+              builder: (_) => const NexaSheetBody(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    NexaSheetHeader(title: 'Project brief.pdf'),
+                    NexaListTile(
+                      icon: Icons.share_outlined,
+                      title: 'Share',
+                      subtitle: 'Create a link or invite a person',
+                    ),
+                    NexaListTile(
+                      icon: Icons.info_outline_rounded,
+                      title: 'Properties',
+                      subtitle: 'Size, type and modified date',
+                    ),
+                    NexaListTile(
+                      icon: Icons.delete_outline_rounded,
+                      title: 'Move to trash',
+                      subtitle: 'You can restore it for 30 days',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            child: const Text('Open sheet'),
+          ),
+        ),
+      ),
+      'sheet-desktop',
+      size: const Size(1280, 800),
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 500));
+      },
     );
   });
 }

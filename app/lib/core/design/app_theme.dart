@@ -269,10 +269,12 @@ abstract final class AppTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
+          // The group needs a track: without one the selected segment reads as
+          // a lone pill floating on the page instead of a choice.
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             return states.contains(WidgetState.selected)
                 ? scheme.primaryContainer
-                : Colors.transparent;
+                : scheme.surfaceContainerHigh;
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
             return states.contains(WidgetState.selected)

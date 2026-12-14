@@ -7,6 +7,21 @@ import 'nexa_expressive.dart';
 import 'nexa_motion.dart';
 import 'nexa_surface.dart';
 
+/// A wide window gets a centred, bounded sheet instead of a full-width strip
+/// that stretches a phone layout across a desktop. Phones keep the sheet
+/// edge-to-edge, where the swipe-to-dismiss edge matters.
+BoxConstraints? _sheetConstraints(
+  BuildContext context, {
+  required double? maxHeight,
+}) {
+  final wide = MediaQuery.sizeOf(context).width >= 900;
+  if (!wide && maxHeight == null) return null;
+  return BoxConstraints(
+    maxWidth: wide ? 640 : double.infinity,
+    maxHeight: maxHeight ?? double.infinity,
+  );
+}
+
 /// Opens a Material 3 modal bottom sheet.
 ///
 /// The sheet itself uses the theme's `bottomSheetTheme` (tonal surface, 28dp
@@ -37,8 +52,7 @@ Future<T?> showNexaSheet<T>(
     backgroundColor: Colors.transparent,
     useSafeArea: true,
     sheetAnimationStyle: AppMotion.sheetAnimationStyle,
-    constraints:
-        maxHeight != null ? BoxConstraints(maxHeight: maxHeight) : null,
+    constraints: _sheetConstraints(context, maxHeight: maxHeight),
     builder: (context) => builder(context),
   );
 }
@@ -66,8 +80,7 @@ Future<T?> showNexaFormSheet<T>(
     barrierColor:
         barrierColor ?? AppColors.scrimFor(Theme.of(context).brightness),
     sheetAnimationStyle: AppMotion.sheetAnimationStyle,
-    constraints:
-        maxHeight != null ? BoxConstraints(maxHeight: maxHeight) : null,
+    constraints: _sheetConstraints(context, maxHeight: maxHeight),
     builder: builder,
   );
 }

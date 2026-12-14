@@ -268,9 +268,11 @@ class _ScopePill extends StatelessWidget {
       child: ExcludeSemantics(
         child: NexaChip(
           label: label,
-          selected: selected,
           onTap: onTap,
+          // Selected is the tonal accent, not a solid primary block: a filter
+          // chip never carries more weight than the page's primary action.
           variant: selected ? NexaChipVariant.filled : NexaChipVariant.tonal,
+          selected: false,
         ),
       ),
     );

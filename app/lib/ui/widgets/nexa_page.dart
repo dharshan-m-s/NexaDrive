@@ -164,14 +164,13 @@ class NexaPage extends StatelessWidget {
                 ? pagePadding.bottom
                 : bottomClearance,
           );
-    // Fixed extents keep the sliver's layout stable while it snaps. Screens
-    // with known short chrome can override this through [headerContentExtent].
-    final headerExtent = headerContentExtent ??
-        (leading != null
-            ? (largeTitle ? 200.0 : 208.0)
-            : (largeTitle ? 148.0 : 156.0));
-
-    Widget buildHeader() => NexaScrollAwareHeader(
+    // The extent is measured from the live title and text scale, so large
+    // text does not overflow the fixed header. Screens with known chrome can
+    // still override it through [headerContentExtent]. The width comes from
+    // the layout constraints, not MediaQuery: a window that is narrower than
+    // the media describes is common (side panes, embedded views, tests), and
+    // a wrong width under-measures a wrapped title.
+    Widget buildHeader(double headerExtent) => NexaScrollAwareHeader(
           header: _Header(
             title: title,
             subtitle: subtitle,
@@ -181,64 +180,100 @@ class NexaPage extends StatelessWidget {
             largeTitle: largeTitle,
             foreground: fg,
             icon: headerIcon,
+            maxWidth: maxWidth,
           ),
           backgroundColor: bg,
           initialContentExtent: headerExtent,
         );
 
-    final Widget scrollView;
-    if (sliverBuilder != null) {
-      // Pages that own their content slivers share one scroll position with
-      // the header. Nothing below changes size when the chrome snaps away.
-      scrollView = NexaHeaderSnapScrollView(
-        headerExtent: topInset + headerExtent,
-        slivers: [
-          buildHeader(),
-          ...sliverBuilder!(context),
-        ],
-        controller: scrollController,
-        onRefresh: onRefresh,
-        physics: scrollPhysics,
-      );
-    } else {
-      // Generic pages keep the old body contract: the body receives bounded
-      // height and may bring its own ListView/Expanded. NestedScrollView is the
-      // framework's coordinator for a floating header above such a body, so
-      // scrolling the inner list still drives the outer header.
-      Widget content = _constrain(body!);
-      content = scrollable
-          ? SingleChildScrollView(padding: scrollPadding, child: content)
-          : Padding(padding: pagePadding, child: content);
-      scrollView = _NestedPageScrollView(
-        headerExtent: topInset + headerExtent,
-        headerBuilder: (_) => buildHeader(),
-        body: onRefresh == null
-            ? content
-            : RefreshIndicator(onRefresh: onRefresh!, child: content),
-      );
-    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final headerExtent = headerContentExtent ??
+            nexaHeaderContentExtent(
+              context,
+              title: title,
+              subtitle: subtitle,
+              leading: leading,
+              action: headerAction,
+              actions: actions,
+              largeTitle: largeTitle,
+              textWidth: _headerTextWidth(constraints.maxWidth),
+            );
 
-    return SafeArea(
-      top: false,
-      bottom: bottomSafeArea,
-      child: Material(
-        type: MaterialType.transparency,
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: bg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: scrollView),
-              if (bottomBar != null)
-                _BottomBar(
-                  bottomBar: bottomBar!,
-                  applyBottomInset: bottomSafeArea,
-                ),
+        final Widget scrollView;
+        if (sliverBuilder != null) {
+          // Pages that own their content slivers share one scroll position
+          // with the header. Nothing below changes size when it snaps away.
+          scrollView = NexaHeaderSnapScrollView(
+            headerExtent: topInset + headerExtent,
+            slivers: [
+              buildHeader(headerExtent),
+              ...sliverBuilder!(context),
             ],
+            controller: scrollController,
+            onRefresh: onRefresh,
+            physics: scrollPhysics,
+          );
+        } else {
+          // Generic pages keep the old body contract: the body receives
+          // bounded height and may bring its own ListView/Expanded.
+          // NestedScrollView coordinates the floating header with such a body,
+          // so scrolling the inner list still drives the outer header.
+          Widget content = _constrain(body!);
+          content = scrollable
+              ? SingleChildScrollView(padding: scrollPadding, child: content)
+              : Padding(padding: pagePadding, child: content);
+          scrollView = _NestedPageScrollView(
+            headerExtent: topInset + headerExtent,
+            headerBuilder: (_) => buildHeader(headerExtent),
+            body: onRefresh == null
+                ? content
+                : RefreshIndicator(onRefresh: onRefresh!, child: content),
+          );
+        }
+
+        return SafeArea(
+          top: false,
+          bottom: bottomSafeArea,
+          child: Material(
+            type: MaterialType.transparency,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: bg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: scrollView),
+                  if (bottomBar != null)
+                    _BottomBar(
+                      bottomBar: bottomBar!,
+                      applyBottomInset: bottomSafeArea,
+                    ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
+  }
+
+  /// Width the header text column actually gets: the page margins, the state
+  /// shape, and the trailing actions all take space away from it.
+  double _headerTextWidth(double available) {
+    final trailingCount =
+        (headerAction == null ? 0 : 1) + (actions?.length ?? 0);
+    final trailing = trailingCount * (AppDimens.touchTarget + AppDimens.space8);
+    // The header is centred inside the same cap as the content, so a wide
+    // window never gives the title more room than the header really has.
+    final cap = maxWidth == null
+        ? available
+        : (maxWidth! + AppDimens.pageMargin * 2).clamp(0.0, available);
+    return (cap -
+            AppDimens.pageMargin * 2 -
+            AppDimens.iconTile -
+            AppDimens.space16 -
+            trailing)
+        .clamp(48.0, double.infinity);
   }
 
   Widget _constrain(Widget child) => maxWidth == null
@@ -353,6 +388,9 @@ class _Header extends StatelessWidget {
   final Color foreground;
   final IconData? icon;
 
+  /// Keeps the title aligned with the centred content column on wide windows.
+  final double? maxWidth;
+
   const _Header({
     required this.title,
     this.subtitle,
@@ -362,6 +400,7 @@ class _Header extends StatelessWidget {
     required this.largeTitle,
     required this.foreground,
     this.icon,
+    this.maxWidth,
   });
 
   IconData _iconForTitle(String value) {
@@ -423,7 +462,7 @@ class _Header extends StatelessWidget {
         (largeTitle ? AppTextStyle.expressiveTitle : AppTextStyle.title2)
             .copyWith(color: foreground);
 
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDimens.pageMargin,
         AppDimens.space16,
@@ -495,6 +534,19 @@ class _Header extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+
+    final width = maxWidth;
+    if (width == null) return content;
+    return Center(
+      child: ConstrainedBox(
+        // The body is padded by the page margins *outside* its width cap, so
+        // the header adds the same margins to line its title up with content.
+        constraints: BoxConstraints(
+          maxWidth: width + AppDimens.pageMargin * 2,
+        ),
+        child: content,
       ),
     );
   }

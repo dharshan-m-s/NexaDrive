@@ -292,10 +292,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Account hero: the tonal card the reference uses for the identity
-          // of the current device or account.
+          // Account hero: a neutral card with a tonal identity mark. The green
+          // container stays reserved for the storage hero and primary actions.
           Material(
-            color: scheme.primaryContainer,
+            color: scheme.surfaceContainerLow,
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppShape.card),
@@ -306,14 +306,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   NexaStateShape(
                     active: true,
-                    color: scheme.surfaceContainerHigh,
+                    color: scheme.primaryContainer,
                     size: AppDimens.iconTileLarge,
                     sides: 12,
                     child: Text(
                       _initial,
                       style: AppTextStyle.expressiveRow.copyWith(
                         fontSize: 20,
-                        color: scheme.onSurface,
+                        color: scheme.onPrimaryContainer,
                       ),
                     ),
                   ),
@@ -329,7 +329,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyle.expressiveTitle.copyWith(
                             fontSize: 24,
-                            color: scheme.onPrimaryContainer,
+                            color: scheme.onSurface,
                           ),
                         ),
                         const SizedBox(height: AppDimens.space2),
@@ -338,9 +338,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyle.bodyMedium.copyWith(
-                            color: scheme.onPrimaryContainer.withValues(
-                              alpha: 0.78,
-                            ),
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                         const SizedBox(height: AppDimens.space10),
@@ -349,8 +347,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           icon: isAdmin
                               ? Icons.admin_panel_settings_outlined
                               : Icons.verified_user_outlined,
-                          tone:
-                              isAdmin ? NexaTone.tertiary : NexaTone.secondary,
+                          tone: isAdmin ? NexaTone.primary : NexaTone.neutral,
                         ),
                       ],
                     ),

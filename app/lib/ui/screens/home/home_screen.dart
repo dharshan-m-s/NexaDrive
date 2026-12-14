@@ -239,92 +239,151 @@ class _HomeScreenState extends State<HomeScreen> {
         onPressed: _loading ? null : load,
         icon: Icon(Icons.refresh_rounded, color: colorScheme.primary),
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ------------------------- storage hero + quick actions entrance
-          // One bounded, non-repeating stagger on the first screenful only.
-          NexaStagger(
-            children: [
-              NexaStateSwitcher(
-                stateKey: ValueKey(_heroState),
-                child: storage != null
-                    ? _StorageHero(
-                        storage: storage,
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                StorageInsightsScreen(api: widget.api),
-                          ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // Two columns from tablet-landscape up. The dashboard is a summary,
+          // so a wide window shows the whole picture at once instead of one
+          // stretched phone column.
+          final wide = constraints.maxWidth >= 900;
+
+          final overview = <Widget>[
+            NexaStateSwitcher(
+              stateKey: ValueKey(_heroState),
+              child: storage != null
+                  ? _StorageHero(
+                      storage: storage,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              StorageInsightsScreen(api: widget.api),
                         ),
-                      )
-                    : _loading
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.only(top: AppDimens.space40),
-                              child: NexaCircularProgress(
-                                size: AppDimens.iconMedium,
-                              ),
+                      ),
+                    )
+                  : _loading
+                      ? const Center(
+                          child: Padding(
+                            padding: EdgeInsets.only(top: AppDimens.space40),
+                            child: NexaCircularProgress(
+                              size: AppDimens.iconMedium,
                             ),
-                          )
-                        : _HomeConnectionNotice(
-                            message: _error ??
-                                'Check your connection and try again.',
-                            onRetry: load,
                           ),
+                        )
+                      : _HomeConnectionNotice(
+                          message:
+                              _error ?? 'Check your connection and try again.',
+                          onRetry: load,
+                        ),
+            ),
+          ];
+
+          final activity = <Widget>[
+            // ---------------------------------------- active transfer pod
+            if (_pendingUploads > 0) ...[
+              NexaStatusPod(
+                icon: Icons.cloud_upload_outlined,
+                tint: AppColors.warningFor(Theme.of(context).brightness),
+                title:
+                    '${Format.count(_pendingUploads, 'item')} waiting to upload',
+                subtitle:
+                    'Queued safely; resumes when a connection is available',
+                trailing: 'Paused',
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const TransfersScreen()),
+                  );
+                },
               ),
-              // ------------------------------ quick actions (expressive row)
               const SizedBox(height: AppDimens.space24),
-              const _SectionHeader('Quick actions'),
-              const SizedBox(height: AppDimens.space8),
-              _QuickActions(
-                onNavigate: widget.onNavigate,
-                onFilesIntent: widget.onFilesIntent,
+            ],
+
+            // -------------------------------------------------- recent files
+            _RecentSection(
+              api: widget.api,
+              storage: storage,
+              recent: _recent,
+              onNavigate: widget.onNavigate,
+            ),
+          ];
+
+          final library = <Widget>[
+            if (_photos.isNotEmpty) ...[
+              _PhotoStrip(
+                photos: _photos,
+                thumbnailFor: _photoThumb,
+                api: widget.api,
+                onOpenLibrary: () => widget.onNavigate(3),
+              ),
+              const SizedBox(height: AppDimens.space32),
+            ],
+            _SharedPreview(
+              shares: _shared,
+              onNavigate: widget.onNavigate,
+            ),
+          ];
+          // In the wide layout the library starts the right column, so it must
+          // not bring a leading gap; both layouts keep a trailing one.
+          final withLeadingGap = <Widget>[
+            const SizedBox(height: AppDimens.space32),
+            ...library,
+          ];
+
+          final actions = <Widget>[
+            const SizedBox(height: AppDimens.space24),
+            const _SectionHeader('Quick actions'),
+            const SizedBox(height: AppDimens.space8),
+            _QuickActions(
+              onNavigate: widget.onNavigate,
+              onFilesIntent: widget.onFilesIntent,
+            ),
+          ];
+
+          if (!wide) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // One bounded, non-repeating stagger on the first screenful.
+                NexaStagger(
+                  children: [...overview, ...actions],
+                ),
+                const SizedBox(height: AppDimens.space24),
+                ...activity,
+                ...withLeadingGap,
+                const SizedBox(height: AppDimens.space32),
+              ],
+            );
+          }
+
+          // Wide layout: storage, actions and recent files in the reading
+          // column on the left; queue and library previews on the right. The
+          // left column carries the page's main task and stays the wider one.
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 5,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    NexaStagger(children: [...overview, ...actions]),
+                    const SizedBox(height: AppDimens.space24),
+                    ...activity,
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppDimens.space32),
+              Expanded(
+                flex: 4,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ...library,
+                    const SizedBox(height: AppDimens.space32),
+                  ],
+                ),
               ),
             ],
-          ),
-          const SizedBox(height: AppDimens.space24),
-
-          // ---------------------------------------- active transfer pod
-          if (_pendingUploads > 0) ...[
-            NexaStatusPod(
-              icon: Icons.cloud_upload_outlined,
-              tint: AppColors.warningFor(Theme.of(context).brightness),
-              title:
-                  '${Format.count(_pendingUploads, 'item')} waiting to upload',
-              subtitle: 'Queued safely; resumes when a connection is available',
-              trailing: 'Paused',
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const TransfersScreen()),
-                );
-              },
-            ),
-            const SizedBox(height: AppDimens.space24),
-          ],
-
-          // -------------------------------------------------- recent files
-          _RecentSection(
-            api: widget.api,
-            storage: storage,
-            recent: _recent,
-            onNavigate: widget.onNavigate,
-          ),
-          if (_photos.isNotEmpty) ...[
-            const SizedBox(height: AppDimens.space32),
-            _PhotoStrip(
-              photos: _photos,
-              thumbnailFor: _photoThumb,
-              api: widget.api,
-              onOpenLibrary: () => widget.onNavigate(3),
-            ),
-          ],
-          const SizedBox(height: AppDimens.space32),
-          _SharedPreview(
-            shares: _shared,
-            onNavigate: widget.onNavigate,
-          ),
-        ],
+          );
+        },
       ),
     );
   }

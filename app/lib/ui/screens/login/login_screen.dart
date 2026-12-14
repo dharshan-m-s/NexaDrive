@@ -181,10 +181,26 @@ class _LoginScreenState extends State<LoginScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
+        // Product wordmark, then an app-sized title. The sign-in screen is the
+        // front door of the app, not a marketing page.
+        Offstage(
+          offstage: short,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: AppDimens.space8),
+            child: Text(
+              'NexaDrive',
+              textAlign: TextAlign.center,
+              style: AppTextStyle.labelMedium.copyWith(
+                color: scheme.primary,
+                letterSpacing: 2.4,
+              ),
+            ),
+          ),
+        ),
         Text(
           'Sign in to your cloud',
           textAlign: TextAlign.center,
-          style: (short ? AppTextStyle.headlineSmall : AppTextStyle.display)
+          style: (short ? AppTextStyle.headlineSmall : AppTextStyle.title1)
               .copyWith(color: scheme.onSurface),
         ),
         Offstage(
