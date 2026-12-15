@@ -40,10 +40,18 @@ A normal run still builds, pumps and interacts with every captured screen, so a
 layout exception or overflow fails the test. `CAPTURE_UI` only controls whether
 a PNG is written. The test never silently skips a capture.
 
+## Fixtures
+
+- Deterministic local photo fixtures live in `app/test/fixtures/photos/`.
+  They cover landscape, portrait, square and wide aspect ratios.
+- The mock API serves those bytes for photo thumbnails and downloads, so
+  Photos, Files thumbnails and the photo viewer render real images.
+- The test binding needs a short real async window (`tester.runAsync`) for
+  `Image.memory` to decode. The capture helper provides it.
+- The fixture images are simple generated artwork, not user data.
+
 ## Limits
 
-- The test uses a mock HTTP transport. Thumbnails and full images return 404, so
-  media surfaces show their glyph placeholders.
 - The scanner, PDF/text viewer, audio player and video player need real plugins
   or disk I/O and are not captured.
 - Captures are Flutter widget renders, not screenshots from a running phone or

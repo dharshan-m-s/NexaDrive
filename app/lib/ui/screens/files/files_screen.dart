@@ -2217,9 +2217,10 @@ class _FilesScreenState extends State<FilesScreen>
           ),
         ),
       );
-      // Rows that belong together sit in one grouped surface: a 26 dp outer
-      // shape on the group tone, a 3 dp seam of that tone between rows and an
-      // 8 dp join radius on every row. No hairline dividers.
+      // Rows that belong together sit in one continuous surface: a 26 dp
+      // outer shape on the low container tone, transparent rows (so they do
+      // not read as cards inside a card) and a quiet 3 dp inset seam between
+      // rows. Selected rows keep their own rounded fill.
       final scheme = Theme.of(context).colorScheme;
       slivers.add(
         SliverPadding(
@@ -2228,7 +2229,7 @@ class _FilesScreenState extends State<FilesScreen>
           ),
           sliver: DecoratedSliver(
             decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
+              color: scheme.surfaceContainerLow,
               borderRadius: BorderRadius.circular(AppShape.group),
             ),
             sliver: SliverPadding(
@@ -2248,6 +2249,7 @@ class _FilesScreenState extends State<FilesScreen>
                         key: _keyForFileCell(entry.path, grid: false),
                         entry: entry,
                         thumbnail: _thumbFor(entry),
+                        grouped: true,
                         selected: selected,
                         selecting: _selecting,
                         onTap: _handleEntryTap,
@@ -2270,7 +2272,20 @@ class _FilesScreenState extends State<FilesScreen>
                     ),
                   );
                 },
-                separatorBuilder: (context, index) => const SizedBox(height: 3),
+                separatorBuilder: (context, index) => Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimens.rowInset,
+                  ),
+                  child: SizedBox(
+                    height: 3,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -2378,6 +2393,20 @@ enum _FileHeaderAction {
   smallerTiles,
 }
 
+class _HeaderMenuEntry {
+  final _FileHeaderAction action;
+  final IconData icon;
+  final String label;
+  final bool enabled;
+
+  const _HeaderMenuEntry({
+    required this.action,
+    required this.icon,
+    required this.label,
+    this.enabled = true,
+  });
+}
+
 /// The compact file-browser toolbar. Upload, search and overflow actions share
 /// the title row so the page starts with one coherent control group instead
 /// of an oversized upload row floating below a separate header.
@@ -2441,6 +2470,180 @@ class _ViewAreaState extends State<_ViewArea> {
     super.dispose();
   }
 
+  /// The overflow menu belongs to the same system as every other action
+  /// surface: a grouped sheet on phones and a compact anchored menu on a
+  /// desktop window.
+  Future<void> _openHeaderMenu(BuildContext anchorContext) async {
+    final w = widget;
+    final groups = <List<_HeaderMenuEntry>>[
+      const [
+        _HeaderMenuEntry(
+          action: _FileHeaderAction.refresh,
+          icon: Icons.refresh_rounded,
+          label: 'Refresh folder',
+        ),
+      ],
+      [
+        if (w.onNewFolder != null)
+          const _HeaderMenuEntry(
+            action: _FileHeaderAction.newFolder,
+            icon: Icons.create_new_folder_outlined,
+            label: 'New folder',
+          ),
+        if (w.onUpload != null)
+          const _HeaderMenuEntry(
+            action: _FileHeaderAction.uploadFiles,
+            icon: Icons.upload_rounded,
+            label: 'Upload files',
+          ),
+        if (w.onUploadFolder != null)
+          const _HeaderMenuEntry(
+            action: _FileHeaderAction.uploadFolder,
+            icon: Icons.drive_folder_upload_outlined,
+            label: 'Upload folder',
+          ),
+        if (w.onScan != null)
+          const _HeaderMenuEntry(
+            action: _FileHeaderAction.scan,
+            icon: Icons.document_scanner_outlined,
+            label: 'Scan document',
+          ),
+      ],
+      [
+        if (w.onSort != null)
+          const _HeaderMenuEntry(
+            action: _FileHeaderAction.sort,
+            icon: Icons.sort_rounded,
+            label: 'Sort & filter…',
+          ),
+        _HeaderMenuEntry(
+          action: _FileHeaderAction.toggleView,
+          icon: w.isGrid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+          label: w.isGrid ? 'List view' : 'Grid view',
+        ),
+        // Accessible density control: pinch has no keyboard or screen-reader
+        // equivalent, so the menu offers two commands instead of a picker.
+        if (w.isGrid) ...[
+          _HeaderMenuEntry(
+            action: _FileHeaderAction.largerTiles,
+            icon: Icons.zoom_out_map_rounded,
+            label: 'Larger tiles',
+            enabled: w.onLargerTiles != null,
+          ),
+          _HeaderMenuEntry(
+            action: _FileHeaderAction.smallerTiles,
+            icon: Icons.grid_view_rounded,
+            label: 'Smaller tiles',
+            enabled: w.onSmallerTiles != null,
+          ),
+        ],
+      ],
+    ];
+    final visible = groups.where((group) => group.isNotEmpty).toList();
+    if (visible.isEmpty) return;
+
+    _FileHeaderAction? chosen;
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    if (wide) {
+      final box = anchorContext.findRenderObject() as RenderBox?;
+      final overlay =
+          Overlay.of(context).context.findRenderObject() as RenderBox?;
+      if (box == null || overlay == null) return;
+      final anchor = Rect.fromPoints(
+        box.localToGlobal(Offset.zero, ancestor: overlay),
+        box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
+      );
+      final items = <PopupMenuEntry<_FileHeaderAction>>[];
+      for (var i = 0; i < visible.length; i++) {
+        if (i > 0) items.add(const PopupMenuDivider(height: AppDimens.space16));
+        for (final entry in visible[i]) {
+          items.add(
+            PopupMenuItem<_FileHeaderAction>(
+              value: entry.action,
+              enabled: entry.enabled,
+              height: 52,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: AppDimens.space12),
+              child: _FileMenuLabel(icon: entry.icon, label: entry.label),
+            ),
+          );
+        }
+      }
+      chosen = await showMenu<_FileHeaderAction>(
+        context: context,
+        position: RelativeRect.fromRect(
+          anchor,
+          Offset.zero & overlay.size,
+        ),
+        items: items,
+        constraints: const BoxConstraints(minWidth: 236, maxWidth: 320),
+      );
+    } else {
+      chosen = await showNexaSheet<_FileHeaderAction>(
+        context,
+        builder: (sheetContext) => NexaSheetBody(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              NexaSheetHeader(
+                title: w.title,
+                subtitle: 'Folder actions',
+              ),
+              const SizedBox(height: AppDimens.space8),
+              for (var i = 0; i < visible.length; i++) ...[
+                if (i > 0) const SizedBox(height: AppDimens.space8),
+                NexaSheetActionGroup(
+                  children: [
+                    for (final entry in visible[i])
+                      NexaSheetAction(
+                        icon: entry.icon,
+                        title: entry.label,
+                        enabled: entry.enabled,
+                        onTap: entry.enabled
+                            ? () => Navigator.pop(sheetContext, entry.action)
+                            : null,
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+    if (!mounted || chosen == null) return;
+    switch (chosen) {
+      case _FileHeaderAction.refresh:
+        w.onRefresh?.call();
+        break;
+      case _FileHeaderAction.newFolder:
+        w.onNewFolder?.call();
+        break;
+      case _FileHeaderAction.uploadFiles:
+        w.onUpload?.call();
+        break;
+      case _FileHeaderAction.uploadFolder:
+        w.onUploadFolder?.call();
+        break;
+      case _FileHeaderAction.scan:
+        w.onScan?.call();
+        break;
+      case _FileHeaderAction.sort:
+        w.onSort?.call();
+        break;
+      case _FileHeaderAction.toggleView:
+        w.onToggleView();
+        break;
+      case _FileHeaderAction.largerTiles:
+        w.onLargerTiles?.call();
+        break;
+      case _FileHeaderAction.smallerTiles:
+        w.onSmallerTiles?.call();
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -2452,17 +2655,7 @@ class _ViewAreaState extends State<_ViewArea> {
     final accent = widget.accent;
     final onBackToRoot = widget.onBackToRoot;
     final onExitSelection = widget.onExitSelection;
-    final onToggleView = widget.onToggleView;
-    final onLargerTiles = widget.onLargerTiles;
-    final onSmallerTiles = widget.onSmallerTiles;
-    final isGrid = widget.isGrid;
-    final onNewFolder = widget.onNewFolder;
-    final onUpload = widget.onUpload;
-    final onUploadFolder = widget.onUploadFolder;
     final onSearch = widget.onSearch;
-    final onScan = widget.onScan;
-    final onSort = widget.onSort;
-    final onRefresh = widget.onRefresh;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -2566,134 +2759,25 @@ class _ViewAreaState extends State<_ViewArea> {
                       ? Icons.close_rounded
                       : Icons.search_rounded),
                 ),
-                PopupMenuButton<_FileHeaderAction>(
-                  tooltip: 'More actions',
-                  icon: const Icon(
-                    Icons.more_horiz_rounded,
-                    size: AppDimens.iconMedium,
+                Builder(
+                  builder: (anchorContext) => IconButton(
+                    tooltip: 'More actions',
+                    onPressed: () => _openHeaderMenu(anchorContext),
+                    style: IconButton.styleFrom(
+                      backgroundColor: scheme.surfaceContainerHigh,
+                      foregroundColor: scheme.onSurface,
+                      minimumSize: const Size(
+                        AppDimens.touchTarget,
+                        AppDimens.touchTarget,
+                      ),
+                      padding: EdgeInsets.zero,
+                      shape: const StadiumBorder(),
+                    ),
+                    icon: const Icon(
+                      Icons.more_horiz_rounded,
+                      size: AppDimens.iconMedium,
+                    ),
                   ),
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    backgroundColor: scheme.surfaceContainerHigh,
-                    foregroundColor: scheme.onSurface,
-                    minimumSize: const Size(
-                      AppDimens.touchTarget,
-                      AppDimens.touchTarget,
-                    ),
-                    padding: EdgeInsets.zero,
-                    shape: const StadiumBorder(),
-                  ),
-                  onSelected: (action) {
-                    switch (action) {
-                      case _FileHeaderAction.refresh:
-                        onRefresh?.call();
-                        break;
-                      case _FileHeaderAction.newFolder:
-                        onNewFolder?.call();
-                        break;
-                      case _FileHeaderAction.uploadFiles:
-                        onUpload?.call();
-                        break;
-                      case _FileHeaderAction.uploadFolder:
-                        onUploadFolder?.call();
-                        break;
-                      case _FileHeaderAction.scan:
-                        onScan?.call();
-                        break;
-                      case _FileHeaderAction.sort:
-                        onSort?.call();
-                        break;
-                      case _FileHeaderAction.toggleView:
-                        onToggleView();
-                        break;
-                      case _FileHeaderAction.largerTiles:
-                        onLargerTiles?.call();
-                        break;
-                      case _FileHeaderAction.smallerTiles:
-                        onSmallerTiles?.call();
-                        break;
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: _FileHeaderAction.refresh,
-                      child: _FileMenuLabel(
-                        icon: Icons.refresh_rounded,
-                        label: 'Refresh folder',
-                      ),
-                    ),
-                    const PopupMenuDivider(),
-                    if (onNewFolder != null)
-                      const PopupMenuItem(
-                        value: _FileHeaderAction.newFolder,
-                        child: _FileMenuLabel(
-                          icon: Icons.create_new_folder_outlined,
-                          label: 'New folder',
-                        ),
-                      ),
-                    if (onUpload != null)
-                      const PopupMenuItem(
-                        value: _FileHeaderAction.uploadFiles,
-                        child: _FileMenuLabel(
-                          icon: Icons.upload_rounded,
-                          label: 'Upload files',
-                        ),
-                      ),
-                    if (onUploadFolder != null)
-                      const PopupMenuItem(
-                        value: _FileHeaderAction.uploadFolder,
-                        child: _FileMenuLabel(
-                          icon: Icons.drive_folder_upload_outlined,
-                          label: 'Upload folder',
-                        ),
-                      ),
-                    if (onScan != null)
-                      const PopupMenuItem(
-                        value: _FileHeaderAction.scan,
-                        child: _FileMenuLabel(
-                          icon: Icons.document_scanner_outlined,
-                          label: 'Scan document',
-                        ),
-                      ),
-                    if (onSort != null)
-                      const PopupMenuItem(
-                        value: _FileHeaderAction.sort,
-                        child: _FileMenuLabel(
-                          icon: Icons.sort_rounded,
-                          label: 'Sort & filter…',
-                        ),
-                      ),
-                    PopupMenuItem(
-                      value: _FileHeaderAction.toggleView,
-                      child: _FileMenuLabel(
-                        icon: isGrid
-                            ? Icons.view_list_rounded
-                            : Icons.grid_view_rounded,
-                        label: isGrid ? 'List view' : 'Grid view',
-                      ),
-                    ),
-                    // Accessible density control: pinch has no keyboard or
-                    // screen-reader equivalent, so the menu offers two
-                    // commands instead of a picker.
-                    if (isGrid) ...[
-                      PopupMenuItem(
-                        value: _FileHeaderAction.largerTiles,
-                        enabled: onLargerTiles != null,
-                        child: const _FileMenuLabel(
-                          icon: Icons.zoom_out_map_rounded,
-                          label: 'Larger tiles',
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: _FileHeaderAction.smallerTiles,
-                        enabled: onSmallerTiles != null,
-                        child: const _FileMenuLabel(
-                          icon: Icons.grid_view_rounded,
-                          label: 'Smaller tiles',
-                        ),
-                      ),
-                    ],
-                  ],
                 ),
               ],
             ],
@@ -2862,12 +2946,32 @@ class _FileMenuLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: AppDimens.iconSm),
-        const SizedBox(width: AppDimens.space10),
-        Text(label),
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(AppShape.join),
+          ),
+          child: Icon(
+            icon,
+            size: AppDimens.iconSmall,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(width: AppDimens.space12),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.rowTitle.copyWith(color: scheme.onSurface),
+          ),
+        ),
       ],
     );
   }

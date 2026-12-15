@@ -41,10 +41,12 @@ Future<T?> _showCenteredSheet<T>(
   required bool isDismissible,
   required Color? barrierColor,
   required double maxWidth,
+  double? maxHeight,
 }) {
   final scheme = Theme.of(context).colorScheme;
   final duration = AppMotion.resolve(context, AppMotion.normal);
   final curve = AppMotion.curveFor(context, AppMotion.enter);
+  final exitCurve = AppMotion.curveFor(context, AppMotion.exit);
   final barrier = barrierColor ?? AppColors.scrimFor(scheme.brightness);
   final reduceMotion = duration == Duration.zero;
 
@@ -56,45 +58,132 @@ Future<T?> _showCenteredSheet<T>(
     transitionDuration: duration,
     pageBuilder: (dialogContext, _, __) {
       final viewport = MediaQuery.sizeOf(dialogContext);
-      final maxHeight = (viewport.height * 0.82).clamp(240.0, viewport.height);
+      final insets = MediaQuery.viewInsetsOf(dialogContext).bottom;
+      final safe = MediaQuery.paddingOf(dialogContext);
+      final available = (viewport.height - safe.vertical - insets)
+          .clamp(0.0, double.infinity)
+          .toDouble();
+      // A caller-supplied maxHeight is a hard limit. Without one, the sheet
+      // uses 82% of the space above the keyboard. Both shrink with the window
+      // so a small or resized window never pushes the sheet off screen.
+      final effectiveMaxHeight = maxHeight == null
+          ? available * 0.82
+          : (maxHeight < available ? maxHeight : available);
       return SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: maxWidth,
-              maxHeight: maxHeight,
-            ),
-            child: Material(
-              color: scheme.surfaceContainerHigh,
-              surfaceTintColor: Colors.transparent,
-              elevation: AppDimens.elevationLevel3,
-              shadowColor: scheme.shadow,
-              clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppShape.card),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: insets),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: maxWidth,
+                maxHeight: effectiveMaxHeight,
               ),
-              child: Builder(builder: builder),
+              child: Material(
+                color: scheme.surfaceContainerHigh,
+                surfaceTintColor: Colors.transparent,
+                elevation: AppDimens.elevationLevel3,
+                shadowColor: scheme.shadow,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppShape.card),
+                ),
+                child: Builder(builder: builder),
+              ),
             ),
           ),
         ),
       );
     },
-    transitionBuilder: (context, animation, secondary, child) {
-      if (reduceMotion) return child;
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: curve,
-        reverseCurve: AppMotion.exit,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
+    transitionBuilder: (context, animation, secondary, child) =>
+        _CenteredSheetTransition(
+      animation: animation,
+      curve: curve,
+      reverseCurve: exitCurve,
+      reduceMotion: reduceMotion,
+      child: child,
+    ),
   );
+}
+
+/// Owns the [CurvedAnimation] for one centred sheet route so it is disposed
+/// with the route instead of created again on every transition rebuild.
+class _CenteredSheetTransition extends StatefulWidget {
+  const _CenteredSheetTransition({
+    required this.animation,
+    required this.curve,
+    required this.reverseCurve,
+    required this.reduceMotion,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final Curve curve;
+  final Curve reverseCurve;
+  final bool reduceMotion;
+  final Widget child;
+
+  @override
+  State<_CenteredSheetTransition> createState() =>
+      _CenteredSheetTransitionState();
+}
+
+class _CenteredSheetTransitionState extends State<_CenteredSheetTransition> {
+  CurvedAnimation? _curved;
+  Animation<double>? _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _attach();
+  }
+
+  @override
+  void didUpdateWidget(covariant _CenteredSheetTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation ||
+        oldWidget.curve != widget.curve ||
+        oldWidget.reverseCurve != widget.reverseCurve ||
+        oldWidget.reduceMotion != widget.reduceMotion) {
+      _detach();
+      _attach();
+    }
+  }
+
+  void _attach() {
+    if (widget.reduceMotion) return;
+    final curved = CurvedAnimation(
+      parent: widget.animation,
+      curve: widget.curve,
+      reverseCurve: widget.reverseCurve,
+    );
+    _curved = curved;
+    _scale = Tween<double>(begin: 0.96, end: 1.0).animate(curved);
+  }
+
+  void _detach() {
+    _curved?.dispose();
+    _curved = null;
+    _scale = null;
+  }
+
+  @override
+  void dispose() {
+    _detach();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final curved = _curved;
+    final scale = _scale;
+    if (widget.reduceMotion || curved == null || scale == null) {
+      return widget.child;
+    }
+    return FadeTransition(
+      opacity: curved,
+      child: ScaleTransition(scale: scale, child: widget.child),
+    );
+  }
 }
 
 /// Opens a Material 3 modal sheet.
@@ -125,6 +214,7 @@ Future<T?> showNexaSheet<T>(
       isDismissible: isDismissible,
       barrierColor: barrierColor,
       maxWidth: 480,
+      maxHeight: maxHeight,
     );
   }
   return showModalBottomSheet<T>(
@@ -164,6 +254,7 @@ Future<T?> showNexaFormSheet<T>(
       isDismissible: isDismissible,
       barrierColor: barrierColor,
       maxWidth: 540,
+      maxHeight: maxHeight,
     );
   }
   return showModalBottomSheet<T>(

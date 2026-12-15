@@ -238,6 +238,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     Widget row(FileEntry entry) => NexaFileTile(
           entry: entry,
+          grouped: true,
           onTap: _open,
           showChevron: true,
           subtitle: '${entry.isFolder ? 'Folder' : Format.bytes(entry.size)} · '
@@ -609,9 +610,9 @@ class _SearchHeader extends StatelessWidget {
   }
 }
 
-/// A group of search hits in one rounded tonal surface. Rows join at 8 dp
-/// inside a 3 dp seam of the group tone, so a result list reads as a pane
-/// rather than a slab of square rectangles.
+/// A group of search hits in one continuous rounded tonal surface with quiet
+/// inset seams between transparent rows, so a result list reads as a pane
+/// rather than cards stacked inside a card.
 class _SearchGroup extends StatelessWidget {
   final List<FileEntry> entries;
   final Widget Function(FileEntry) row;
@@ -620,21 +621,40 @@ class _SearchGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NexaSurface(
-      level: NexaSurfaceLevel.grouped,
-      radius: AppShape.group,
-      padding: const EdgeInsets.all(3),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < entries.length; i++) ...[
-            if (i > 0) const SizedBox(height: 3),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppShape.join),
-              child: row(entries[i]),
-            ),
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppShape.group),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(3),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < entries.length; i++) ...[
+              if (i > 0)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimens.rowInset,
+                  ),
+                  child: SizedBox(
+                    height: 3,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppShape.join),
+                child: row(entries[i]),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

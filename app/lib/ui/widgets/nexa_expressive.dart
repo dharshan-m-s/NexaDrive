@@ -520,3 +520,55 @@ class NexaTonalPill extends StatelessWidget {
     );
   }
 }
+
+/// One row inside a Material popup menu: a 32 dp tonal icon badge and a
+/// readable label, matching the grouped action sheets. Destructive items tint
+/// the icon badge with the error container and the label with the error role.
+class NexaMenuLabel extends StatelessWidget {
+  const NexaMenuLabel({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.destructive = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: destructive
+                ? scheme.errorContainer
+                : scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(AppShape.join),
+          ),
+          child: Icon(
+            icon,
+            size: AppDimens.iconSmall,
+            color: destructive ? scheme.error : scheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(width: AppDimens.space12),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.rowTitle.copyWith(
+              color: destructive ? scheme.error : scheme.onSurface,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

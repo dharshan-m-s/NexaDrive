@@ -241,23 +241,18 @@ class _SharedScreenState extends State<SharedScreen> {
         itemBuilder: (context) => [
           const PopupMenuItem(
             value: _SharedPageAction.refresh,
-            child: Row(
-              children: [
-                Icon(Icons.refresh_rounded, size: AppDimens.iconSmall),
-                SizedBox(width: AppDimens.space12),
-                Text('Refresh shares'),
-              ],
+            height: 52,
+            child: NexaMenuLabel(
+              icon: Icons.refresh_rounded,
+              label: 'Refresh shares',
             ),
           ),
           PopupMenuItem(
             value: _SharedPageAction.toggleSort,
-            child: Row(
-              children: [
-                const Icon(Icons.sort_by_alpha_rounded,
-                    size: AppDimens.iconSmall),
-                const SizedBox(width: AppDimens.space12),
-                Text(_descending ? 'Sort A–Z' : 'Sort Z–A'),
-              ],
+            height: 52,
+            child: NexaMenuLabel(
+              icon: Icons.sort_by_alpha_rounded,
+              label: _descending ? 'Sort A–Z' : 'Sort Z–A',
             ),
           ),
         ],

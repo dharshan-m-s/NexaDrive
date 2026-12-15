@@ -303,10 +303,13 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: AppDimens.elevationLevel3,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusMedium),
-          side: outlineSide,
+          borderRadius: BorderRadius.circular(AppShape.control),
         ),
-        textStyle: AppTextStyle.bodyLarge.copyWith(color: onSurface),
+        textStyle: AppTextStyle.rowTitle.copyWith(color: onSurface),
+        iconColor: onSurfaceVariant,
+        labelTextStyle: WidgetStatePropertyAll(
+          AppTextStyle.rowTitle.copyWith(color: onSurface),
+        ),
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(

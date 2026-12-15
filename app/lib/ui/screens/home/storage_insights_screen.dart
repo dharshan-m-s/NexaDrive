@@ -195,10 +195,11 @@ class _CapacityPanel extends StatelessWidget {
     final hasQuota = storage.quotaBytes != null;
     final percent = (storage.usageFraction * 100).round();
 
-    final onHero = scheme.onPrimaryContainer;
+    final onHero = scheme.onSurface;
+    final muted = scheme.onSurfaceVariant;
     return NexaSurface(
       level: NexaSurfaceLevel.grouped,
-      color: scheme.primaryContainer,
+      color: scheme.surfaceContainer,
       radius: AppShape.card,
       padding: const EdgeInsets.all(AppDimens.space20),
       child: Column(
@@ -228,7 +229,7 @@ class _CapacityPanel extends StatelessWidget {
                           ? 'of ${Format.bytes(storage.quotaBytes!)} used'
                           : 'Unlimited capacity',
                       style: AppTextStyle.bodyMedium.copyWith(
-                        color: onHero.withValues(alpha: 0.8),
+                        color: muted,
                       ),
                     ),
                   ],
@@ -278,7 +279,7 @@ class _CapacityPanel extends StatelessWidget {
               value: hasQuota ? storage.usageFraction : 0.0,
               minHeight: AppDimens.space8,
               color: scheme.primary,
-              backgroundColor: onHero.withValues(alpha: 0.18),
+              backgroundColor: scheme.surfaceContainerHighest,
               semanticsLabel: 'Storage capacity used',
             ),
           ),
@@ -289,7 +290,7 @@ class _CapacityPanel extends StatelessWidget {
                 child: _CapacityValue(
                   label: 'Used',
                   value: Format.bytes(storage.usedBytes),
-                  color: onHero,
+                  color: scheme.primary,
                 ),
               ),
               Expanded(
@@ -297,7 +298,7 @@ class _CapacityPanel extends StatelessWidget {
                   label: 'Available',
                   value:
                       hasQuota ? Format.bytes(storage.freeBytes) : 'No limit',
-                  color: onHero,
+                  color: scheme.outline,
                 ),
               ),
             ],

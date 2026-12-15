@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_motion.dart';
 import '../../core/design/app_shape.dart';
@@ -32,6 +33,11 @@ class NexaFileTile extends StatelessWidget {
   final bool showChevron;
   final Uint8List? thumbnail;
 
+  /// True when the caller already paints one continuous grouped surface
+  /// behind the row. The row then stays transparent so it does not read as a
+  /// separate card stacked inside the group.
+  final bool grouped;
+
   /// Adds a dedicated select control beside the preview in list rows.
   ///
   /// Callers that do not support selection leave this null and keep the compact
@@ -52,6 +58,7 @@ class NexaFileTile extends StatelessWidget {
     this.subtitle,
     this.showChevron = true,
     this.thumbnail,
+    this.grouped = false,
     this.onSelectToggle,
   });
 
@@ -68,7 +75,10 @@ class NexaFileTile extends StatelessWidget {
           ? 'Toggles selection'
           : 'Opens ${entry.isFolder ? 'folder' : 'file'}. Long press and drag to select several.',
       child: Material(
-        color: selected ? scheme.primaryContainer : scheme.surfaceContainerLow,
+        color: selected
+            ? scheme.primaryContainer
+            : (grouped ? Colors.transparent : scheme.surfaceContainerLow),
+        surfaceTintColor: Colors.transparent,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap == null ? null : () => onTap!(entry),
@@ -459,23 +469,67 @@ class NexaFileGridTile extends StatelessWidget {
 
   Widget _previewArtwork(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final tone = NexaFileTile._toneFor(entry);
-    final colors = nexaToneColors(tone, scheme);
-    // Folders and documents get a tonal block, never a bordered empty square.
-    return ColoredBox(
-      color: colors.container,
-      child: Center(
-        child: entry.isFolder
-            ? Icon(
-                Icons.folder_rounded,
-                size: AppDimens.iconHero,
-                color: colors.content,
-              )
-            : NexaFileGlyph(
-                name: entry.name,
-                type: entry.type,
-                size: AppDimens.iconHero,
+    final dark = scheme.brightness == Brightness.dark;
+    final tint = switch (entry.category) {
+      Category.folder =>
+        dark ? AppColors.folderOchreDark : AppColors.folderOchreLight,
+      Category.image =>
+        dark ? AppColors.fileImageDark : AppColors.fileImageLight,
+      Category.video =>
+        dark ? AppColors.fileVideoDark : AppColors.fileVideoLight,
+      Category.audio =>
+        dark ? AppColors.fileAudioDark : AppColors.fileAudioLight,
+      Category.pdf => dark ? AppColors.filePdfDark : AppColors.filePdfLight,
+      Category.document =>
+        dark ? AppColors.fileWordDark : AppColors.fileWordLight,
+      Category.archive =>
+        dark ? AppColors.fileArchiveDark : AppColors.fileArchiveLight,
+      Category.text => dark ? AppColors.fileTextDark : AppColors.fileTextLight,
+      Category.unknown =>
+        dark ? AppColors.fileTextDark : AppColors.fileTextLight,
+    };
+    // A quiet tonal surface with one expressive ornament and a format-tinted
+    // mark, never a flat empty square. The geometry stays shared so a folder
+    // grid reads as one composition.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppShape.control),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -30,
+            bottom: -34,
+            child: ExcludeSemantics(
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: 0.10,
+                  child: NexaStateShape(
+                    active: true,
+                    color: tint,
+                    size: 120,
+                    sides: 10,
+                    child: const SizedBox.shrink(),
+                  ),
+                ),
               ),
+            ),
+          ),
+          Center(
+            child: entry.isFolder
+                ? Icon(
+                    Icons.folder_rounded,
+                    size: AppDimens.iconHero,
+                    color: tint,
+                  )
+                : NexaFileGlyph(
+                    name: entry.name,
+                    type: entry.type,
+                    size: AppDimens.iconHero,
+                  ),
+          ),
+        ],
       ),
     );
   }

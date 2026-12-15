@@ -4,12 +4,12 @@ import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_expressive.dart';
 
-/// The dashboard hero: one primary-container card that states how much space
-/// the account uses, how full it is and where to look next.
+/// The dashboard hero: one neutral tonal card that states how much space the
+/// account uses, how full it is and where to look next.
 ///
-/// This is the ii-tools composition translated to storage: a tonal card with a
-/// clipped expressive ornament, one big number, a segmented usage bar and a
-/// single way in. The card is the interaction target.
+/// The card uses a neutral surface, not a large green fill. Green is kept for
+/// the usage bar, the ornament and the small Insights pill so the data stays
+/// prominent while colour means something.
 class NexaHero extends StatelessWidget {
   final String label;
   final String value;
@@ -40,14 +40,15 @@ class NexaHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final used = fraction.clamp(0.0, 1.0).toDouble();
-    final onHero = scheme.onPrimaryContainer;
+    final onHero = scheme.onSurface;
+    final muted = scheme.onSurfaceVariant;
 
     return Semantics(
       button: onTap != null,
       label: '$label, $value${unit == null ? '' : ' $unit'} used',
       hint: onTap == null ? null : 'Opens storage insights',
       child: Material(
-        color: scheme.primaryContainer,
+        color: scheme.surfaceContainer,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         clipBehavior: Clip.antiAlias,
@@ -66,10 +67,10 @@ class NexaHero extends StatelessWidget {
                 child: ExcludeSemantics(
                   child: IgnorePointer(
                     child: Opacity(
-                      opacity: 0.10,
+                      opacity: 0.12,
                       child: NexaStateShape(
                         active: true,
-                        color: onHero,
+                        color: scheme.primary,
                         size: 220,
                         sides: 12,
                         child: const SizedBox.shrink(),
@@ -103,7 +104,7 @@ class NexaHero extends StatelessWidget {
                               vertical: AppDimens.space4,
                             ),
                             decoration: BoxDecoration(
-                              color: scheme.surfaceContainerHigh,
+                              color: scheme.primaryContainer,
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Row(
@@ -112,14 +113,14 @@ class NexaHero extends StatelessWidget {
                                 Text(
                                   actionLabel,
                                   style: AppTextStyle.chipLabel.copyWith(
-                                    color: scheme.onSurface,
+                                    color: scheme.onPrimaryContainer,
                                   ),
                                 ),
                                 const SizedBox(width: AppDimens.space4),
                                 Icon(
                                   Icons.arrow_outward_rounded,
                                   size: AppDimens.iconSmall,
-                                  color: scheme.onSurface,
+                                  color: scheme.onPrimaryContainer,
                                 ),
                               ],
                             ),
@@ -166,7 +167,7 @@ class NexaHero extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.bodyMedium.copyWith(
-                          color: onHero.withValues(alpha: 0.80),
+                          color: muted,
                         ),
                       ),
                     ],
@@ -174,7 +175,7 @@ class NexaHero extends StatelessWidget {
                     _SegmentedUsageBar(
                       fraction: used,
                       color: scheme.primary,
-                      track: onHero.withValues(alpha: 0.16),
+                      track: scheme.surfaceContainerHighest,
                     ),
                     const SizedBox(height: AppDimens.space10),
                     Text(
@@ -182,7 +183,7 @@ class NexaHero extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.bodySmall.copyWith(
-                        color: onHero.withValues(alpha: 0.80),
+                        color: muted,
                       ),
                     ),
                   ],

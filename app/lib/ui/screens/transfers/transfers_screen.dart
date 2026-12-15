@@ -278,16 +278,20 @@ class _TransfersScreenState extends State<TransfersScreen> {
                             item.state == UploadState.failed))
                           const PopupMenuItem(
                             value: 'retry',
-                            child: Text('Retry failed'),
+                            height: 52,
+                            child: NexaMenuLabel(
+                              icon: Icons.refresh_rounded,
+                              label: 'Retry failed',
+                            ),
                           ),
                         if (items.isNotEmpty)
-                          PopupMenuItem(
+                          const PopupMenuItem(
                             value: 'deleteAll',
-                            child: Text(
-                              'Delete all transfers',
-                              style: AppTextStyle.labelLarge.copyWith(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
+                            height: 52,
+                            child: NexaMenuLabel(
+                              icon: Icons.delete_sweep_outlined,
+                              label: 'Delete all transfers',
+                              destructive: true,
                             ),
                           ),
                       ],

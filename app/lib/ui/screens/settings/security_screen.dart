@@ -355,9 +355,10 @@ class SessionInfo {
   }
 }
 
-/// The signed-in session, given its own tinted surface so "which one am I on?"
-/// is answered at a glance. It carries this device's full timestamps and its
-/// own sign-out, styled destructively like every other sign-out row.
+/// The signed-in session, given its own neutral tonal surface and a small
+/// green identity badge so "which one am I on?" is answered at a glance. It
+/// carries this device's full timestamps and its own sign-out, styled
+/// destructively like every other sign-out row.
 class _CurrentDeviceCard extends StatelessWidget {
   final SessionInfo session;
   final bool busy;
@@ -375,7 +376,6 @@ class _CurrentDeviceCard extends StatelessWidget {
     final subtitle = _currentDeviceSubtitle(session);
 
     return NexaExpressiveCard(
-      tone: NexaTone.primary,
       padding: const EdgeInsets.all(AppDimens.space20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -384,12 +384,12 @@ class _CurrentDeviceCard extends StatelessWidget {
             children: [
               NexaStateShape(
                 active: true,
-                color: scheme.onPrimaryContainer,
+                color: scheme.primaryContainer,
                 size: AppDimens.iconTile,
                 child: Icon(
                   _platformIcon(session.platform),
                   size: AppDimens.iconMedium,
-                  color: scheme.primaryContainer,
+                  color: scheme.onPrimaryContainer,
                 ),
               ),
               const SizedBox(width: AppDimens.space12),
@@ -403,7 +403,7 @@ class _CurrentDeviceCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.groupTitle.copyWith(
-                        color: scheme.onPrimaryContainer,
+                        color: scheme.onSurface,
                       ),
                     ),
                     if (subtitle != null)
@@ -412,16 +412,16 @@ class _CurrentDeviceCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.bodySmall.copyWith(
-                          color: scheme.onPrimaryContainer,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                   ],
                 ),
               ),
               const SizedBox(width: AppDimens.space8),
-              NexaTonalPill(
+              const NexaTonalPill(
                 'Current',
-                tone: NexaTone.secondary,
+                tone: NexaTone.primary,
               ),
             ],
           ),

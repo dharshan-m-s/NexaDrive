@@ -70,6 +70,18 @@ void main() {
     realFonts = await loadRealTestFonts();
   });
 
+  // Deterministic local photo fixtures with mixed aspect ratios. The mock
+  // API serves these bytes for thumbnails and downloads so Photos and the
+  // viewer render real images instead of glyph placeholders.
+  final photoFixtures = <String, Uint8List>{
+    for (final file
+        in Directory('test/fixtures/photos').listSync().whereType<File>())
+      if (file.path.endsWith('.jpg'))
+        file.uri.pathSegments.last: file.readAsBytesSync(),
+  };
+  Uint8List? fixtureFor(String path) =>
+      photoFixtures[path.split('/').last] ?? photoFixtures[path];
+
   Session session() {
     final s = Session();
     s.serverUrl = 'https://example.test';
@@ -149,7 +161,11 @@ void main() {
               ],
             };
           } else if (path.endsWith('/api/photos')) {
-            body = files.where((f) => f['type'] == 'file').toList();
+            body = files
+                .where((f) =>
+                    f['type'] == 'file' &&
+                    (f['name'] as String).endsWith('.jpg'))
+                .toList();
           } else if (path.endsWith('/api/notifications')) {
             body = [
               {
@@ -202,10 +218,25 @@ void main() {
                 headers: {'content-type': 'text/plain; charset=utf-8'},
               );
             }
-            // The test binding cannot decode images from a mock transport, so
-            // media requests fail and the surfaces render their glyphs.
+            final fixture = fixtureFor(requested);
+            if (fixture != null) {
+              return http.Response.bytes(
+                fixture,
+                200,
+                headers: {'content-type': 'image/jpeg'},
+              );
+            }
             return http.Response('', 404);
           } else if (path.endsWith('/api/files/thumbnail')) {
+            final requested = request.url.queryParameters['path'] ?? '';
+            final fixture = fixtureFor(requested);
+            if (fixture != null) {
+              return http.Response.bytes(
+                fixture,
+                200,
+                headers: {'content-type': 'image/jpeg'},
+              );
+            }
             return http.Response('', 404);
           } else if (path.endsWith('/api/shares')) {
             body = [
@@ -367,8 +398,19 @@ void main() {
     for (var i = 0; i < 24; i++) {
       await tester.pump(const Duration(milliseconds: 60));
     }
+    // Give Image.memory a real async window to decode fixture bytes before
+    // the next frame and before the image is captured.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
     if (interact != null) {
       await interact(tester);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 40)),
+      );
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
       }
@@ -408,7 +450,8 @@ void main() {
   }
 
   final photoEntries = [
-    for (final file in files.where((f) => f['type'] == 'file'))
+    for (final file in files.where(
+        (f) => f['type'] == 'file' && (f['name'] as String).endsWith('.jpg')))
       Map<String, dynamic>.from(file)..['category'] = 'image',
   ];
 
@@ -459,6 +502,12 @@ void main() {
       'files-list-dark',
       dark: true,
     );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-list-desktop',
+      size: const Size(1280, 800),
+    );
     SharedPreferences.setMockInitialValues(
       {'nexadrive.files.grid': true, 'nexadrive.files.grid_columns': 3},
     );
@@ -496,6 +545,15 @@ void main() {
     await capture(
       tester,
       PhotosScreen(api: api(), session: session()),
+      'photos-menu',
+      interact: (tester) async {
+        await tester.tap(find.byTooltip('Gallery options'));
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+    await capture(
+      tester,
+      PhotosScreen(api: api(), session: session()),
       'photos-dark',
       dark: true,
     );
@@ -507,6 +565,7 @@ void main() {
     );
 
     final images = ImageRepository(api());
+    Uint8List? fixtureThumb(String path) => fixtureFor(path) ?? photoBytes;
     await capture(
       tester,
       PhotoViewer(
@@ -514,9 +573,39 @@ void main() {
         initialIndex: 0,
         api: api(),
         images: images,
-        thumbnailLookup: (_) => photoBytes,
+        thumbnailLookup: fixtureThumb,
       ),
       'photo-viewer',
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 2,
+        api: api(),
+        images: ImageRepository(api()),
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-details',
+      interact: (tester) async {
+        await tester.tap(find.text('Info'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 1,
+        api: api(),
+        images: ImageRepository(api()),
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-options',
+      interact: (tester) async {
+        await tester.tap(find.byIcon(Icons.more_vert_rounded));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
     );
   });
 
@@ -526,6 +615,12 @@ void main() {
       tester,
       SearchScreen(api: api(), initialQuery: 'invoice'),
       'search-results',
+    );
+    await capture(
+      tester,
+      SearchScreen(api: api(), initialQuery: 'invoice'),
+      'search-results-desktop',
+      size: const Size(1280, 800),
     );
     await capture(
       tester,
@@ -685,6 +780,16 @@ void main() {
       tester,
       FilesScreen(api: api()),
       'files-more-menu',
+      interact: (tester) async {
+        await tester.tap(find.byTooltip('More actions'));
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-more-menu-desktop',
+      size: const Size(1280, 800),
       interact: (tester) async {
         await tester.tap(find.byTooltip('More actions'));
         await tester.pump(const Duration(milliseconds: 400));

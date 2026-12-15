@@ -1612,8 +1612,23 @@ class _DeviceRow extends StatelessWidget {
             if (value == 'unlink') onRevoke();
           },
           itemBuilder: (context) => const [
-            PopupMenuItem(value: 'rename', child: Text('Rename')),
-            PopupMenuItem(value: 'unlink', child: Text('Unlink device')),
+            PopupMenuItem(
+              value: 'rename',
+              height: 52,
+              child: NexaMenuLabel(
+                icon: Icons.edit_outlined,
+                label: 'Rename',
+              ),
+            ),
+            PopupMenuItem(
+              value: 'unlink',
+              height: 52,
+              child: NexaMenuLabel(
+                icon: Icons.link_off_rounded,
+                label: 'Unlink device',
+                destructive: true,
+              ),
+            ),
           ],
         ),
       ),

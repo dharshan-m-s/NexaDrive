@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import '../../core/models/file_entry.dart';
 import '../../services/api.dart';
@@ -257,35 +258,76 @@ class _FolderPickerBodyState extends State<FolderPickerBody> {
         ),
       );
     }
-    return ListView.builder(
-      shrinkWrap: true,
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppDimens.pageMargin),
-      itemCount: _folders.length,
-      itemBuilder: (context, i) {
-        final folder = _folders[i];
-        return ListTile(
-          onTap: () => _navigateTo(folder.path),
-          leading: SizedBox(
-            width: AppDimens.iconTileLarge,
-            height: AppDimens.iconTileLarge,
-            child: Center(
-              child: NexaFileGlyph.folder(size: 36),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppShape.group),
+        child: ColoredBox(
+          color: scheme.surfaceContainerLow,
+          child: ListView.separated(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(3),
+            itemCount: _folders.length,
+            separatorBuilder: (context, index) => Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimens.rowInset,
+              ),
+              child: SizedBox(
+                height: 3,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainer,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
             ),
+            itemBuilder: (context, i) {
+              final folder = _folders[i];
+              return InkWell(
+                onTap: () => _navigateTo(folder.path),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimens.rowInset,
+                    vertical: AppDimens.space10,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: AppDimens.iconTileLarge,
+                        height: AppDimens.iconTileLarge,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainer,
+                          borderRadius: BorderRadius.circular(AppShape.control),
+                        ),
+                        child: NexaFileGlyph.folder(size: 28),
+                      ),
+                      const SizedBox(width: AppDimens.space16),
+                      Expanded(
+                        child: Text(
+                          folder.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.expressiveRow.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppDimens.space8),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: AppDimens.iconSmall,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
-          title: Text(
-            folder.name,
-            style: AppTextStyle.titleMedium.copyWith(color: scheme.onSurface),
-          ),
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: scheme.onSurfaceVariant,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-          ),
-          minTileHeight: AppDimens.listHeight,
-        );
-      },
+        ),
+      ),
     );
   }
 }

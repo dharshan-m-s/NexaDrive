@@ -320,7 +320,6 @@ class _SummaryHero extends StatelessWidget {
       }
     }
     return NexaExpressiveCard(
-      tone: NexaTone.primary,
       padding: const EdgeInsets.fromLTRB(
         AppDimens.space20,
         AppDimens.space16,
@@ -333,21 +332,21 @@ class _SummaryHero extends StatelessWidget {
           Text(
             'APPLICATION STORAGE',
             style: AppTextStyle.expressiveCaption.copyWith(
-              color: scheme.onPrimaryContainer,
+              color: scheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppDimens.space8),
           Text(
             usage?.totalHuman ?? formatBytes(total),
             style: AppTextStyle.expressiveMetric.copyWith(
-              color: scheme.onPrimaryContainer,
+              color: scheme.onSurface,
             ),
           ),
           const SizedBox(height: AppDimens.space4),
           Text(
             '$files ${files == 1 ? 'file' : 'files'} on this device',
             style: AppTextStyle.bodyMedium.copyWith(
-              color: scheme.onPrimaryContainer.withValues(alpha: 0.78),
+              color: scheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppDimens.space16),

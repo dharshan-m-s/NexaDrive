@@ -1085,7 +1085,10 @@ class _PhotosScreenState extends State<PhotosScreen>
               itemBuilder: (context) => [
                 const PopupMenuItem(
                   value: _PhotosMenuAction.refresh,
-                  child: Text('Refresh library'),
+                  child: NexaMenuLabel(
+                    icon: Icons.refresh_rounded,
+                    label: 'Refresh library',
+                  ),
                 ),
                 // Density has no keyboard-only gesture on touch devices; two
                 // commands replace the removed picker.
@@ -1093,13 +1096,19 @@ class _PhotosScreenState extends State<PhotosScreen>
                   value: _PhotosMenuAction.largerTiles,
                   enabled: _renderColumnsFor(_gridContentWidth()) >
                       NexaGridLayout.minColumns,
-                  child: const Text('Larger tiles'),
+                  child: const NexaMenuLabel(
+                    icon: Icons.zoom_out_map_rounded,
+                    label: 'Larger tiles',
+                  ),
                 ),
                 PopupMenuItem(
                   value: _PhotosMenuAction.smallerTiles,
                   enabled: _renderColumnsFor(_gridContentWidth()) <
                       NexaGridLayout.maxColumns,
-                  child: const Text('Smaller tiles'),
+                  child: const NexaMenuLabel(
+                    icon: Icons.grid_view_rounded,
+                    label: 'Smaller tiles',
+                  ),
                 ),
               ],
             ),
@@ -1621,14 +1630,44 @@ class _PhotoCell extends StatelessWidget {
       Category.pdf => 'application/pdf',
       _ => 'image/jpeg',
     };
-    return ColoredBox(
-      color: scheme.surfaceContainerHigh,
-      child: Center(
-        child: NexaFileGlyph(
-          name: name,
-          type: type,
-          size: AppDimens.iconTile,
-        ),
+    final tint = switch (category) {
+      Category.video => scheme.primary,
+      Category.pdf => scheme.error,
+      _ => scheme.onSurfaceVariant,
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(AppShape.control),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -26,
+            bottom: -30,
+            child: ExcludeSemantics(
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: 0.10,
+                  child: NexaStateShape(
+                    active: true,
+                    color: tint,
+                    size: 120,
+                    sides: 10,
+                    child: const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Center(
+            child: NexaFileGlyph(
+              name: name,
+              type: type,
+              size: AppDimens.iconTileLarge,
+            ),
+          ),
+        ],
       ),
     );
   }
