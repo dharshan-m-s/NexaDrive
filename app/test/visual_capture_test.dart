@@ -38,6 +38,13 @@ import 'package:nexadrive/update/update_source.dart';
 import 'package:nexadrive/ui/widgets/nexa_list_tile.dart';
 import 'package:nexadrive/ui/widgets/nexa_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:nexadrive/ui/screens/files/file_details_sheet.dart';
+import 'package:nexadrive/ui/screens/files/file_properties_sheet.dart';
+import 'package:nexadrive/ui/screens/shared/shared_browse_screen.dart';
+import 'package:nexadrive/ui/screens/settings/update_center_screen.dart';
+import 'package:nexadrive/ui/widgets/folder_picker.dart';
+
+import 'support/real_fonts.dart';
 
 /// Renders real screens to PNG files under `test/captures/` and checks that
 /// every one of them lays out without an exception or overflow.
@@ -52,6 +59,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['CAPTURE_UI'] == '1';
+
+  // Real Roboto and Material Icons, when the Flutter SDK is on disk, so the
+  // captures show typography and iconography instead of the block test font.
+  var realFonts = false;
+  setUpAll(() async {
+    realFonts = await loadRealTestFonts();
+  });
 
   Session session() {
     final s = Session();
@@ -169,11 +183,26 @@ void main() {
               },
             ];
           } else if (path.endsWith('/api/files/search')) {
-            body = files.where((f) => f['type'] == 'file').toList();
-          } else if (path.endsWith('/api/files/download') ||
-              path.endsWith('/api/files/thumbnail')) {
+            final query = request.url.queryParameters['q'] ?? '';
+            body = query == 'zzzz'
+                ? const <Object>[]
+                : files.where((f) => f['type'] == 'file').toList();
+          } else if (path.endsWith('/api/files/download')) {
+            final requested = request.url.queryParameters['path'] ?? '';
+            if (requested == 'notes.md') {
+              return http.Response(
+                '# Team meeting notes\n\n'
+                '- Review the Q4 roadmap\n'
+                '- Assign the launch checklist\n'
+                '- Confirm the backup schedule\n',
+                200,
+                headers: {'content-type': 'text/plain; charset=utf-8'},
+              );
+            }
             // The test binding cannot decode images from a mock transport, so
             // media requests fail and the surfaces render their glyphs.
+            return http.Response('', 404);
+          } else if (path.endsWith('/api/files/thumbnail')) {
             return http.Response('', 404);
           } else if (path.endsWith('/api/shares')) {
             body = [
@@ -201,26 +230,26 @@ void main() {
               },
             ];
           } else if (path.endsWith('/api/auth/sessions')) {
-            body = {
-              'sessions': [
-                {
-                  'id': 'current',
-                  'device_name': 'Pixel 8 Pro',
-                  'platform': 'android',
-                  'current': true,
-                  'last_seen_at': '2026-12-14T10:00:00Z',
-                  'created_at': '2026-11-01T09:00:00Z',
-                },
-                {
-                  'id': 'other',
-                  'device_name': 'ThinkPad X1',
-                  'platform': 'linux',
-                  'current': false,
-                  'last_seen_at': '2026-12-11T18:00:00Z',
-                  'created_at': '2026-10-20T09:00:00Z',
-                },
-              ],
-            };
+            body = [
+              {
+                'session_id': 'current',
+                'device_name': 'Pixel 8 Pro',
+                'platform': 'android',
+                'is_current': true,
+                'last_activity_at': '2026-12-15T09:30:00Z',
+                'created_at': '2026-11-01T09:00:00Z',
+                'expires_at': '2027-01-01T09:00:00Z',
+              },
+              {
+                'session_id': 'other',
+                'device_name': 'ThinkPad X1',
+                'platform': 'linux',
+                'is_current': false,
+                'last_activity_at': '2026-12-11T18:00:00Z',
+                'created_at': '2026-10-20T09:00:00Z',
+                'expires_at': '2027-01-01T09:00:00Z',
+              },
+            ];
           } else if (path.endsWith('/api/admin/users')) {
             body = [
               {
@@ -246,15 +275,24 @@ void main() {
                 'id': '1',
                 'action': 'login',
                 'actor': 'admin',
-                'target': 'session',
+                'outcome': 'success',
                 'created_at': '2026-12-14T10:00:00Z',
               },
               {
                 'id': '2',
-                'action': 'file_delete',
+                'action': 'restore',
                 'actor': 'ada',
                 'target': 'old-report.pdf',
+                'outcome': 'success',
                 'created_at': '2026-12-13T21:00:00Z',
+              },
+              {
+                'id': '3',
+                'action': 'delete_user',
+                'actor': 'admin',
+                'target': 'lin',
+                'outcome': 'denied',
+                'created_at': '2026-12-13T18:00:00Z',
               },
             ];
           } else if (path.endsWith('/api/sync/devices')) {
@@ -300,6 +338,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    var theme = dark
+        ? AppTheme.dark(highContrast: highContrast)
+        : AppTheme.light(highContrast: highContrast);
+    if (realFonts) theme = withTestFontFamily(theme);
     final key = GlobalKey();
     await tester.pumpWidget(
       RepaintBoundary(
@@ -313,9 +355,7 @@ void main() {
           ),
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
-            theme: dark
-                ? AppTheme.dark(highContrast: highContrast)
-                : AppTheme.light(highContrast: highContrast),
+            theme: theme,
             home: Scaffold(body: child),
           ),
         ),
@@ -370,28 +410,28 @@ void main() {
   ];
 
   StorageUsage fakeUsage() => const StorageUsage(
-        totalBytes: 486539264,
+        totalBytes: 490733568,
         entries: [
           StorageUsageEntry(
-            id: 'thumbnails',
-            label: 'Thumbnail cache',
+            id: 'thumbnail_cache',
+            label: 'Thumbnail and preview cache',
             bytes: 104857600,
             fileCount: 812,
           ),
           StorageUsageEntry(
-            id: 'temp',
+            id: 'temporary_files',
             label: 'Temporary files',
             bytes: 62914560,
             fileCount: 24,
           ),
           StorageUsageEntry(
-            id: 'other',
+            id: 'other_cache',
             label: 'Other cache',
             bytes: 8388608,
             fileCount: 6,
           ),
           StorageUsageEntry(
-            id: 'data',
+            id: 'persistent_data',
             label: 'App data (kept)',
             bytes: 314572800,
             fileCount: 38,
@@ -622,6 +662,224 @@ void main() {
         await tester.tap(find.text('Open sheet'));
         await tester.pump(const Duration(milliseconds: 500));
       },
+    );
+  });
+
+  /// A screen whose only job is to open a modal sheet, so sheet bodies can be
+  /// captured inside their real route instead of as bare widgets.
+  Widget sheetHost(WidgetBuilder builder) => Builder(
+        builder: (context) => Center(
+          child: TextButton(
+            onPressed: () => showNexaFormSheet<void>(context, builder: builder),
+            child: const Text('Open sheet'),
+          ),
+        ),
+      );
+
+  testWidgets('render file menus and dialogs', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-more-menu',
+      interact: (tester) async {
+        await tester.tap(find.byTooltip('More actions'));
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'new-folder-dialog',
+      interact: (tester) async {
+        await tester.tap(find.byTooltip('More actions'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('New folder'));
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'sort-filter-sheet',
+      interact: (tester) async {
+        await tester.tap(find.byTooltip('More actions'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sort & filter…'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'file-actions-sheet',
+      interact: (tester) async {
+        await tester.tap(find.byTooltip('More options').first);
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    final entry = FileEntry.fromJson(files.first);
+    await capture(
+      tester,
+      sheetHost(
+        (_) => FilePropertiesSheet(entry: entry, api: api()),
+      ),
+      'properties-sheet',
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    await capture(
+      tester,
+      sheetHost((_) => FileDetailsSheet(file: entry, api: api())),
+      'details-sheet',
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+  });
+
+  testWidgets('render trash confirmation', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await capture(
+      tester,
+      TrashScreen(api: api()),
+      'trash-confirm',
+      interact: (tester) async {
+        await tester.tap(find.text('Empty'));
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+  });
+
+  testWidgets('render update center, shared browse and folder picker',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final controller = await updateController();
+    await capture(
+      tester,
+      UpdateCenterScreen(controller: controller),
+      'update-center',
+    );
+    await capture(
+      tester,
+      SharedBrowseScreen(
+        api: api(),
+        shareId: 's3',
+        path: 'Shared album/2026',
+        title: 'Shared album',
+        initialItems: files.take(4).toList(),
+      ),
+      'shared-browse',
+    );
+    await capture(
+      tester,
+      sheetHost(
+        (_) => FolderPickerBody(
+          api: api(),
+          title: 'Move to',
+          initialPath: '',
+        ),
+      ),
+      'folder-picker',
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+  });
+
+  testWidgets('render dark files grid and extra dark screens', (tester) async {
+    SharedPreferences.setMockInitialValues(
+      {'nexadrive.files.grid': true, 'nexadrive.files.grid_columns': 3},
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-grid-dark',
+      dark: true,
+    );
+    await capture(
+      tester,
+      StorageCacheScreen(measureUsage: () async => fakeUsage()),
+      'storage-cache-dark',
+      dark: true,
+    );
+    await capture(
+      tester,
+      SecurityScreen(session: session(), api: api()),
+      'security-dark',
+      dark: true,
+    );
+    await capture(
+      tester,
+      UsersScreen(api: api()),
+      'admin-users-dark',
+      dark: true,
+    );
+  });
+
+  testWidgets('render narrow phone and tablet layouts', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await capture(
+      tester,
+      HomeScreen(session: session(), api: api(), onNavigate: (_) {}),
+      'home-narrow',
+      size: const Size(360, 800),
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-narrow',
+      size: const Size(360, 800),
+    );
+    await capture(
+      tester,
+      LoginScreen(session: session()),
+      'login-landscape',
+      size: const Size(844, 390),
+    );
+    await capture(
+      tester,
+      HomeScreen(session: session(), api: api(), onNavigate: (_) {}),
+      'home-tablet',
+      size: const Size(768, 1024),
+    );
+    await capture(
+      tester,
+      PhotosScreen(api: api(), session: session()),
+      'photos-tablet',
+      size: const Size(768, 1024),
+    );
+    await capture(
+      tester,
+      SettingsScreen(
+        session: session(),
+        api: api(),
+        updateController: await updateController(),
+        onLogout: () {},
+        onOpenSync: () {},
+        onOpenTransfers: () {},
+        onOpenNotifications: () {},
+      ),
+      'settings-tablet',
+      size: const Size(768, 1024),
+    );
+    await capture(
+      tester,
+      SettingsScreen(
+        session: session(),
+        api: api(),
+        updateController: await updateController(),
+        onLogout: () {},
+        onOpenSync: () {},
+        onOpenTransfers: () {},
+        onOpenNotifications: () {},
+      ),
+      'settings-large-text',
+      textScale: 1.3,
     );
   });
 }

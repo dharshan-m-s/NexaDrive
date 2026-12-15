@@ -58,7 +58,7 @@ class NexaFilledButton extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
         ),
-        textStyle: AppTextStyle.labelLarge,
+        textStyle: AppTextStyle.resolve(context, AppTextStyle.labelLarge),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       child: buttonChild,
@@ -116,7 +116,7 @@ class NexaOutlinedButton extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
         ),
-        textStyle: AppTextStyle.labelLarge,
+        textStyle: AppTextStyle.resolve(context, AppTextStyle.labelLarge),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       child: buttonChild,
@@ -170,7 +170,7 @@ class NexaTextButton extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
         ),
-        textStyle: AppTextStyle.labelLarge,
+        textStyle: AppTextStyle.resolve(context, AppTextStyle.labelLarge),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       child: buttonChild,
@@ -210,7 +210,7 @@ class NexaDestructiveButton extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
         ),
-        textStyle: AppTextStyle.labelLarge,
+        textStyle: AppTextStyle.resolve(context, AppTextStyle.labelLarge),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       child: isLoading

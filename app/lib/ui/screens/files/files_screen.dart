@@ -81,7 +81,8 @@ class FilesScreen extends StatefulWidget {
   State<FilesScreen> createState() => _FilesScreenState();
 }
 
-class _FilesScreenState extends State<FilesScreen> {
+class _FilesScreenState extends State<FilesScreen>
+    with SingleTickerProviderStateMixin {
   late final DownloadService _downloads = DownloadService(widget.api);
   late final ImageRepository _images = ImageRepository(widget.api);
   late String _path = widget.initialPath;
@@ -91,16 +92,20 @@ class _FilesScreenState extends State<FilesScreen> {
   int _gridColumns = 2;
 
   /// The tile aspect ratio shared by the delegate and the pinch anchor maths.
-  static const double _gridAspectRatio = 0.72;
+  static const double _gridAspectRatio = 0.66;
 
   /// The width the saved density is calibrated against. A saved column count
   /// describes a phone; the same count on a desktop window would produce
   /// four-hundred-pixel tiles.
   static const double _densityReferenceWidth = 390;
 
+  /// The page column width: the screen up to the desktop content cap. Files,
+  /// like every other destination, centres its column on a wide window.
+  double _layoutWidth() =>
+      MediaQuery.sizeOf(context).width.clamp(0.0, AppDimens.contentMaxWidth);
+
   double _gridContentWidth() =>
-      (MediaQuery.sizeOf(context).width - AppDimens.pageMargin * 2)
-          .clamp(1.0, double.infinity);
+      (_layoutWidth() - AppDimens.pageMargin * 2).clamp(1.0, double.infinity);
 
   /// Columns actually rendered at [width]: the saved density scaled to the
   /// available room, so tile size stays consistent across screens.
@@ -120,6 +125,14 @@ class _FilesScreenState extends State<FilesScreen> {
   /// Owned here so a density change can correct the scroll offset without
   /// rebuilding the scroll view.
   final ScrollController _scrollController = ScrollController();
+
+  /// Runs the short tile-resize transition after a density change so the grid
+  /// grows or shrinks into its new column count instead of snapping.
+  late final AnimationController _densityController = AnimationController(
+    vsync: this,
+    duration: AppMotion.fast,
+  );
+  Animation<double>? _densityTileScale;
   bool _selecting = false;
   final Set<String> _selected = <String>{};
   int? _activePointer;
@@ -195,6 +208,7 @@ class _FilesScreenState extends State<FilesScreen> {
   @override
   void dispose() {
     _selectionAutoScroller?.stopAutoScroll();
+    _densityController.dispose();
     _scrollController.dispose();
     _clearFolderThumbs();
     _busyDownloads.clear();
@@ -858,7 +872,7 @@ class _FilesScreenState extends State<FilesScreen> {
   void _applyGridColumns(int columns, {required double focalY}) {
     final controller = _scrollController;
     final position = controller.hasClients ? controller.position : null;
-    final width = MediaQuery.sizeOf(context).width - AppDimens.pageMargin * 2;
+    final width = _gridContentWidth();
     final previous = _renderColumnsFor(width);
     final oldRowExtent = NexaGridLayout.rowExtent(
       tileExtent: NexaGridLayout.tileExtent(
@@ -884,7 +898,10 @@ class _FilesScreenState extends State<FilesScreen> {
         MediaQuery.paddingOf(context).top + _headerContentExtent(context);
     final oldOffset = position?.pixels ?? 0;
 
-    setState(() => _gridColumns = _preferenceFor(columns, width));
+    setState(() {
+      _gridColumns = _preferenceFor(columns, width);
+      _startDensityResize(previous, columns);
+    });
 
     if (position == null || oldRowExtent <= 0) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -898,8 +915,41 @@ class _FilesScreenState extends State<FilesScreen> {
         maxOffset: live.maxScrollExtent,
         contentOrigin: contentOrigin,
       );
-      if ((live.pixels - target).abs() > 0.5) live.jumpTo(target);
+      if ((live.pixels - target).abs() <= 0.5) return;
+      // Glide to the anchored offset so a column change never reads as a jump.
+      final duration = AppMotion.resolve(context, AppMotion.fast);
+      if (duration == Duration.zero) {
+        live.jumpTo(target);
+      } else {
+        controller.animateTo(target,
+            duration: duration, curve: AppMotion.standard);
+      }
     });
+  }
+
+  /// Starts the tile-resize transition from the old tile size to the new one.
+  ///
+  /// The layout has already switched to [next] columns, so each tile starts
+  /// scaled by the size ratio and settles to 1.0. Reduced motion leaves the
+  /// tiles at their final size with no animation.
+  void _startDensityResize(int previous, int next) {
+    if (previous == next || !mounted) {
+      _densityTileScale = null;
+      _densityController.stop();
+      return;
+    }
+    if (AppMotion.reducedMotion(context)) {
+      _densityTileScale = null;
+      _densityController
+        ..stop()
+        ..value = 1;
+      return;
+    }
+    final from = (previous / next).clamp(0.5, 2.0).toDouble();
+    _densityTileScale = Tween<double>(begin: from, end: 1).animate(
+      CurvedAnimation(parent: _densityController, curve: AppMotion.standard),
+    );
+    _densityController.forward(from: 0);
   }
 
   String? _pathAtPosition(Offset globalPosition) {
@@ -1782,9 +1832,8 @@ class _FilesScreenState extends State<FilesScreen> {
         titleMaxLines: 1,
         subtitleMaxLines: 2,
         trailingExtent: AppDimens.touchTarget,
-        textWidth: MediaQuery.sizeOf(context).width -
-            AppDimens.pageMargin * 2 -
-            AppDimens.touchTarget,
+        textWidth:
+            _layoutWidth() - AppDimens.pageMargin * 2 - AppDimens.touchTarget,
         topPadding: AppDimens.space20,
         bottomPadding: AppDimens.space8,
       );
@@ -1808,88 +1857,98 @@ class _FilesScreenState extends State<FilesScreen> {
   Widget _headerSliver() => NexaScrollAwareHeader(
         initialContentExtent: _headerContentExtent(context),
         backgroundColor: Theme.of(context).colorScheme.surface,
-        header: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _ViewArea(
-              title: _path.isEmpty ? 'My files' : _path.split('/').last,
-              subtitle: _path.isEmpty
-                  ? 'Your private cloud'
-                  : Format.count(_items.length, 'item'),
-              selecting: _selecting,
-              selectedCount: _selected.length,
-              accent: Theme.of(context).colorScheme.primary,
-              onBackToRoot: _path.isEmpty ? null : () => _navigateToPath(''),
-              onExitSelection: _exitSelection,
-              onToggleView: () => _setGrid(!_grid),
-              onLargerTiles: _grid &&
-                      _renderColumnsFor(_gridContentWidth()) >
-                          NexaGridLayout.minColumns
-                  ? () => _setGridColumns(
-                        _renderColumnsFor(_gridContentWidth()) - 1,
-                      )
-                  : null,
-              onSmallerTiles: _grid &&
-                      _renderColumnsFor(_gridContentWidth()) <
-                          NexaGridLayout.maxColumns
-                  ? () => _setGridColumns(
-                        _renderColumnsFor(_gridContentWidth()) + 1,
-                      )
-                  : null,
-              isGrid: _grid,
-              onNewFolder: _selecting ? null : _createFolder,
-              onUpload: _selecting ? null : _pickAndUpload,
-              onUploadFolder: _selecting ? null : _pickAndUploadFolder,
-              onSearch: _selecting
-                  ? null
-                  : (query) => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => SearchScreen(
-                            api: widget.api,
-                            initialQuery: query,
+        header: Center(
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: AppDimens.contentMaxWidth),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _ViewArea(
+                  title: _path.isEmpty ? 'My files' : _path.split('/').last,
+                  subtitle: _path.isEmpty
+                      ? 'Your private cloud'
+                      : Format.count(_items.length, 'item'),
+                  selecting: _selecting,
+                  selectedCount: _selected.length,
+                  accent: Theme.of(context).colorScheme.primary,
+                  onBackToRoot:
+                      _path.isEmpty ? null : () => _navigateToPath(''),
+                  onExitSelection: _exitSelection,
+                  onToggleView: () => _setGrid(!_grid),
+                  onLargerTiles: _grid &&
+                          _renderColumnsFor(_gridContentWidth()) >
+                              NexaGridLayout.minColumns
+                      ? () => _setGridColumns(
+                            _renderColumnsFor(_gridContentWidth()) - 1,
+                          )
+                      : null,
+                  onSmallerTiles: _grid &&
+                          _renderColumnsFor(_gridContentWidth()) <
+                              NexaGridLayout.maxColumns
+                      ? () => _setGridColumns(
+                            _renderColumnsFor(_gridContentWidth()) + 1,
+                          )
+                      : null,
+                  isGrid: _grid,
+                  onNewFolder: _selecting ? null : _createFolder,
+                  onUpload: _selecting ? null : _pickAndUpload,
+                  onUploadFolder: _selecting ? null : _pickAndUploadFolder,
+                  onSearch: _selecting
+                      ? null
+                      : (query) => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => SearchScreen(
+                                api: widget.api,
+                                initialQuery: query,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-              onSort: _selecting ? null : _pickSort,
-              onRefresh: load,
-              searchExpanded: _searchExpanded,
-              onSearchExpandedChanged: (expanded) {
-                setState(() => _searchExpanded = expanded);
-              },
-              onScan: _selecting
-                  ? null
-                  : () => Navigator.of(context)
-                          .push(
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              ScannerScreen(api: widget.api, folder: _path),
-                        ),
-                      )
-                          .then((saved) {
-                        if (saved == true) load();
-                      }),
+                  onSort: _selecting ? null : _pickSort,
+                  onRefresh: load,
+                  searchExpanded: _searchExpanded,
+                  onSearchExpandedChanged: (expanded) {
+                    setState(() => _searchExpanded = expanded);
+                  },
+                  onScan: _selecting
+                      ? null
+                      : () => Navigator.of(context)
+                              .push(
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ScannerScreen(api: widget.api, folder: _path),
+                            ),
+                          )
+                              .then((saved) {
+                            if (saved == true) load();
+                          }),
+                ),
+                // These rows are part of the header's fixed extent. Mounting them
+                // only when they apply keeps the chrome height exact; an animated
+                // hide would temporarily overlap rows inside the fixed sliver.
+                if (!_selecting && _path.isNotEmpty)
+                  _Breadcrumb(
+                    path: _path,
+                    accent: Theme.of(context).colorScheme.primary,
+                    onBreadcrumb: (p) => _navigateToPath(p),
+                  ),
+                if (!_selecting &&
+                    !_loading &&
+                    _error == null &&
+                    _items.isNotEmpty)
+                  _FileFilterBar(
+                    selected: _filter,
+                    folderCount: _folderCount,
+                    fileCount: _fileCount,
+                    onChanged: (value) {
+                      _invalidateListingCache();
+                      setState(() => _filter = value);
+                    },
+                  ),
+              ],
             ),
-            // These rows are part of the header's fixed extent. Mounting them
-            // only when they apply keeps the chrome height exact; an animated
-            // hide would temporarily overlap rows inside the fixed sliver.
-            if (!_selecting && _path.isNotEmpty)
-              _Breadcrumb(
-                path: _path,
-                accent: Theme.of(context).colorScheme.primary,
-                onBreadcrumb: (p) => _navigateToPath(p),
-              ),
-            if (!_selecting && !_loading && _error == null && _items.isNotEmpty)
-              _FileFilterBar(
-                selected: _filter,
-                folderCount: _folderCount,
-                fileCount: _fileCount,
-                onChanged: (value) {
-                  _invalidateListingCache();
-                  setState(() => _filter = value);
-                },
-              ),
-          ],
+          ),
         ),
       );
 
@@ -1897,16 +1956,22 @@ class _FilesScreenState extends State<FilesScreen> {
   /// its first sliver; content never reserves a separate header slot.
   Widget _body() => NexaStateSwitcher(
         stateKey: ValueKey(_bodyState),
-        child: NexaHeaderSnapScrollView(
-          headerExtent:
-              MediaQuery.paddingOf(context).top + _headerContentExtent(context),
-          controller: _scrollController,
-          onRefresh: load,
-          physics: AppMotion.elasticScrollPhysics,
-          slivers: [
-            _headerSliver(),
-            ..._contentSlivers(),
-          ],
+        child: Center(
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(maxWidth: AppDimens.contentMaxWidth),
+            child: NexaHeaderSnapScrollView(
+              headerExtent: MediaQuery.paddingOf(context).top +
+                  _headerContentExtent(context),
+              controller: _scrollController,
+              onRefresh: load,
+              physics: AppMotion.elasticScrollPhysics,
+              slivers: [
+                _headerSliver(),
+                ..._contentSlivers(),
+              ],
+            ),
+          ),
         ),
       );
 
@@ -2054,7 +2119,7 @@ class _FilesScreenState extends State<FilesScreen> {
               // this starts each picture's preview the first time its tile
               // scrolls into view.
               _primeThumbFor(entry);
-              return NexaElasticPress(
+              final tile = NexaElasticPress(
                 child: NexaFileGridTile(
                   key: _keyForFileCell(entry.path, grid: true),
                   entry: entry,
@@ -2068,6 +2133,10 @@ class _FilesScreenState extends State<FilesScreen> {
                   onHoverExit: () => _setHoveredEntry(null),
                 ),
               );
+              final scale = _densityTileScale;
+              return scale == null
+                  ? tile
+                  : ScaleTransition(scale: scale, child: tile);
             },
           ),
         ),
@@ -2160,8 +2229,9 @@ class _FilesScreenState extends State<FilesScreen> {
           children: [
             NexaSheetHeader(
               title: entry.name,
-              subtitle:
-                  '${FileKind.label(entry.category)} · ${Format.bytes(entry.size)}',
+              subtitle: entry.isFolder || entry.size == null
+                  ? FileKind.label(entry.category)
+                  : '${FileKind.label(entry.category)} · ${Format.bytes(entry.size)}',
             ),
             NexaSheetAction(
               icon: Icons.info_outline_rounded,

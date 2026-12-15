@@ -113,27 +113,30 @@ class _FilePropertiesSheetState extends State<FilePropertiesSheet> {
               ],
             ),
             const SizedBox(height: AppDimens.space12),
-            NexaSurface(
-              level: NexaSurfaceLevel.grouped,
-              radius: AppDimens.radiusCard,
-              padding: const EdgeInsets.all(AppDimens.space16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Location',
-                    style: AppTextStyle.labelMedium.copyWith(
-                      color: scheme.onSurfaceVariant,
+            SizedBox(
+              width: double.infinity,
+              child: NexaSurface(
+                level: NexaSurfaceLevel.grouped,
+                radius: AppDimens.radiusCard,
+                padding: const EdgeInsets.all(AppDimens.space16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Location',
+                      style: AppTextStyle.labelMedium.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppDimens.space8),
-                  SelectableText(
-                    entry.path,
-                    style: AppTextStyle.bodyMedium.copyWith(
-                      color: scheme.onSurface,
+                    const SizedBox(height: AppDimens.space8),
+                    SelectableText(
+                      entry.path,
+                      style: AppTextStyle.bodyMedium.copyWith(
+                        color: scheme.onSurface,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: AppDimens.space20),

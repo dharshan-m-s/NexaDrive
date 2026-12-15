@@ -47,7 +47,8 @@ class PhotosScreen extends StatefulWidget {
   State<PhotosScreen> createState() => _PhotosScreenState();
 }
 
-class _PhotosScreenState extends State<PhotosScreen> {
+class _PhotosScreenState extends State<PhotosScreen>
+    with SingleTickerProviderStateMixin {
   List<Map<String, dynamic>> _photos = [];
   late final ImageRepository _images = ImageRepository(widget.api);
 
@@ -91,6 +92,14 @@ class _PhotosScreenState extends State<PhotosScreen> {
 
   /// Owned here so a density change can hold the scroll position steady.
   final ScrollController _scrollController = ScrollController();
+
+  /// Short tile-resize transition after a density change, so the gallery
+  /// grows or shrinks into its new column count instead of snapping.
+  late final AnimationController _densityController = AnimationController(
+    vsync: this,
+    duration: AppMotion.fast,
+  );
+  Animation<double>? _densityTileScale;
   int? _activePointer;
   Offset? _lastPointerPosition;
   bool _dragSelecting = false;
@@ -134,6 +143,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
   void dispose() {
     _selectionAutoScroller?.stopAutoScroll();
     _selectionFocusNode.dispose();
+    _densityController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -306,7 +316,11 @@ class _PhotosScreenState extends State<PhotosScreen> {
     final oldExtent = position == null
         ? 0.0
         : position.maxScrollExtent + position.viewportDimension;
-    setState(() => _gridColumns = _preferenceFor(columns, _gridContentWidth()));
+    final previous = _renderColumnsFor(_gridContentWidth());
+    setState(() {
+      _gridColumns = _preferenceFor(columns, _gridContentWidth());
+      _startDensityResize(previous, columns);
+    });
     if (position == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !controller.hasClients) return;
@@ -318,8 +332,36 @@ class _PhotosScreenState extends State<PhotosScreen> {
         newContentExtent: live.maxScrollExtent + live.viewportDimension,
         maxOffset: live.maxScrollExtent,
       );
-      if ((live.pixels - target).abs() > 0.5) live.jumpTo(target);
+      if ((live.pixels - target).abs() <= 0.5) return;
+      final duration = AppMotion.resolve(context, AppMotion.fast);
+      if (duration == Duration.zero) {
+        live.jumpTo(target);
+      } else {
+        controller.animateTo(target,
+            duration: duration, curve: AppMotion.standard);
+      }
     });
+  }
+
+  /// Starts the tile-resize transition from the old tile size to the new one.
+  void _startDensityResize(int previous, int next) {
+    if (previous == next || !mounted) {
+      _densityTileScale = null;
+      _densityController.stop();
+      return;
+    }
+    if (AppMotion.reducedMotion(context)) {
+      _densityTileScale = null;
+      _densityController
+        ..stop()
+        ..value = 1;
+      return;
+    }
+    final from = (previous / next).clamp(0.5, 2.0).toDouble();
+    _densityTileScale = Tween<double>(begin: from, end: 1).animate(
+      CurvedAnimation(parent: _densityController, curve: AppMotion.standard),
+    );
+    _densityController.forward(from: 0);
   }
 
   /// Menu/keyboard density change with no pinch midpoint: anchor the middle
@@ -1208,7 +1250,7 @@ class _PhotosScreenState extends State<PhotosScreen> {
             itemBuilder: (context, i) {
               final index = indices[i];
               final path = _pathAt(index);
-              return _PhotoCell(
+              final cell = _PhotoCell(
                 key: _keyForCell(path),
                 bytes: _thumbBytes(index),
                 decodeWidth: decodeWidth,
@@ -1224,6 +1266,10 @@ class _PhotosScreenState extends State<PhotosScreen> {
                     _onCellLongPress(index, position),
                 onVisible: () => _ensureThumb(_images, index),
               );
+              final scale = _densityTileScale;
+              return scale == null
+                  ? cell
+                  : ScaleTransition(scale: scale, child: cell);
             },
           ),
         ),

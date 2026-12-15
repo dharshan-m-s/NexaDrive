@@ -224,7 +224,7 @@ abstract final class AppColors {
   static const Color textSecondaryLight = inkMutedLight;
   static const Color textSecondaryDark = inkMutedDark;
 
-  static const Color textTertiaryLight = Color(0xFF8D9186);
+  static const Color textTertiaryLight = Color(0xFF686C61);
   static const Color textTertiaryDark = Color(0xFF8F9488);
 
   static const Color textOnPrimaryLight = Colors.white;
@@ -339,7 +339,7 @@ abstract final class AppColors {
   static const Color fileVideoDark = Color(0xFFBCCB9F);
   static const Color fileImageLight = Color(0xFF4F6A78);
   static const Color fileImageDark = Color(0xFFA9C3CF);
-  static const Color folderOchreLight = Color(0xFFB08A5A);
+  static const Color folderOchreLight = Color(0xFFA47D4D);
   static const Color folderOchreDark = Color(0xFFD8B88C);
   static const Color folderSageLight = Color(0xFF7C9070);
   static const Color folderSageDark = Color(0xFFB0C6A2);

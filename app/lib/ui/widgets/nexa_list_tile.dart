@@ -147,7 +147,7 @@ class NexaListTile extends StatelessWidget {
       leading: leadingWidget,
       title: Text(
         title,
-        maxLines: 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: AppTextStyle.expressiveRow.copyWith(color: foreground),
       ),
@@ -155,7 +155,7 @@ class NexaListTile extends StatelessWidget {
           ? null
           : Text(
               subtitle!,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyle.bodyMedium.copyWith(
                 color: scheme.onSurfaceVariant,

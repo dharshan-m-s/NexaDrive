@@ -1687,8 +1687,9 @@ class _BottomBar extends StatelessWidget {
                   colorScheme: AppColors.scheme(Brightness.dark),
                 ),
                 child: Material(
-                  color: Theme.of(context)
-                      .colorScheme
+                  // Resolve the surface against the same dark scheme as the
+                  // controls above, so the bar never turns pale in light mode.
+                  color: AppColors.scheme(Brightness.dark)
                       .surfaceContainerHigh
                       .withValues(alpha: 0.96),
                   clipBehavior: Clip.antiAlias,

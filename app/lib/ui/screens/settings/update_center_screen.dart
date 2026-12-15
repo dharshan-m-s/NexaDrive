@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -20,13 +22,29 @@ import '../../widgets/nexa_surface.dart';
 /// Typography contract: every text carries an explicit [AppTextStyle] role.
 /// Nothing relies on an inherited [DefaultTextStyle], so no text can
 /// accidentally render with a decoration it never asked for.
-class UpdateCenterScreen extends StatelessWidget {
+class UpdateCenterScreen extends StatefulWidget {
   final UpdateController controller;
 
   const UpdateCenterScreen({super.key, required this.controller});
 
   @override
+  State<UpdateCenterScreen> createState() => _UpdateCenterScreenState();
+}
+
+class _UpdateCenterScreenState extends State<UpdateCenterScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // The current version is read from the OS when the screen opens, so the
+    // panel never shows a placeholder before the first manual check.
+    if (widget.controller.currentVersion == null) {
+      unawaited(widget.controller.refreshInstalledVersion());
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -801,12 +819,13 @@ class _PrimaryButton extends StatelessWidget {
     this.icon,
   });
 
+  // No explicit textStyle: the filled-button theme already carries the
+  // design-system button style and keeps the platform font family.
   static final ButtonStyle _style = FilledButton.styleFrom(
     minimumSize: const Size.fromHeight(AppDimens.touchTargetLarge),
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppDimens.radiusPill),
     ),
-    textStyle: NexaTypography.button,
   );
 
   @override

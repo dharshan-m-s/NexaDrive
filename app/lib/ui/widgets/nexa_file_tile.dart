@@ -432,7 +432,7 @@ class NexaFileGridTile extends StatelessWidget {
                   const SizedBox(height: AppDimens.space8),
                   Text(
                     entry.name,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.expressiveRow.copyWith(
                       fontSize: 14,

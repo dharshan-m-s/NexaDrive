@@ -224,7 +224,7 @@ void main() {
     testWidgets('summarises counts by kind', (tester) async {
       await _pump(tester, scripted());
       expect(find.textContaining('3 accounts'), findsOneWidget);
-      expect(find.textContaining('1 administrator'), findsOneWidget);
+      expect(find.textContaining('1 admin'), findsOneWidget);
       expect(find.textContaining('1 blocked'), findsOneWidget);
     });
 

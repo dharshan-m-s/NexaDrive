@@ -527,18 +527,35 @@ class _QuickActions extends StatelessWidget {
         horizontal: AppDimens.space8,
         vertical: AppDimens.space12,
       ),
-      child: Row(
-        children: [
-          for (final item in items)
-            Expanded(
-              child: _RoundAction(
-                icon: item.icon,
-                label: item.title,
-                tone: item.tone,
-                onTap: item.onTap,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // With large text (or a very narrow card) four columns squeeze the
+          // labels into ellipses; a 2x2 grid keeps every action name complete.
+          final scaled = MediaQuery.textScalerOf(context).scale(1);
+          final columns = scaled > 1.15 || constraints.maxWidth < 280 ? 2 : 4;
+          final rows = <Widget>[];
+          for (var start = 0; start < items.length; start += columns) {
+            if (start > 0) rows.add(const SizedBox(height: AppDimens.space8));
+            rows.add(
+              Row(
+                children: [
+                  for (var i = start; i < start + columns; i++)
+                    Expanded(
+                      child: i < items.length
+                          ? _RoundAction(
+                              icon: items[i].icon,
+                              label: items[i].title,
+                              tone: items[i].tone,
+                              onTap: items[i].onTap,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                ],
               ),
-            ),
-        ],
+            );
+          }
+          return Column(mainAxisSize: MainAxisSize.min, children: rows);
+        },
       ),
     );
   }
@@ -586,7 +603,7 @@ class _RoundAction extends StatelessWidget {
               const SizedBox(height: AppDimens.space8),
               Text(
                 label,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: AppTextStyle.chipLabel.copyWith(

@@ -240,7 +240,7 @@ class _SearchScreenState extends State<SearchScreen> {
           onTap: _open,
           showChevron: true,
           subtitle: '${entry.isFolder ? 'Folder' : Format.bytes(entry.size)} · '
-              '${entry.path == entry.name ? '/' : entry.path}',
+              '${entry.path == entry.name ? 'My files' : entry.path}',
         );
 
     return Scaffold(

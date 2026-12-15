@@ -254,6 +254,11 @@ abstract final class AppTextStyle {
   // --------------------------------------------------------------- helpers
   static TextStyle withColor(Color color, [TextStyle? base]) =>
       (base ?? rowTitle).copyWith(color: color);
+
+  /// [style] merged over the ambient default style, so a component that sets
+  /// a text style explicitly keeps the platform (or test) font family.
+  static TextStyle resolve(BuildContext context, TextStyle style) =>
+      DefaultTextStyle.of(context).style.merge(style);
 }
 
 /// Compatibility aliases over [AppTextStyle].

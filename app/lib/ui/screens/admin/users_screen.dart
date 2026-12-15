@@ -95,7 +95,7 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Widget _buildEmpty(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final scheme = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.only(top: AppDimens.space8),
       children: [
@@ -105,7 +105,7 @@ class _UsersScreenState extends State<UsersScreen> {
             children: [
               Icon(
                 Icons.people_outline_rounded,
-                color: AppColors.accentFor(brightness),
+                color: scheme.primary,
                 size: AppDimens.iconMedium,
               ),
               const SizedBox(width: AppDimens.space12),
@@ -116,14 +116,14 @@ class _UsersScreenState extends State<UsersScreen> {
                     Text(
                       'No accounts yet',
                       style: AppTextStyle.rowTitle.copyWith(
-                        color: AppColors.labelPrimaryFor(brightness),
+                        color: scheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: AppDimens.space2),
                     Text(
                       'Add the first account to let people in.',
                       style: AppTextStyle.caption.copyWith(
-                        color: AppColors.labelSecondaryFor(brightness),
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -296,7 +296,7 @@ class _UsersScreenState extends State<UsersScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.errorFor(Theme.of(context).brightness),
+              backgroundColor: Theme.of(context).colorScheme.error,
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(context, true),
@@ -359,7 +359,7 @@ class _SummaryStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final scheme = Theme.of(context).colorScheme;
     String plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
 
     Widget cell(IconData icon, Color color, String label) => Expanded(
@@ -373,7 +373,7 @@ class _SummaryStrip extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.caption.copyWith(
-                    color: AppColors.labelPrimaryFor(brightness),
+                    color: scheme.onSurface,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -392,19 +392,19 @@ class _SummaryStrip extends StatelessWidget {
         children: [
           cell(
             Icons.people_outline_rounded,
-            AppColors.accentFor(brightness),
+            scheme.primary,
             plural(summary.total, 'account'),
           ),
           const SizedBox(width: AppDimens.space12),
           cell(
             Icons.admin_panel_settings_outlined,
-            AppColors.accentTextFor(brightness),
-            plural(summary.admins, 'administrator'),
+            scheme.primary,
+            plural(summary.admins, 'admin'),
           ),
           const SizedBox(width: AppDimens.space12),
           cell(
             Icons.block_rounded,
-            AppColors.warningFor(brightness),
+            AppColors.warningFor(Theme.of(context).brightness),
             plural(summary.blocked, 'blocked'),
           ),
         ],
@@ -434,7 +434,8 @@ class _UserRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final accent = AppColors.accentFor(brightness);
+    final scheme = Theme.of(context).colorScheme;
+    final accent = scheme.primary;
     final disabled = user.disabled;
 
     final metaParts = <String>[
@@ -460,10 +461,11 @@ class _UserRow extends StatelessWidget {
                 name: user.displayName,
                 radius: AppDimens.iconTileLarge / 2,
                 backgroundColor: disabled
-                    ? AppColors.fillFor(brightness)
-                    : accent.withValues(alpha: 0.14),
-                foregroundColor:
-                    disabled ? AppColors.labelTertiaryFor(brightness) : accent,
+                    ? scheme.surfaceContainerHigh
+                    : scheme.primaryContainer,
+                foregroundColor: disabled
+                    ? scheme.onSurface.withValues(alpha: 0.38)
+                    : accent,
               ),
               const SizedBox(width: AppDimens.space12),
               Expanded(
@@ -476,8 +478,8 @@ class _UserRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.rowTitle.copyWith(
                         color: disabled
-                            ? AppColors.labelTertiaryFor(brightness)
-                            : AppColors.labelPrimaryFor(brightness),
+                            ? scheme.onSurface.withValues(alpha: 0.38)
+                            : scheme.onSurface,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -490,10 +492,8 @@ class _UserRow extends StatelessWidget {
                         if (isAdminSelf)
                           NexaChip.tonal(
                             label: 'You',
-                            tintColor:
-                                AppColors.successContainerFor(brightness),
-                            tintForeground:
-                                AppColors.onSuccessContainerFor(brightness),
+                            tintColor: scheme.secondaryContainer,
+                            tintForeground: scheme.onSecondaryContainer,
                           ),
                         if (disabled)
                           NexaChip.tonal(
@@ -510,7 +510,7 @@ class _UserRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption.copyWith(
-                        color: AppColors.labelSecondaryFor(brightness),
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -521,7 +521,7 @@ class _UserRow extends StatelessWidget {
                 onPressed: onActions,
                 icon: Icon(
                   Icons.more_vert_rounded,
-                  color: AppColors.labelSecondaryFor(brightness),
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ],

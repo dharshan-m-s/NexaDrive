@@ -292,7 +292,7 @@ class _LoginScreenState extends State<LoginScreen> {
         style: FilledButton.styleFrom(
           minimumSize: const Size.fromHeight(AppDimens.touchTargetLarge),
           shape: const StadiumBorder(),
-          textStyle: AppTextStyle.labelLarge,
+          textStyle: AppTextStyle.resolve(context, AppTextStyle.labelLarge),
         ),
         child: loading
             ? SizedBox(
@@ -340,8 +340,10 @@ class _LoginScreenState extends State<LoginScreen> {
             // Use the actual content width; MediaQuery can describe a larger window.
             final wide = constraints.maxWidth >= 700;
             final short = constraints.maxHeight < 600;
-            // Keep phones edge-to-edge inside SafeArea; add gutters on wide layouts.
-            final horizontal = wide ? AppDimens.pageMarginWide : 0.0;
+            // A consistent gutter keeps fields off the screen edge on phones;
+            // wide layouts get the wider page margin.
+            final horizontal =
+                wide ? AppDimens.pageMarginWide : AppDimens.pageMargin;
             final vertical = short ? AppDimens.space4 : AppDimens.space32;
             final minHeight = (constraints.maxHeight - vertical * 2)
                 .clamp(0.0, double.infinity);

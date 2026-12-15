@@ -205,7 +205,9 @@ class _FolderPickerBodyState extends State<FolderPickerBody> {
               child: FilledButton(
                 onPressed:
                     _loading ? null : () => Navigator.of(context).pop(_path),
-                child: Text('Move to $titleText'),
+                child: Text(
+                  '${widget.title} ${_path.isEmpty ? 'My files' : _path}',
+                ),
               ),
             ),
           ],

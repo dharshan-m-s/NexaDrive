@@ -159,12 +159,14 @@ class NexaActionItem extends StatelessWidget {
         isDestructive ? scheme.errorContainer : scheme.surfaceContainerHighest;
     final effectiveFg = enabled ? fg : scheme.onSurface.withValues(alpha: 0.38);
 
+    final labelStyle = AppTextStyle.resolve(context, AppTextStyle.labelMedium)
+        .copyWith(color: effectiveFg);
     final chipTheme = Theme.of(context).chipTheme.copyWith(
           backgroundColor: bg,
           disabledColor: scheme.surfaceContainer.withValues(alpha: 0.5),
           side: BorderSide.none,
           shape: const StadiumBorder(),
-          labelStyle: AppTextStyle.labelMedium.copyWith(color: effectiveFg),
+          labelStyle: labelStyle,
         );
 
     return NexaElasticPress(
@@ -175,10 +177,7 @@ class NexaActionItem extends StatelessWidget {
           data: chipTheme,
           child: ActionChip(
             avatar: Icon(icon, size: AppDimens.iconSmall, color: effectiveFg),
-            label: Text(
-              label,
-              style: AppTextStyle.labelMedium.copyWith(color: effectiveFg),
-            ),
+            label: Text(label, style: labelStyle),
             onPressed: enabled ? onTap : null,
           ),
         ),

@@ -155,7 +155,7 @@ class _UserEditorSheetState extends State<_UserEditorSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final scheme = Theme.of(context).colorScheme;
     return NexaSheetBody(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -223,14 +223,14 @@ class _UserEditorSheetState extends State<_UserEditorSheet> {
                       title: Text(
                         'Block account',
                         style: AppTextStyle.rowTitle.copyWith(
-                          color: AppColors.textPrimaryFor(brightness),
+                          color: scheme.onSurface,
                         ),
                       ),
                       subtitle: Text(
                         'Prevents this user from logging in without deleting '
                         'their files.',
                         style: AppTextStyle.caption.copyWith(
-                          color: AppColors.textSecondaryFor(brightness),
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                       value: _disabled,
@@ -242,7 +242,7 @@ class _UserEditorSheetState extends State<_UserEditorSheet> {
                     Text(
                       _error!,
                       style: AppTextStyle.caption.copyWith(
-                        color: AppColors.errorFor(brightness),
+                        color: scheme.error,
                       ),
                     ),
                   ],
@@ -324,7 +324,7 @@ class _UserActionsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final scheme = Theme.of(context).colorScheme;
     return NexaSheetBody(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -347,14 +347,14 @@ class _UserActionsSheet extends StatelessWidget {
                   Icon(
                     Icons.shield_outlined,
                     size: AppDimens.iconSmall,
-                    color: AppColors.warningFor(brightness),
+                    color: AppColors.warningFor(Theme.of(context).brightness),
                   ),
                   const SizedBox(width: AppDimens.space8),
                   Expanded(
                     child: Text(
                       protectedReason!,
                       style: AppTextStyle.caption.copyWith(
-                        color: AppColors.textSecondaryFor(brightness),
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ),

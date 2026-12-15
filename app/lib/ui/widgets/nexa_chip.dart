@@ -97,7 +97,8 @@ class NexaChip extends StatelessWidget {
       }
     }
 
-    final labelStyle = AppTextStyle.labelMedium.copyWith(color: foreground);
+    final labelStyle = AppTextStyle.resolve(context, AppTextStyle.labelMedium)
+        .copyWith(color: foreground);
     final avatar = leadingIcon == null
         ? null
         : Icon(leadingIcon, size: AppDimens.iconSmall);
@@ -187,7 +188,8 @@ class NexaSectionHeader extends StatelessWidget {
                   horizontal: AppDimens.space16,
                 ),
                 shape: const StadiumBorder(),
-                textStyle: AppTextStyle.chipLabel,
+                textStyle:
+                    AppTextStyle.resolve(context, AppTextStyle.chipLabel),
               ),
               child: Text(actionLabel!),
             ),

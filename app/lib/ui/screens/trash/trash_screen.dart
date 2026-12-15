@@ -282,6 +282,8 @@ class _TrashScreenState extends State<TrashScreen> {
                                       for (final item in _items)
                                         _TrashRow(
                                           item: item,
+                                          selectionActive:
+                                              _selectedIds.isNotEmpty,
                                           selected: _selectedIds.contains(
                                             item['id']?.toString() ?? '',
                                           ),
@@ -432,6 +434,7 @@ class _RecoveryBar extends StatelessWidget {
 /// One trashed entry as a Material 3 tonal surface row.
 class _TrashRow extends StatelessWidget {
   final Map<String, dynamic> item;
+  final bool selectionActive;
   final bool selected;
   final ValueChanged<bool> onSelected;
   final VoidCallback onRestore;
@@ -439,6 +442,7 @@ class _TrashRow extends StatelessWidget {
 
   const _TrashRow({
     required this.item,
+    required this.selectionActive,
     required this.selected,
     required this.onSelected,
     required this.onRestore,
@@ -454,26 +458,31 @@ class _TrashRow extends StatelessWidget {
       DateTime.tryParse(item['deleted_at']?.toString() ?? ''),
     );
 
+    // Checkboxes appear once selection starts, so the resting row keeps its
+    // full width for the filename; tapping any row starts or toggles selection.
     return NexaGroupTile(
+      onTap: () => onSelected(!selected),
       leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Checkbox(
-            value: selected,
-            onChanged: (value) => onSelected(value ?? false),
-            semanticLabel: 'Select $name',
-          ),
-          const SizedBox(width: AppDimens.space4),
+          if (selectionActive) ...[
+            Checkbox(
+              value: selected,
+              onChanged: (value) => onSelected(value ?? false),
+              semanticLabel: 'Select $name',
+            ),
+            const SizedBox(width: AppDimens.space4),
+          ],
           SizedBox(
-            width: AppDimens.iconTile,
+            width: 40,
             height: AppDimens.iconTile,
             child: Center(
               child: isFolder
-                  ? const NexaFileGlyph.folder(size: 36)
+                  ? const NexaFileGlyph.folder(size: 34)
                   : NexaFileGlyph(
                       name: name,
                       type: item['type']?.toString(),
-                      size: 36,
+                      size: 34,
                     ),
             ),
           ),
@@ -489,12 +498,16 @@ class _TrashRow extends StatelessWidget {
             tooltip: 'Restore',
             icon: Icon(Icons.restore_rounded, color: scheme.primary),
             onPressed: onRestore,
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: AppDimens.space4),
           ),
           IconButton(
             tooltip: 'Delete forever',
             icon: const Icon(Icons.delete_forever_outlined),
             color: scheme.error,
             onPressed: onDelete,
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: AppDimens.space4),
           ),
         ],
       ),

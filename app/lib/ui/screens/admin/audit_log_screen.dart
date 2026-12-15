@@ -85,7 +85,10 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
                             _AuditRow(
                               action: entry['action']?.toString() ?? '',
                               path: entry['path']?.toString() ?? '',
-                              username: entry['username']?.toString(),
+                              target: entry['target']?.toString() ?? '',
+                              username: entry['actor']?.toString() ??
+                                  entry['username']?.toString(),
+                              outcome: entry['outcome']?.toString(),
                               createdAt: entry['created_at']?.toString(),
                             ),
                         ],
@@ -107,32 +110,42 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
 class _AuditRow extends StatelessWidget {
   final String action;
   final String path;
+  final String target;
   final String? username;
+  final String? outcome;
   final String? createdAt;
 
   const _AuditRow({
     required this.action,
     required this.path,
+    required this.target,
     required this.username,
+    required this.outcome,
     required this.createdAt,
   });
 
   @override
   Widget build(BuildContext context) {
-    final label = '$action $path'.trim();
+    final scheme = Theme.of(context).colorScheme;
+    final subject = target.isNotEmpty ? target : path;
+    final label = subject.isEmpty
+        ? auditActionLabel(action)
+        : '${auditActionLabel(action)} · $subject';
     final who = (username == null || username!.isEmpty) ? 'unknown' : username!;
+    final failed = outcome == 'denied' || outcome == 'failed';
 
     return NexaGroupTile(
       showChevron: false,
       onTap: null,
       leading: NexaStateShape(
         active: false,
-        color: Theme.of(context).colorScheme.secondaryContainer,
+        color: failed ? scheme.errorContainer : scheme.secondaryContainer,
         size: AppDimens.iconTile,
         child: Text(
           _initialOf(who),
           style: AppTextStyle.expressiveRow.copyWith(
-            color: Theme.of(context).colorScheme.onSecondaryContainer,
+            color:
+                failed ? scheme.onErrorContainer : scheme.onSecondaryContainer,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -140,6 +153,13 @@ class _AuditRow extends StatelessWidget {
       title: label,
       subtitle:
           '$who · ${Format.shortDateTime(DateTime.tryParse(createdAt ?? ''))}',
+      trailing: failed
+          ? NexaChip.tonal(
+              label: outcome == 'denied' ? 'Denied' : 'Failed',
+              tintColor: scheme.errorContainer,
+              tintForeground: scheme.onErrorContainer,
+            )
+          : null,
     );
   }
 
@@ -148,4 +168,30 @@ class _AuditRow extends StatelessWidget {
     if (trimmed.isEmpty) return '?';
     return String.fromCharCode(trimmed.runes.first).toUpperCase();
   }
+}
+
+/// Turns a server audit token (`file_delete`, `create_user`) into a readable
+/// row title instead of showing the raw event name.
+String auditActionLabel(String action) {
+  const named = <String, String>{
+    'login': 'Signed in',
+    'logout': 'Signed out',
+    'sign_out_everywhere': 'Signed out everywhere',
+    'create_user': 'Created account',
+    'update_user': 'Updated account',
+    'delete_user': 'Deleted account',
+    'create_folder': 'Created folder',
+    'upload': 'Uploaded',
+    'restore': 'Restored',
+    'permanent_delete': 'Deleted permanently',
+    'delete_share': 'Removed share',
+    'shared_delete': 'Removed shared item',
+    'sync_delete': 'Removed sync folder',
+  };
+  final token = action.trim();
+  final known = named[token.toLowerCase()];
+  if (known != null) return known;
+  final words = token.replaceAll('_', ' ').trim();
+  if (words.isEmpty) return 'Event';
+  return words[0].toUpperCase() + words.substring(1);
 }
