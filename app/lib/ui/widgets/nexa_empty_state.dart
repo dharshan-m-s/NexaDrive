@@ -28,15 +28,12 @@ class _EmptyIllustration extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            Transform.translate(
-              offset: const Offset(AppDimens.space10, AppDimens.space8),
-              child: NexaStateShape(
-                active: true,
-                color: scheme.surfaceContainer,
-                size: size * 0.92,
-                sides: 12,
-                child: const SizedBox.shrink(),
-              ),
+            NexaStateShape(
+              active: true,
+              color: scheme.surfaceContainer,
+              size: size + AppDimens.space24,
+              sides: 12,
+              child: const SizedBox.shrink(),
             ),
             NexaStateShape(
               active: true,

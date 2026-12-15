@@ -2,19 +2,28 @@ import 'package:flutter/material.dart';
 import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_motion.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_expressive.dart';
 import 'nexa_motion.dart';
 import 'nexa_surface.dart';
 
+/// Below this width a sheet is a bottom sheet, where the thumb reaches it and
+/// the swipe-to-dismiss edge matters. At or above it a sheet becomes a centred
+/// modal panel, because a phone-shaped strip anchored to the bottom of a wide
+/// window leaves the content far from the pointer and the eye.
+const double _wideSheetBreakpoint = 900;
+
+bool _usesCenteredSheet(BuildContext context) =>
+    MediaQuery.sizeOf(context).width >= _wideSheetBreakpoint;
+
 /// A wide window gets a centred, bounded sheet instead of a full-width strip
-/// that stretches a phone layout across a desktop. Phones keep the sheet
-/// edge-to-edge, where the swipe-to-dismiss edge matters.
+/// that stretches a phone layout across a desktop.
 BoxConstraints? _sheetConstraints(
   BuildContext context, {
   required double? maxHeight,
 }) {
-  final wide = MediaQuery.sizeOf(context).width >= 900;
+  final wide = MediaQuery.sizeOf(context).width >= _wideSheetBreakpoint;
   if (!wide && maxHeight == null) return null;
   return BoxConstraints(
     maxWidth: wide ? 640 : double.infinity,
@@ -22,12 +31,79 @@ BoxConstraints? _sheetConstraints(
   );
 }
 
-/// Opens a Material 3 modal bottom sheet.
+/// Centred modal panel for wide windows: a 32 dp rounded surface with a
+/// bounded width and height, the same tonal modal colour as a bottom sheet.
+/// The entrance is a short fade and scale that collapses to no animation when
+/// motion is reduced.
+Future<T?> _showCenteredSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  required bool isDismissible,
+  required Color? barrierColor,
+  required double maxWidth,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  final duration = AppMotion.resolve(context, AppMotion.normal);
+  final curve = AppMotion.curveFor(context, AppMotion.enter);
+  final barrier = barrierColor ?? AppColors.scrimFor(scheme.brightness);
+  final reduceMotion = duration == Duration.zero;
+
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: isDismissible,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: barrier,
+    transitionDuration: duration,
+    pageBuilder: (dialogContext, _, __) {
+      final viewport = MediaQuery.sizeOf(dialogContext);
+      final maxHeight = (viewport.height * 0.82).clamp(240.0, viewport.height);
+      return SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: maxWidth,
+              maxHeight: maxHeight,
+            ),
+            child: Material(
+              color: scheme.surfaceContainerHigh,
+              surfaceTintColor: Colors.transparent,
+              elevation: AppDimens.elevationLevel3,
+              shadowColor: scheme.shadow,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppShape.card),
+              ),
+              child: Builder(builder: builder),
+            ),
+          ),
+        ),
+      );
+    },
+    transitionBuilder: (context, animation, secondary, child) {
+      if (reduceMotion) return child;
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: curve,
+        reverseCurve: AppMotion.exit,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// Opens a Material 3 modal sheet.
 ///
-/// The sheet itself uses the theme's `bottomSheetTheme` (tonal surface, 28dp
-/// top corners, elevation 3). Callers whose content is a menu wrap it in a
-/// [NexaSheetBody] so it paints its own modal surface over the transparent
-/// sheet background.
+/// On a phone the sheet is a bottom sheet using the theme's
+/// `bottomSheetTheme` (tonal surface, 28dp top corners, elevation 3). On a
+/// desktop window it becomes a centred modal panel (see [_showCenteredSheet]).
+/// Callers whose content is a menu wrap it in a [NexaSheetBody] so it paints
+/// its own modal surface over the transparent sheet background.
 ///
 /// Entrance/exit uses [AppMotion.sheetAnimationStyle], a controlled near-critical
 /// settle. Drag-to-dismiss and its velocity snap stay with the framework's
@@ -42,6 +118,15 @@ Future<T?> showNexaSheet<T>(
   Color? barrierColor,
   double? maxHeight,
 }) {
+  if (_usesCenteredSheet(context)) {
+    return _showCenteredSheet<T>(
+      context,
+      builder: builder,
+      isDismissible: isDismissible,
+      barrierColor: barrierColor,
+      maxWidth: 480,
+    );
+  }
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
@@ -59,7 +144,7 @@ Future<T?> showNexaSheet<T>(
 
 /// Opens a sheet whose content owns its own layout — a form or multi-section
 /// sheet that already provides its own [SafeArea], padding and scrolling — and
-/// relies on the theme surface for its background (rounded top, drag handle).
+/// relies on the host surface for its background.
 ///
 /// Use this for self-contained bodies such as [FileShareSheet] or [FolderPicker].
 /// Use [showNexaSheet] with a [NexaSheetBody] instead for menu/action sheets.
@@ -72,6 +157,15 @@ Future<T?> showNexaFormSheet<T>(
   Color? barrierColor,
   double? maxHeight,
 }) {
+  if (_usesCenteredSheet(context)) {
+    return _showCenteredSheet<T>(
+      context,
+      builder: builder,
+      isDismissible: isDismissible,
+      barrierColor: barrierColor,
+      maxWidth: 540,
+    );
+  }
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
@@ -136,7 +230,20 @@ class NexaSheetHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final hasTrailing = trailing != null || onClose != null;
+    // Every sheet keeps a visible close control: a sheet that only closes by
+    // scrim tap or swipe is hard to leave with a pointer or a switch control.
+    final trailingWidget = trailing ??
+        NexaElasticPress(
+          child: IconButton(
+            onPressed: onClose ?? () => Navigator.pop(context),
+            icon: Icon(
+              Icons.close_rounded,
+              size: AppDimens.iconMedium,
+              color: scheme.onSurfaceVariant,
+            ),
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+          ),
+        );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -184,22 +291,8 @@ class NexaSheetHeader extends StatelessWidget {
               ],
             ),
           ),
-          if (hasTrailing) ...[
-            const SizedBox(width: AppDimens.space12),
-            trailing ??
-                NexaElasticPress(
-                  child: IconButton(
-                    onPressed: onClose ?? () => Navigator.pop(context),
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: AppDimens.iconMedium,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    tooltip:
-                        MaterialLocalizations.of(context).closeButtonTooltip,
-                  ),
-                ),
-          ],
+          const SizedBox(width: AppDimens.space8),
+          trailingWidget,
         ],
       ),
     );
@@ -241,7 +334,48 @@ class NexaSheetBody extends StatelessWidget {
   }
 }
 
+/// A run of related [NexaSheetAction] rows in one grouped shape: 3 dp tonal
+/// seams between rows, 26 dp outer corners, one row fill inside the pane.
+class NexaSheetActionGroup extends StatelessWidget {
+  final List<Widget> children;
+
+  const NexaSheetActionGroup({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) rows.add(const SizedBox(height: 3));
+      rows.add(
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppShape.join),
+          child: Material(
+            color: scheme.surfaceContainerLow,
+            child: children[i],
+          ),
+        ),
+      );
+    }
+    return NexaSurface(
+      level: NexaSurfaceLevel.grouped,
+      radius: AppShape.group,
+      padding: const EdgeInsets.all(3),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: rows,
+      ),
+    );
+  }
+}
+
 /// Sheet action row — icon + label, rendered as a Material 3 list row.
+///
+/// Inside a [NexaSheetActionGroup] the row reads as one pane row: a 40 dp
+/// tonal icon shape, a 16 dp semibold title, quiet supporting text and a
+/// chevron only when the action leads somewhere. Destructive actions carry
+/// the error container on the icon and never get a chevron.
 class NexaSheetAction extends StatefulWidget {
   final IconData icon;
   final String title;
@@ -276,9 +410,7 @@ class _NexaSheetActionState extends State<NexaSheetAction> {
         ? scheme.error
         : (widget.iconColor ?? scheme.primary);
     final bg = widget.backgroundColor ??
-        (widget.destructive
-            ? scheme.errorContainer
-            : scheme.surfaceContainerHigh);
+        (widget.destructive ? scheme.errorContainer : scheme.surfaceContainer);
 
     // Full-width rows keep their geometry; a tonal press state carries the
     // feedback instead of shrinking the row and exposing the sheet behind it.
@@ -286,16 +418,16 @@ class _NexaSheetActionState extends State<NexaSheetAction> {
       enabled: widget.enabled,
       scale: false,
       tintColor: scheme.onSurface.withValues(alpha: 0.05),
-      borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
+      borderRadius: BorderRadius.circular(AppShape.join),
       child: ListTile(
         enabled: widget.enabled,
         onTap: widget.enabled ? widget.onTap : null,
         leading: Container(
-          width: AppDimens.iconTileLarge,
-          height: AppDimens.iconTileLarge,
+          width: AppDimens.componentHeight,
+          height: AppDimens.componentHeight,
           decoration: BoxDecoration(
             color: widget.enabled ? bg : bg.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
+            borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
           ),
           child: Icon(
             widget.icon,
@@ -306,12 +438,17 @@ class _NexaSheetActionState extends State<NexaSheetAction> {
         ),
         title: Text(
           widget.title,
-          style: AppTextStyle.titleSmall.copyWith(color: scheme.onSurface),
+          style: AppTextStyle.expressiveRow.copyWith(
+            color: scheme.onSurface,
+            fontSize: 15.5,
+          ),
         ),
         subtitle: widget.subtitle == null
             ? null
             : Text(
                 widget.subtitle!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: AppTextStyle.bodySmall.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -324,9 +461,13 @@ class _NexaSheetActionState extends State<NexaSheetAction> {
               )
             : null,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
+          borderRadius: BorderRadius.circular(AppShape.join),
         ),
-        minTileHeight: AppDimens.listHeight,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppDimens.space12,
+          vertical: AppDimens.space4,
+        ),
+        minTileHeight: widget.subtitle == null ? 60 : 68,
       ),
     );
   }

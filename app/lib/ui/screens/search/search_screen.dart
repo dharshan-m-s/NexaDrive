@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/design/app_dimensions.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/models/file_entry.dart';
 import '../../../core/utils/format.dart';
@@ -475,12 +476,12 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         if (folders.isNotEmpty) ...[
           _SearchHeader('Folders', count: folders.length),
-          for (final entry in folders) row(entry),
+          _SearchGroup(entries: folders, row: row),
         ],
         if (files.isNotEmpty) ...[
           const SizedBox(height: AppDimens.space8),
           _SearchHeader('Files', count: files.length),
-          for (final entry in files) row(entry),
+          _SearchGroup(entries: files, row: row),
         ],
       ],
     );
@@ -602,6 +603,37 @@ class _SearchHeader extends StatelessWidget {
             ),
           ),
           NexaTonalPill('$count'),
+        ],
+      ),
+    );
+  }
+}
+
+/// A group of search hits in one rounded tonal surface. Rows join at 8 dp
+/// inside a 3 dp seam of the group tone, so a result list reads as a pane
+/// rather than a slab of square rectangles.
+class _SearchGroup extends StatelessWidget {
+  final List<FileEntry> entries;
+  final Widget Function(FileEntry) row;
+
+  const _SearchGroup({required this.entries, required this.row});
+
+  @override
+  Widget build(BuildContext context) {
+    return NexaSurface(
+      level: NexaSurfaceLevel.grouped,
+      radius: AppShape.group,
+      padding: const EdgeInsets.all(3),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0) const SizedBox(height: 3),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppShape.join),
+              child: row(entries[i]),
+            ),
+          ],
         ],
       ),
     );

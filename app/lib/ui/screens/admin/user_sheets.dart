@@ -362,33 +362,39 @@ class _UserActionsSheet extends StatelessWidget {
               ),
             ),
           ],
-          NexaSheetAction(
-            icon: Icons.edit_outlined,
-            title: 'Edit account',
-            onTap: () {
-              Navigator.pop(context);
-              onEdit();
-            },
-          ),
-          NexaSheetAction(
-            icon: user.disabled ? Icons.lock_open_rounded : Icons.block_rounded,
-            title: user.disabled ? 'Unblock account' : 'Block account',
-            onTap: () {
-              Navigator.pop(context);
-              onToggleBlock();
-            },
-          ),
-          NexaSheetAction(
-            icon: Icons.delete_outline_rounded,
-            title: 'Delete account',
-            destructive: true,
-            enabled: protectedReason == null,
-            onTap: protectedReason == null
-                ? () {
-                    Navigator.pop(context);
-                    onDelete();
-                  }
-                : null,
+          NexaSheetActionGroup(
+            children: [
+              NexaSheetAction(
+                icon: Icons.edit_outlined,
+                title: 'Edit account',
+                onTap: () {
+                  Navigator.pop(context);
+                  onEdit();
+                },
+              ),
+              NexaSheetAction(
+                icon: user.disabled
+                    ? Icons.lock_open_rounded
+                    : Icons.block_rounded,
+                title: user.disabled ? 'Unblock account' : 'Block account',
+                onTap: () {
+                  Navigator.pop(context);
+                  onToggleBlock();
+                },
+              ),
+              NexaSheetAction(
+                icon: Icons.delete_outline_rounded,
+                title: 'Delete account',
+                destructive: true,
+                enabled: protectedReason == null,
+                onTap: protectedReason == null
+                    ? () {
+                        Navigator.pop(context);
+                        onDelete();
+                      }
+                    : null,
+              ),
+            ],
           ),
         ],
       ),

@@ -9,6 +9,7 @@ import 'package:nexadrive/services/api.dart';
 import 'package:nexadrive/services/session.dart';
 import 'package:nexadrive/ui/screens/files/files_screen.dart';
 import 'package:nexadrive/ui/screens/photos/photos_screen.dart';
+import 'package:nexadrive/ui/widgets/nexa_file_tile.dart';
 import 'package:nexadrive/ui/widgets/nexa_page.dart';
 import 'package:nexadrive/ui/widgets/nexa_scroll_aware_header.dart';
 
@@ -392,25 +393,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Files row separators are centred in the page gutters',
+  testWidgets('Files rows sit in a grouped surface inside the page gutters',
       (tester) async {
     await pumpAtPhoneSize(tester, FilesScreen(api: _ScrollApi()));
 
-    final separators = find.byWidgetPredicate(
-      (widget) => widget is Divider && widget.height == 1,
+    // No hairline dividers: rows belong to a grouped tonal surface.
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Divider && widget.height == 1,
+      ),
+      findsNothing,
     );
-    expect(separators, findsWidgets);
-    final divider = tester.widget<Divider>(separators.first);
-    expect(divider.indent, AppDimens.rowInset);
-    expect(divider.endIndent, AppDimens.rowInset);
-    // Divider's own box spans the row; the decorated box carries the inset.
-    final line = find.descendant(
-      of: separators.first,
-      matching: find.byType(DecoratedBox),
-    );
-    final rect = tester.getRect(line);
-    expect(rect.left, closeTo(AppDimens.rowInset, 1));
-    expect(rect.right, closeTo(400 - AppDimens.rowInset, 1));
+    final rows = find.byType(NexaFileTile);
+    expect(rows, findsWidgets);
+    final rect = tester.getRect(rows.first);
+    expect(rect.left, closeTo(AppDimens.pageMargin + 3, 1));
+    expect(rect.right, closeTo(400 - AppDimens.pageMargin - 3, 1));
     expect(tester.takeException(), isNull);
   });
 

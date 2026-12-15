@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/design/app_dimensions.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_avatar.dart';
 import 'nexa_file_glyph.dart';
@@ -50,31 +51,46 @@ class NexaSharedTile extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    SizedBox(
-                      width: AppDimens.iconTileLarge,
-                      height: AppDimens.iconTileLarge,
-                      child: Center(
-                        child: isFolder
-                            ? const NexaFileGlyph.folder(size: 40)
-                            : NexaFileGlyph(name: name, size: 40),
-                      ),
-                    ),
-                    Positioned(
-                      right: -2,
-                      bottom: -2,
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          color: scheme.surface,
-                          shape: BoxShape.circle,
+                // The file sits in its own tonal badge; the owner's small
+                // avatar is a deliberate corner seal with a ring the colour of
+                // the row, never a large disc over the glyph.
+                SizedBox(
+                  width: AppDimens.iconTileLarge + AppDimens.space4,
+                  height: AppDimens.iconTileLarge + AppDimens.space4,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned(
+                        left: 0,
+                        top: 2,
+                        child: Container(
+                          width: AppDimens.iconTileLarge,
+                          height: AppDimens.iconTileLarge,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainer,
+                            borderRadius:
+                                BorderRadius.circular(AppShape.control),
+                          ),
+                          child: isFolder
+                              ? const NexaFileGlyph.folder(size: 28)
+                              : NexaFileGlyph(name: name, size: 28),
                         ),
-                        child: NexaAvatar.small(name: avatarName),
                       ),
-                    ),
-                  ],
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerLow,
+                            shape: BoxShape.circle,
+                          ),
+                          child: NexaAvatar(name: avatarName, radius: 12),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(width: AppDimens.space16),
                 Expanded(

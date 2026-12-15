@@ -54,8 +54,11 @@ import 'support/real_fonts.dart';
 /// theme, text scale and contrast mode. Set `CAPTURE_UI=1` and pass
 /// `--update-goldens` to also write the PNGs for visual review.
 ///
-/// The Flutter test font draws every glyph as a block, so the images verify
-/// layout, spacing, shape, colour and composition. They do not verify type.
+/// Real Roboto and Material Icons are loaded from the Flutter SDK when it is
+/// on disk (see `support/real_fonts.dart`), so the PNGs show real type and
+/// icons. When those font files are missing, the test font draws block glyphs;
+/// the capture is still written and the run does not skip. See
+/// `docs/UI_SCREENSHOT_CAPTURE.md` for the workflow.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['CAPTURE_UI'] == '1';
@@ -739,6 +742,16 @@ void main() {
         await tester.pump(const Duration(milliseconds: 600));
       },
     );
+    await capture(
+      tester,
+      sheetHost((_) => FileShareSheet(api: api(), files: [entry])),
+      'share-sheet-desktop',
+      size: const Size(1280, 800),
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
   });
 
   testWidgets('render trash confirmation', (tester) async {
@@ -784,6 +797,22 @@ void main() {
         ),
       ),
       'folder-picker',
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    await capture(
+      tester,
+      sheetHost(
+        (_) => FolderPickerBody(
+          api: api(),
+          title: 'Move to',
+          initialPath: '',
+        ),
+      ),
+      'folder-picker-desktop',
+      size: const Size(1280, 800),
       interact: (tester) async {
         await tester.tap(find.text('Open sheet'));
         await tester.pump(const Duration(milliseconds: 600));

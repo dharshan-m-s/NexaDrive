@@ -906,30 +906,34 @@ class _AppShellState extends State<AppShell>
                   ),
                 ),
               const SizedBox(height: AppDimens.space8),
-              NexaSheetAction(
-                icon: Icons.cloud_upload_outlined,
-                title: 'Upload as-is',
-                subtitle: 'Save directly to My files',
-                onTap: () =>
-                    Navigator.pop(sheetContext, _SharedUploadChoice.root),
-              ),
-              NexaSheetAction(
-                icon: Icons.create_new_folder_outlined,
-                title: 'Create a folder',
-                subtitle: 'Make a new folder, then upload into it',
-                onTap: () => Navigator.pop(
-                  sheetContext,
-                  _SharedUploadChoice.createFolder,
-                ),
-              ),
-              NexaSheetAction(
-                icon: Icons.folder_open_rounded,
-                title: 'Choose a folder',
-                subtitle: 'Pick an existing destination in your cloud',
-                onTap: () => Navigator.pop(
-                  sheetContext,
-                  _SharedUploadChoice.chooseFolder,
-                ),
+              NexaSheetActionGroup(
+                children: [
+                  NexaSheetAction(
+                    icon: Icons.cloud_upload_outlined,
+                    title: 'Upload as-is',
+                    subtitle: 'Save directly to My files',
+                    onTap: () =>
+                        Navigator.pop(sheetContext, _SharedUploadChoice.root),
+                  ),
+                  NexaSheetAction(
+                    icon: Icons.create_new_folder_outlined,
+                    title: 'Create a folder',
+                    subtitle: 'Make a new folder, then upload into it',
+                    onTap: () => Navigator.pop(
+                      sheetContext,
+                      _SharedUploadChoice.createFolder,
+                    ),
+                  ),
+                  NexaSheetAction(
+                    icon: Icons.folder_open_rounded,
+                    title: 'Choose a folder',
+                    subtitle: 'Pick an existing destination in your cloud',
+                    onTap: () => Navigator.pop(
+                      sheetContext,
+                      _SharedUploadChoice.chooseFolder,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

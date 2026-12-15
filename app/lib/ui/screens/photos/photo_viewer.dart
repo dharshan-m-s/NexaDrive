@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_motion.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/models/file_entry.dart';
 import '../../../core/utils/format.dart';
@@ -559,69 +560,60 @@ class _PhotoViewerState extends State<PhotoViewer> {
     final path = _pathAt(_current);
     final position = '${_current + 1} of ${_photos.length}';
     final modified = DateTime.tryParse(entry['modified_at']?.toString() ?? '');
-    final scheme = Theme.of(context).colorScheme;
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      isDismissible: true,
-      enableDrag: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      barrierColor: AppColors.scrimFor(scheme.brightness),
-      // Same tonal role as NexaSurfaceLevel.modal; the sheet supplies the
-      // shape, elevation and Material drag handle.
-      backgroundColor: nexaSurfaceColor(
-        NexaSurfaceLevel.modal,
-        scheme.brightness,
-      ),
-      sheetAnimationStyle: AppMotion.reducedMotion(context)
-          ? const AnimationStyle(
-              duration: Duration.zero,
-              reverseDuration: Duration.zero,
-            )
-          : AppMotion.sheetAnimationStyle,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom +
-                AppDimens.space24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              NexaSheetHeader(
-                title: 'Details',
-                subtitle: position,
-                onClose: () => Navigator.pop(sheetContext),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimens.pageMargin,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _DetailRow(label: 'Name', value: path.split('/').last),
-                    if (modified != null)
-                      _DetailRow(
-                        label: 'Modified',
-                        value: Format.shortDateTime(modified.toLocal()),
+    final rows = <(String, String)>[
+      ('Name', path.split('/').last),
+      if (modified != null)
+        ('Modified', Format.shortDateTime(modified.toLocal())),
+      if (entry['size'] != null) ('Size', Format.bytes(entry['size'])),
+      ('Position', position),
+    ];
+
+    await showNexaSheet<void>(
+      context,
+      builder: (sheetContext) => NexaSheetBody(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            NexaSheetHeader(
+              title: 'Details',
+              subtitle: position,
+              onClose: () => Navigator.pop(sheetContext),
+            ),
+            const SizedBox(height: AppDimens.space8),
+            NexaSurface(
+              level: NexaSurfaceLevel.grouped,
+              radius: AppShape.group,
+              padding: const EdgeInsets.all(3),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < rows.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 3),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(AppShape.join),
+                      child: ColoredBox(
+                        color: Theme.of(sheetContext)
+                            .colorScheme
+                            .surfaceContainerLow,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDimens.space16,
+                          ),
+                          child: _DetailRow(
+                            label: rows[i].$1,
+                            value: rows[i].$2,
+                          ),
+                        ),
                       ),
-                    if (entry['size'] != null)
-                      _DetailRow(
-                        label: 'Size',
-                        value: Format.bytes(entry['size']),
-                      ),
-                    _DetailRow(label: 'Position', value: position),
+                    ),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(height: AppDimens.space8),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -639,58 +631,65 @@ class _PhotoViewerState extends State<PhotoViewer> {
               title: _pathAt(_current).split('/').last,
               subtitle: '${_current + 1} of ${_photos.length}',
             ),
-            NexaSheetAction(
-              icon: Icons.info_outline_rounded,
-              title: 'Details',
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _showDetails();
-              },
-            ),
-            NexaSheetAction(
-              icon: _zoomed ? Icons.zoom_out_rounded : Icons.zoom_in_rounded,
-              title: _zoomed ? 'Zoom out' : 'Zoom in',
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _toggleZoom();
-              },
-            ),
-            if (_photos.length > 1)
-              NexaSheetAction(
-                icon: _filmstripVisible
-                    ? Icons.view_stream_outlined
-                    : Icons.view_module_outlined,
-                title: _filmstripVisible ? 'Hide filmstrip' : 'Show filmstrip',
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  setState(() => _filmstripVisible = !_filmstripVisible);
-                  _showChrome();
-                },
-              ),
-            NexaSheetAction(
-              icon: Icons.download_outlined,
-              title: 'Save to device',
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _downloadCurrent();
-              },
-            ),
-            NexaSheetAction(
-              icon: Icons.share_outlined,
-              title: 'Share',
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _shareCurrent();
-              },
-            ),
-            NexaSheetAction(
-              icon: Icons.delete_outline_rounded,
-              title: 'Move to Trash',
-              destructive: true,
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _deleteCurrent();
-              },
+            const SizedBox(height: AppDimens.space8),
+            NexaSheetActionGroup(
+              children: [
+                NexaSheetAction(
+                  icon: Icons.info_outline_rounded,
+                  title: 'Details',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _showDetails();
+                  },
+                ),
+                NexaSheetAction(
+                  icon:
+                      _zoomed ? Icons.zoom_out_rounded : Icons.zoom_in_rounded,
+                  title: _zoomed ? 'Zoom out' : 'Zoom in',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _toggleZoom();
+                  },
+                ),
+                if (_photos.length > 1)
+                  NexaSheetAction(
+                    icon: _filmstripVisible
+                        ? Icons.view_stream_outlined
+                        : Icons.view_module_outlined,
+                    title:
+                        _filmstripVisible ? 'Hide filmstrip' : 'Show filmstrip',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      setState(() => _filmstripVisible = !_filmstripVisible);
+                      _showChrome();
+                    },
+                  ),
+                NexaSheetAction(
+                  icon: Icons.download_outlined,
+                  title: 'Save to device',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _downloadCurrent();
+                  },
+                ),
+                NexaSheetAction(
+                  icon: Icons.share_outlined,
+                  title: 'Share',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _shareCurrent();
+                  },
+                ),
+                NexaSheetAction(
+                  icon: Icons.delete_outline_rounded,
+                  title: 'Move to Trash',
+                  destructive: true,
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _deleteCurrent();
+                  },
+                ),
+              ],
             ),
           ],
         ),

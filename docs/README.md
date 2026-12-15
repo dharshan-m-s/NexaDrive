@@ -42,6 +42,7 @@ shared widgets under `app/lib/core/design` and `app/lib/ui/widgets`.
 | [`SCREEN_SPECIFICATIONS.md`](SCREEN_SPECIFICATIONS.md) | Screen-by-screen layout and behaviour notes. |
 | [`RESPONSIVE_LAYOUT.md`](RESPONSIVE_LAYOUT.md) | Breakpoints and adaptive behaviour (floating Material pill on mobile, Material navigation rail on desktop). |
 | [`INTERACTION_MOTION.md`](INTERACTION_MOTION.md) | Material motion and transition rules. |
+| [`UI_SCREENSHOT_CAPTURE.md`](UI_SCREENSHOT_CAPTURE.md) | How `visual_capture_test.dart` renders the PNG captures with real fonts, and its limits. |
 
 ## Historical — point-in-time records
 

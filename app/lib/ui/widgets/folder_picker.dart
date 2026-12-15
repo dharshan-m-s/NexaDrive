@@ -176,6 +176,16 @@ class _FolderPickerBodyState extends State<FolderPickerBody> {
                         : () => Navigator.of(context).pop(_path),
                     icon: const Icon(Icons.check_rounded),
                   ),
+                  const SizedBox(width: AppDimens.space4),
+                  IconButton(
+                    tooltip:
+                        MaterialLocalizations.of(context).closeButtonTooltip,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 ],
               ),
             ),

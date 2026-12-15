@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/design/app_dimensions.dart';
 import '../../../../core/design/app_haptics.dart';
 import '../../../../core/design/app_motion.dart';
+import '../../../../core/design/app_shape.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/models/file_entry.dart';
 import '../../../../core/utils/file_sort.dart';
@@ -485,18 +486,24 @@ class _FilesScreenState extends State<FilesScreen>
                   ? 'Choose where to pick your files'
                   : 'Destination · $_path',
             ),
-            NexaSheetAction(
-              icon: Icons.photo_library_rounded,
-              title: 'Choose from gallery',
-              subtitle: 'Select multiple photos from your device library',
-              iconColor: Theme.of(sheetContext).colorScheme.primary,
-              onTap: () => Navigator.pop(sheetContext, _UploadChoice.gallery),
-            ),
-            NexaSheetAction(
-              icon: Icons.folder_open_rounded,
-              title: 'Browse files',
-              subtitle: 'Choose documents, videos, audio and other files',
-              onTap: () => Navigator.pop(sheetContext, _UploadChoice.files),
+            const SizedBox(height: AppDimens.space8),
+            NexaSheetActionGroup(
+              children: [
+                NexaSheetAction(
+                  icon: Icons.photo_library_rounded,
+                  title: 'Choose from gallery',
+                  subtitle: 'Select multiple photos from your device library',
+                  iconColor: Theme.of(sheetContext).colorScheme.primary,
+                  onTap: () =>
+                      Navigator.pop(sheetContext, _UploadChoice.gallery),
+                ),
+                NexaSheetAction(
+                  icon: Icons.folder_open_rounded,
+                  title: 'Browse files',
+                  subtitle: 'Choose documents, videos, audio and other files',
+                  onTap: () => Navigator.pop(sheetContext, _UploadChoice.files),
+                ),
+              ],
             ),
           ],
         ),
@@ -1422,24 +1429,66 @@ class _FilesScreenState extends State<FilesScreen>
                     ),
                   ),
                 ),
-                for (final option in FileSortOrder.values)
-                  ListTile(
-                    leading: Icon(
-                      option == sort
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_unchecked_rounded,
-                      color: option == sort
-                          ? scheme.primary
-                          : scheme.onSurfaceVariant,
-                    ),
-                    title: Text(
-                      _sortLabel(option),
-                      style: AppTextStyle.bodyLarge.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    onTap: () => setSheetState(() => sort = option),
+                NexaSurface(
+                  level: NexaSurfaceLevel.grouped,
+                  radius: AppShape.group,
+                  padding: const EdgeInsets.all(3),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < FileSortOrder.values.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 3),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(AppShape.join),
+                          child: Material(
+                            color: FileSortOrder.values[i] == sort
+                                ? scheme.primaryContainer
+                                : scheme.surfaceContainerLow,
+                            child: InkWell(
+                              onTap: () => setSheetState(
+                                () => sort = FileSortOrder.values[i],
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppDimens.space16,
+                                  vertical: AppDimens.space12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      FileSortOrder.values[i] == sort
+                                          ? Icons.radio_button_checked_rounded
+                                          : Icons
+                                              .radio_button_unchecked_rounded,
+                                      size: AppDimens.iconSmall,
+                                      color: FileSortOrder.values[i] == sort
+                                          ? scheme.onPrimaryContainer
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: AppDimens.space12),
+                                    Expanded(
+                                      child: Text(
+                                        _sortLabel(FileSortOrder.values[i]),
+                                        style:
+                                            AppTextStyle.expressiveRow.copyWith(
+                                          fontSize: 14.5,
+                                          color: FileSortOrder.values[i] == sort
+                                              ? scheme.onPrimaryContainer
+                                              : scheme.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
+                ),
                 const SizedBox(height: AppDimens.space8),
               ],
             ),
@@ -2168,49 +2217,62 @@ class _FilesScreenState extends State<FilesScreen>
           ),
         ),
       );
+      // Rows that belong together sit in one grouped surface: a 26 dp outer
+      // shape on the group tone, a 3 dp seam of that tone between rows and an
+      // 8 dp join radius on every row. No hairline dividers.
+      final scheme = Theme.of(context).colorScheme;
       slivers.add(
-        SliverList.separated(
-          itemCount: section.$2.length,
-          itemBuilder: (context, index) {
-            final entry = section.$2[index];
-            _primeThumbFor(entry);
-            final selected = _selected.contains(entry.path);
-            return NexaElasticPress(
-              scale: false,
-              tintColor: Theme.of(context).colorScheme.primaryContainer,
-              child: NexaFileTile(
-                key: _keyForFileCell(entry.path, grid: false),
-                entry: entry,
-                thumbnail: _thumbFor(entry),
-                selected: selected,
-                selecting: _selecting,
-                onTap: _handleEntryTap,
-                onLongPress: () => _beginDragSelection(entry.path),
-                onSecondaryTap: (item) => _showFileMenu(context, item),
-                onHoverEnter: _setHoveredEntry,
-                onHoverExit: () => _setHoveredEntry(null),
-                onSelectToggle: () => _toggleSelect(entry.path),
-                trailing: _selecting
-                    ? null
-                    : IconButton(
-                        tooltip: 'More options',
-                        icon: Icon(
-                          Icons.more_horiz_rounded,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                        onPressed: () => _showFileMenu(context, entry),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimens.pageMargin,
+          ),
+          sliver: DecoratedSliver(
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainer,
+              borderRadius: BorderRadius.circular(AppShape.group),
+            ),
+            sliver: SliverPadding(
+              padding: const EdgeInsets.all(3),
+              sliver: SliverList.separated(
+                itemCount: section.$2.length,
+                itemBuilder: (context, index) {
+                  final entry = section.$2[index];
+                  _primeThumbFor(entry);
+                  final selected = _selected.contains(entry.path);
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(AppShape.join),
+                    child: NexaElasticPress(
+                      scale: false,
+                      tintColor: scheme.primaryContainer,
+                      child: NexaFileTile(
+                        key: _keyForFileCell(entry.path, grid: false),
+                        entry: entry,
+                        thumbnail: _thumbFor(entry),
+                        selected: selected,
+                        selecting: _selecting,
+                        onTap: _handleEntryTap,
+                        onLongPress: () => _beginDragSelection(entry.path),
+                        onSecondaryTap: (item) => _showFileMenu(context, item),
+                        onHoverEnter: _setHoveredEntry,
+                        onHoverExit: () => _setHoveredEntry(null),
+                        onSelectToggle: () => _toggleSelect(entry.path),
+                        trailing: _selecting
+                            ? null
+                            : IconButton(
+                                tooltip: 'More options',
+                                icon: Icon(
+                                  Icons.more_horiz_rounded,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                                onPressed: () => _showFileMenu(context, entry),
+                              ),
                       ),
+                    ),
+                  );
+                },
+                separatorBuilder: (context, index) => const SizedBox(height: 3),
               ),
-            );
-          },
-          separatorBuilder: (context, index) => Divider(
-            height: 1,
-            // Keep the hairline centred in the page gutters. Deriving the left
-            // inset from the leading tile controls pushed it right whenever
-            // selection mode changed the leading width.
-            indent: AppDimens.rowInset,
-            endIndent: AppDimens.rowInset,
-            color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
         ),
       );
@@ -2233,64 +2295,69 @@ class _FilesScreenState extends State<FilesScreen>
                   ? FileKind.label(entry.category)
                   : '${FileKind.label(entry.category)} · ${Format.bytes(entry.size)}',
             ),
-            NexaSheetAction(
-              icon: Icons.info_outline_rounded,
-              title: 'Properties',
-              onTap: () {
-                Navigator.pop(sheetContext);
-                showNexaFormSheet<void>(
-                  context,
-                  builder: (_) =>
-                      FilePropertiesSheet(entry: entry, api: widget.api),
-                );
-              },
-            ),
-            NexaSheetAction(
-              icon: Icons.share_outlined,
-              title: 'Share',
-              onTap: () {
-                Navigator.pop(sheetContext);
-                showNexaFormSheet<void>(
-                  context,
-                  builder: (_) =>
-                      FileShareSheet(api: widget.api, files: [entry]),
-                );
-              },
-            ),
-            if (!entry.isFolder)
-              NexaSheetAction(
-                icon: Icons.download_outlined,
-                title: 'Download',
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _downloadItem(entry);
-                },
-              ),
-            if (entry.isFolder)
-              NexaSheetAction(
-                icon: Icons.drive_file_move_outlined,
-                title: 'Move',
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _moveItems(paths: [entry.path]);
-                },
-              ),
-            NexaSheetAction(
-              icon: Icons.edit_outlined,
-              title: 'Rename',
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _renameItem(entry);
-              },
-            ),
-            NexaSheetAction(
-              icon: Icons.delete_outline_rounded,
-              title: 'Move to Trash',
-              destructive: true,
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _deleteItems(paths: [entry.path]);
-              },
+            const SizedBox(height: AppDimens.space8),
+            NexaSheetActionGroup(
+              children: [
+                NexaSheetAction(
+                  icon: Icons.info_outline_rounded,
+                  title: 'Properties',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    showNexaFormSheet<void>(
+                      context,
+                      builder: (_) =>
+                          FilePropertiesSheet(entry: entry, api: widget.api),
+                    );
+                  },
+                ),
+                NexaSheetAction(
+                  icon: Icons.share_outlined,
+                  title: 'Share',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    showNexaFormSheet<void>(
+                      context,
+                      builder: (_) =>
+                          FileShareSheet(api: widget.api, files: [entry]),
+                    );
+                  },
+                ),
+                if (!entry.isFolder)
+                  NexaSheetAction(
+                    icon: Icons.download_outlined,
+                    title: 'Download',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _downloadItem(entry);
+                    },
+                  ),
+                if (entry.isFolder)
+                  NexaSheetAction(
+                    icon: Icons.drive_file_move_outlined,
+                    title: 'Move',
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _moveItems(paths: [entry.path]);
+                    },
+                  ),
+                NexaSheetAction(
+                  icon: Icons.edit_outlined,
+                  title: 'Rename',
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _renameItem(entry);
+                  },
+                ),
+                NexaSheetAction(
+                  icon: Icons.delete_outline_rounded,
+                  title: 'Move to Trash',
+                  destructive: true,
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _deleteItems(paths: [entry.path]);
+                  },
+                ),
+              ],
             ),
           ],
         ),
