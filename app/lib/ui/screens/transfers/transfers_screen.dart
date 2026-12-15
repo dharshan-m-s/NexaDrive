@@ -262,9 +262,31 @@ class _TransfersScreenState extends State<TransfersScreen> {
                       onPressed: items.isEmpty ? null : _enterSelection,
                       icon: const Icon(Icons.checklist_rounded),
                     ),
-                    PopupMenuButton<String>(
+                    NexaActionMenuButton<String>(
                       tooltip: 'Queue actions',
-                      icon: const Icon(Icons.more_vert_rounded),
+                      sheetTitle: 'Transfers',
+                      sheetSubtitle: 'Queue actions',
+                      icon: Icons.more_vert_rounded,
+                      groups: [
+                        [
+                          if (items.any((UploadItem item) =>
+                              item.state == UploadState.failed))
+                            const NexaMenuEntry(
+                              value: 'retry',
+                              icon: Icons.refresh_rounded,
+                              label: 'Retry failed',
+                            ),
+                        ],
+                        [
+                          if (items.isNotEmpty)
+                            const NexaMenuEntry(
+                              value: 'deleteAll',
+                              icon: Icons.delete_sweep_outlined,
+                              label: 'Delete all transfers',
+                              destructive: true,
+                            ),
+                        ],
+                      ],
                       onSelected: (value) {
                         switch (value) {
                           case 'deleteAll':
@@ -273,28 +295,6 @@ class _TransfersScreenState extends State<TransfersScreen> {
                             _retryAll();
                         }
                       },
-                      itemBuilder: (context) => [
-                        if (items.any((UploadItem item) =>
-                            item.state == UploadState.failed))
-                          const PopupMenuItem(
-                            value: 'retry',
-                            height: 52,
-                            child: NexaMenuLabel(
-                              icon: Icons.refresh_rounded,
-                              label: 'Retry failed',
-                            ),
-                          ),
-                        if (items.isNotEmpty)
-                          const PopupMenuItem(
-                            value: 'deleteAll',
-                            height: 52,
-                            child: NexaMenuLabel(
-                              icon: Icons.delete_sweep_outlined,
-                              label: 'Delete all transfers',
-                              destructive: true,
-                            ),
-                          ),
-                      ],
                     ),
                   ],
                 ),

@@ -1605,31 +1605,32 @@ class _DeviceRow extends StatelessWidget {
             ),
           ),
         ),
-        trailing: PopupMenuButton<String>(
+        trailing: NexaActionMenuButton<String>(
           tooltip: 'Device options',
-          onSelected: (value) {
-            if (value == 'rename') onRename();
-            if (value == 'unlink') onRevoke();
-          },
-          itemBuilder: (context) => const [
-            PopupMenuItem(
-              value: 'rename',
-              height: 52,
-              child: NexaMenuLabel(
+          sheetTitle: name,
+          sheetSubtitle: 'Device options',
+          icon: Icons.more_vert_rounded,
+          groups: const [
+            [
+              NexaMenuEntry(
+                value: 'rename',
                 icon: Icons.edit_outlined,
                 label: 'Rename',
               ),
-            ),
-            PopupMenuItem(
-              value: 'unlink',
-              height: 52,
-              child: NexaMenuLabel(
+            ],
+            [
+              NexaMenuEntry(
+                value: 'unlink',
                 icon: Icons.link_off_rounded,
                 label: 'Unlink device',
                 destructive: true,
               ),
-            ),
+            ],
           ],
+          onSelected: (value) {
+            if (value == 'rename') onRename();
+            if (value == 'unlink') onRevoke();
+          },
         ),
       ),
     );

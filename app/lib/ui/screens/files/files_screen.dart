@@ -27,6 +27,7 @@ import '../../../services/timed_flag_set.dart';
 import '../../../services/trash_restore.dart';
 import '../../../services/upload_manager.dart';
 import '../../widgets/folder_picker.dart';
+import '../../widgets/nexa_action_menu.dart';
 import '../../widgets/nexa_action_bar.dart';
 import '../../widgets/nexa_file_glyph.dart';
 import '../../widgets/nexa_file_tile.dart';
@@ -2393,20 +2394,6 @@ enum _FileHeaderAction {
   smallerTiles,
 }
 
-class _HeaderMenuEntry {
-  final _FileHeaderAction action;
-  final IconData icon;
-  final String label;
-  final bool enabled;
-
-  const _HeaderMenuEntry({
-    required this.action,
-    required this.icon,
-    required this.label,
-    this.enabled = true,
-  });
-}
-
 /// The compact file-browser toolbar. Upload, search and overflow actions share
 /// the title row so the page starts with one coherent control group instead
 /// of an oversized upload row floating below a separate header.
@@ -2470,68 +2457,67 @@ class _ViewAreaState extends State<_ViewArea> {
     super.dispose();
   }
 
-  /// The overflow menu belongs to the same system as every other action
-  /// surface: a grouped sheet on phones and a compact anchored menu on a
-  /// desktop window.
+  /// The overflow menu uses the shared action-menu presentation: a grouped
+  /// sheet on phones and a compact anchored menu on a desktop window.
   Future<void> _openHeaderMenu(BuildContext anchorContext) async {
     final w = widget;
-    final groups = <List<_HeaderMenuEntry>>[
+    final groups = <List<NexaMenuEntry<_FileHeaderAction>>>[
       const [
-        _HeaderMenuEntry(
-          action: _FileHeaderAction.refresh,
+        NexaMenuEntry(
+          value: _FileHeaderAction.refresh,
           icon: Icons.refresh_rounded,
           label: 'Refresh folder',
         ),
       ],
       [
         if (w.onNewFolder != null)
-          const _HeaderMenuEntry(
-            action: _FileHeaderAction.newFolder,
+          const NexaMenuEntry(
+            value: _FileHeaderAction.newFolder,
             icon: Icons.create_new_folder_outlined,
             label: 'New folder',
           ),
         if (w.onUpload != null)
-          const _HeaderMenuEntry(
-            action: _FileHeaderAction.uploadFiles,
+          const NexaMenuEntry(
+            value: _FileHeaderAction.uploadFiles,
             icon: Icons.upload_rounded,
             label: 'Upload files',
           ),
         if (w.onUploadFolder != null)
-          const _HeaderMenuEntry(
-            action: _FileHeaderAction.uploadFolder,
+          const NexaMenuEntry(
+            value: _FileHeaderAction.uploadFolder,
             icon: Icons.drive_folder_upload_outlined,
             label: 'Upload folder',
           ),
         if (w.onScan != null)
-          const _HeaderMenuEntry(
-            action: _FileHeaderAction.scan,
+          const NexaMenuEntry(
+            value: _FileHeaderAction.scan,
             icon: Icons.document_scanner_outlined,
             label: 'Scan document',
           ),
       ],
       [
         if (w.onSort != null)
-          const _HeaderMenuEntry(
-            action: _FileHeaderAction.sort,
+          const NexaMenuEntry(
+            value: _FileHeaderAction.sort,
             icon: Icons.sort_rounded,
             label: 'Sort & filter…',
           ),
-        _HeaderMenuEntry(
-          action: _FileHeaderAction.toggleView,
+        NexaMenuEntry(
+          value: _FileHeaderAction.toggleView,
           icon: w.isGrid ? Icons.view_list_rounded : Icons.grid_view_rounded,
           label: w.isGrid ? 'List view' : 'Grid view',
         ),
         // Accessible density control: pinch has no keyboard or screen-reader
         // equivalent, so the menu offers two commands instead of a picker.
         if (w.isGrid) ...[
-          _HeaderMenuEntry(
-            action: _FileHeaderAction.largerTiles,
+          NexaMenuEntry(
+            value: _FileHeaderAction.largerTiles,
             icon: Icons.zoom_out_map_rounded,
             label: 'Larger tiles',
             enabled: w.onLargerTiles != null,
           ),
-          _HeaderMenuEntry(
-            action: _FileHeaderAction.smallerTiles,
+          NexaMenuEntry(
+            value: _FileHeaderAction.smallerTiles,
             icon: Icons.grid_view_rounded,
             label: 'Smaller tiles',
             enabled: w.onSmallerTiles != null,
@@ -2539,79 +2525,13 @@ class _ViewAreaState extends State<_ViewArea> {
         ],
       ],
     ];
-    final visible = groups.where((group) => group.isNotEmpty).toList();
-    if (visible.isEmpty) return;
-
-    _FileHeaderAction? chosen;
-    final wide = MediaQuery.sizeOf(context).width >= 900;
-    if (wide) {
-      final box = anchorContext.findRenderObject() as RenderBox?;
-      final overlay =
-          Overlay.of(context).context.findRenderObject() as RenderBox?;
-      if (box == null || overlay == null) return;
-      final anchor = Rect.fromPoints(
-        box.localToGlobal(Offset.zero, ancestor: overlay),
-        box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay),
-      );
-      final items = <PopupMenuEntry<_FileHeaderAction>>[];
-      for (var i = 0; i < visible.length; i++) {
-        if (i > 0) items.add(const PopupMenuDivider(height: AppDimens.space16));
-        for (final entry in visible[i]) {
-          items.add(
-            PopupMenuItem<_FileHeaderAction>(
-              value: entry.action,
-              enabled: entry.enabled,
-              height: 52,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: AppDimens.space12),
-              child: _FileMenuLabel(icon: entry.icon, label: entry.label),
-            ),
-          );
-        }
-      }
-      chosen = await showMenu<_FileHeaderAction>(
-        context: context,
-        position: RelativeRect.fromRect(
-          anchor,
-          Offset.zero & overlay.size,
-        ),
-        items: items,
-        constraints: const BoxConstraints(minWidth: 236, maxWidth: 320),
-      );
-    } else {
-      chosen = await showNexaSheet<_FileHeaderAction>(
-        context,
-        builder: (sheetContext) => NexaSheetBody(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              NexaSheetHeader(
-                title: w.title,
-                subtitle: 'Folder actions',
-              ),
-              const SizedBox(height: AppDimens.space8),
-              for (var i = 0; i < visible.length; i++) ...[
-                if (i > 0) const SizedBox(height: AppDimens.space8),
-                NexaSheetActionGroup(
-                  children: [
-                    for (final entry in visible[i])
-                      NexaSheetAction(
-                        icon: entry.icon,
-                        title: entry.label,
-                        enabled: entry.enabled,
-                        onTap: entry.enabled
-                            ? () => Navigator.pop(sheetContext, entry.action)
-                            : null,
-                      ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-      );
-    }
+    final chosen = await showNexaActionMenu<_FileHeaderAction>(
+      context,
+      anchorContext: anchorContext,
+      groups: groups,
+      title: w.title,
+      subtitle: 'Folder actions',
+    );
     if (!mounted || chosen == null) return;
     switch (chosen) {
       case _FileHeaderAction.refresh:
@@ -2934,45 +2854,6 @@ class _FilesStatePanel extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _FileMenuLabel extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _FileMenuLabel({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(AppShape.join),
-          ),
-          child: Icon(
-            icon,
-            size: AppDimens.iconSmall,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(width: AppDimens.space12),
-        Flexible(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.rowTitle.copyWith(color: scheme.onSurface),
-          ),
-        ),
-      ],
     );
   }
 }

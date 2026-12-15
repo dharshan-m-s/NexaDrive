@@ -225,9 +225,27 @@ class _SharedScreenState extends State<SharedScreen> {
       title: 'Shared',
       subtitle: '$count ${_mine ? 'active shares' : 'shared items'}',
       bottomSafeArea: false,
-      headerAction: PopupMenuButton<_SharedPageAction>(
+      headerAction: NexaActionMenuButton<_SharedPageAction>(
         tooltip: 'Shared page actions',
-        icon: const Icon(Icons.more_horiz_rounded),
+        sheetTitle: 'Shared',
+        sheetSubtitle: 'Page actions',
+        icon: Icons.more_horiz_rounded,
+        groups: [
+          [
+            NexaMenuEntry(
+              value: _SharedPageAction.refresh,
+              icon: Icons.refresh_rounded,
+              label: 'Refresh shares',
+            ),
+          ],
+          [
+            NexaMenuEntry(
+              value: _SharedPageAction.toggleSort,
+              icon: Icons.sort_by_alpha_rounded,
+              label: _descending ? 'Sort A–Z' : 'Sort Z–A',
+            ),
+          ],
+        ],
         onSelected: (action) {
           switch (action) {
             case _SharedPageAction.refresh:
@@ -238,24 +256,6 @@ class _SharedScreenState extends State<SharedScreen> {
               break;
           }
         },
-        itemBuilder: (context) => [
-          const PopupMenuItem(
-            value: _SharedPageAction.refresh,
-            height: 52,
-            child: NexaMenuLabel(
-              icon: Icons.refresh_rounded,
-              label: 'Refresh shares',
-            ),
-          ),
-          PopupMenuItem(
-            value: _SharedPageAction.toggleSort,
-            height: 52,
-            child: NexaMenuLabel(
-              icon: Icons.sort_by_alpha_rounded,
-              label: _descending ? 'Sort A–Z' : 'Sort Z–A',
-            ),
-          ),
-        ],
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

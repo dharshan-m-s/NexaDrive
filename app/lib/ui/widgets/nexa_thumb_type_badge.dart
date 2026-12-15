@@ -7,9 +7,11 @@ import '../../core/design/app_typography.dart';
 
 /// Small overlay on a tile's preview artwork that marks the media kind.
 ///
-/// Videos get a play icon; every other kind shows its format mark (PDF, DOC,
-/// TXT, …) so the type is readable without the file extension. Rendered only
-/// when a preview replaced the type glyph.
+/// Videos get a play icon; document kinds show their format mark (PDF, DOC,
+/// TXT, …) so the type is readable without the file extension. Images get no
+/// badge: the photograph itself already says what it is, and an "IMG" chip
+/// would only cover the picture. Rendered only when a preview replaced the
+/// type glyph.
 class NexaThumbTypeBadge extends StatelessWidget {
   final FileEntry entry;
 
@@ -21,6 +23,10 @@ class NexaThumbTypeBadge extends StatelessWidget {
     final category = FileKind.category(name: entry.name, type: entry.type);
     final format = FileKind.formatOf(entry.name, type: entry.type);
     final tint = FileKind.formatTint(format, scheme.brightness);
+
+    if (category == Category.image) {
+      return const SizedBox.shrink();
+    }
 
     if (category == Category.video) {
       return Semantics(

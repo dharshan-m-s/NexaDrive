@@ -300,8 +300,9 @@ abstract final class AppTheme {
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: scheme.surfaceContainerHigh,
+        shadowColor: scheme.shadow,
         surfaceTintColor: Colors.transparent,
-        elevation: AppDimens.elevationLevel3,
+        elevation: AppDimens.elevationSubtle,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppShape.control),
         ),

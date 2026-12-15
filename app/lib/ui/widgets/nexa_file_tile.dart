@@ -504,7 +504,7 @@ class NexaFileGridTile extends StatelessWidget {
             child: ExcludeSemantics(
               child: IgnorePointer(
                 child: Opacity(
-                  opacity: 0.10,
+                  opacity: 0.07,
                   child: NexaStateShape(
                     active: true,
                     color: tint,

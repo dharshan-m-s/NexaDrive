@@ -25,6 +25,7 @@ class FolderPicker extends StatefulWidget {
   }) async {
     final path = await showNexaFormSheet<String>(
       context,
+      width: 460,
       builder: (_) => FolderPickerBody(
         api: api,
         title: title,

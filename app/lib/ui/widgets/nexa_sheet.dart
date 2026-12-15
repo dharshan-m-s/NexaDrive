@@ -81,7 +81,7 @@ Future<T?> _showCenteredSheet<T>(
               child: Material(
                 color: scheme.surfaceContainerHigh,
                 surfaceTintColor: Colors.transparent,
-                elevation: AppDimens.elevationLevel3,
+                elevation: AppDimens.elevationLevel1,
                 shadowColor: scheme.shadow,
                 clipBehavior: Clip.antiAlias,
                 shape: RoundedRectangleBorder(
@@ -206,6 +206,7 @@ Future<T?> showNexaSheet<T>(
   bool enableDrag = true,
   Color? barrierColor,
   double? maxHeight,
+  double? width,
 }) {
   if (_usesCenteredSheet(context)) {
     return _showCenteredSheet<T>(
@@ -213,7 +214,7 @@ Future<T?> showNexaSheet<T>(
       builder: builder,
       isDismissible: isDismissible,
       barrierColor: barrierColor,
-      maxWidth: 480,
+      maxWidth: width ?? 480,
       maxHeight: maxHeight,
     );
   }
@@ -246,6 +247,7 @@ Future<T?> showNexaFormSheet<T>(
   bool enableDrag = true,
   Color? barrierColor,
   double? maxHeight,
+  double? width,
 }) {
   if (_usesCenteredSheet(context)) {
     return _showCenteredSheet<T>(
@@ -253,7 +255,7 @@ Future<T?> showNexaFormSheet<T>(
       builder: builder,
       isDismissible: isDismissible,
       barrierColor: barrierColor,
-      maxWidth: 540,
+      maxWidth: width ?? 540,
       maxHeight: maxHeight,
     );
   }
@@ -529,6 +531,8 @@ class _NexaSheetActionState extends State<NexaSheetAction> {
         ),
         title: Text(
           widget.title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: AppTextStyle.expressiveRow.copyWith(
             color: scheme.onSurface,
             fontSize: 15.5,

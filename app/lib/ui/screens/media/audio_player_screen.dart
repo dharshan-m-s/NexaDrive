@@ -360,9 +360,16 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                             itemBuilder: (context) => [
                               const PopupMenuItem(
                                 value: _AudioTopAction.save,
-                                child: Text('Save to device'),
+                                height: 52,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: AppDimens.space12,
+                                ),
+                                child: NexaMenuLabel(
+                                  icon: Icons.download_outlined,
+                                  label: 'Save to device',
+                                ),
                               ),
-                              const PopupMenuDivider(),
+                              const PopupMenuDivider(height: AppDimens.space8),
                               for (final option in _speeds)
                                 PopupMenuItem<_AudioTopAction>(
                                   value: switch (option) {
@@ -373,10 +380,16 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
                                     1.5 => _AudioTopAction.speed15,
                                     _ => _AudioTopAction.speed2,
                                   },
+                                  height: 52,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppDimens.space12,
+                                  ),
                                   child: Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Text(
-                                        option == 1.0
+                                      NexaMenuLabel(
+                                        icon: Icons.speed_rounded,
+                                        label: option == 1.0
                                             ? '1× speed'
                                             : '$option× speed',
                                       ),

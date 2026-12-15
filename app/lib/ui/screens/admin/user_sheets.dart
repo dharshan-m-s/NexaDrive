@@ -34,6 +34,7 @@ Future<bool?> showUserEditorSheet(
 }) {
   return showNexaSheet<bool>(
     context,
+    width: 540,
     builder: (_) => _UserEditorSheet(
       title: title,
       existing: existing,

@@ -373,7 +373,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     clipBehavior: Clip.antiAlias,
                     child: PopupMenuButton<_VideoTopAction>(
                       tooltip: 'More controls',
-                      color: AppColors.canvasDark,
+                      color: AppColors.scheme(Brightness.dark)
+                          .surfaceContainerHigh,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
                         minWidth: AppDimens.touchTarget * 4,
@@ -402,15 +403,31 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                         }
                       },
                       itemBuilder: (context) => [
-                        PopupMenuItem(
+                        const PopupMenuItem(
                           value: _VideoTopAction.save,
-                          child: const Text('Save to device'),
+                          height: 52,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: AppDimens.space12,
+                          ),
+                          child: NexaMenuLabel(
+                            icon: Icons.download_outlined,
+                            label: 'Save to device',
+                          ),
                         ),
                         PopupMenuItem(
                           value: _VideoTopAction.mute,
-                          child: Text(_volume > 0 ? 'Mute' : 'Unmute'),
+                          height: 52,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDimens.space12,
+                          ),
+                          child: NexaMenuLabel(
+                            icon: _volume > 0
+                                ? Icons.volume_off_outlined
+                                : Icons.volume_up_outlined,
+                            label: _volume > 0 ? 'Mute' : 'Unmute',
+                          ),
                         ),
-                        const PopupMenuDivider(),
+                        const PopupMenuDivider(height: AppDimens.space8),
                         for (final speed in _speeds)
                           if (speed == 1.0 || speed == 1.5 || speed == 2.0)
                             PopupMenuItem(
@@ -419,9 +436,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                 1.5 => _VideoTopAction.speed1_5,
                                 _ => _VideoTopAction.speed2,
                               },
+                              height: 52,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppDimens.space12,
+                              ),
                               child: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text('${speed}x speed'),
+                                  NexaMenuLabel(
+                                    icon: Icons.speed_rounded,
+                                    label: '${speed}x speed',
+                                  ),
                                   if ((_speed - speed).abs() < 0.001)
                                     const Padding(
                                       padding: EdgeInsets.only(

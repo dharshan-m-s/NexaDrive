@@ -1069,9 +1069,38 @@ class _PhotosScreenState extends State<PhotosScreen>
       subtitle: subtitle,
       headerAction: _selecting
           ? null
-          : PopupMenuButton<_PhotosMenuAction>(
+          : NexaActionMenuButton<_PhotosMenuAction>(
               tooltip: 'Gallery options',
-              icon: const Icon(Icons.more_vert_rounded),
+              sheetTitle: 'Photos',
+              sheetSubtitle: 'Gallery options',
+              icon: Icons.more_vert_rounded,
+              groups: [
+                const [
+                  NexaMenuEntry(
+                    value: _PhotosMenuAction.refresh,
+                    icon: Icons.refresh_rounded,
+                    label: 'Refresh library',
+                  ),
+                ],
+                [
+                  // Density has no keyboard-only gesture on touch devices; two
+                  // commands replace the removed picker.
+                  NexaMenuEntry(
+                    value: _PhotosMenuAction.largerTiles,
+                    icon: Icons.zoom_out_map_rounded,
+                    label: 'Larger tiles',
+                    enabled: _renderColumnsFor(_gridContentWidth()) >
+                        NexaGridLayout.minColumns,
+                  ),
+                  NexaMenuEntry(
+                    value: _PhotosMenuAction.smallerTiles,
+                    icon: Icons.grid_view_rounded,
+                    label: 'Smaller tiles',
+                    enabled: _renderColumnsFor(_gridContentWidth()) <
+                        NexaGridLayout.maxColumns,
+                  ),
+                ],
+              ],
               onSelected: (action) {
                 switch (action) {
                   case _PhotosMenuAction.refresh:
@@ -1082,35 +1111,6 @@ class _PhotosScreenState extends State<PhotosScreen>
                     _adjustDensity(1);
                 }
               },
-              itemBuilder: (context) => [
-                const PopupMenuItem(
-                  value: _PhotosMenuAction.refresh,
-                  child: NexaMenuLabel(
-                    icon: Icons.refresh_rounded,
-                    label: 'Refresh library',
-                  ),
-                ),
-                // Density has no keyboard-only gesture on touch devices; two
-                // commands replace the removed picker.
-                PopupMenuItem(
-                  value: _PhotosMenuAction.largerTiles,
-                  enabled: _renderColumnsFor(_gridContentWidth()) >
-                      NexaGridLayout.minColumns,
-                  child: const NexaMenuLabel(
-                    icon: Icons.zoom_out_map_rounded,
-                    label: 'Larger tiles',
-                  ),
-                ),
-                PopupMenuItem(
-                  value: _PhotosMenuAction.smallerTiles,
-                  enabled: _renderColumnsFor(_gridContentWidth()) <
-                      NexaGridLayout.maxColumns,
-                  child: const NexaMenuLabel(
-                    icon: Icons.grid_view_rounded,
-                    label: 'Smaller tiles',
-                  ),
-                ),
-              ],
             ),
       sliverBuilder: _buildSlivers,
       scrollPhysics: AppMotion.elasticScrollPhysics,
@@ -1648,7 +1648,7 @@ class _PhotoCell extends StatelessWidget {
             child: ExcludeSemantics(
               child: IgnorePointer(
                 child: Opacity(
-                  opacity: 0.10,
+                  opacity: 0.07,
                   child: NexaStateShape(
                     active: true,
                     color: tint,
