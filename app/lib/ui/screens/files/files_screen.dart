@@ -1888,10 +1888,28 @@ class _FilesScreenState extends State<FilesScreen>
         bottomPadding: AppDimens.space8,
       );
     }
-    // _ViewArea: 20 top + the expressive title block (title, subtitle and the
-    // 48dp action row) + 8 bottom. Measured, not guessed: the title is 30sp
-    // with a 34dp line box.
-    var extent = AppDimens.space20 + 56.0 + AppDimens.space8;
+    // _ViewArea: measured title block (title, subtitle and the 48dp action
+    // row) with 20 top + 8 bottom. The earlier fixed 56dp title block
+    // overflowed as soon as text scale grew.
+    final trailingExtent = 2 * AppDimens.touchTarget;
+    var extent = nexaHeaderContentExtent(
+      context,
+      title: _path.isEmpty ? 'My files' : _path.split('/').last,
+      subtitle: _path.isEmpty
+          ? 'Your private cloud'
+          : Format.count(_items.length, 'item'),
+      leading: null,
+      action: null,
+      actions: null,
+      largeTitle: true,
+      titleStyle: AppTextStyle.expressiveTitle,
+      titleMaxLines: 1,
+      subtitleMaxLines: 1,
+      trailingExtent: trailingExtent,
+      textWidth: _layoutWidth() - AppDimens.pageMargin * 2 - trailingExtent,
+      topPadding: AppDimens.space20,
+      bottomPadding: AppDimens.space8,
+    );
     if (!_selecting && _searchExpanded) {
       extent += AppDimens.space8 + AppDimens.touchTargetLarge;
     }

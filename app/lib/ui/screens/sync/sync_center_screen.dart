@@ -916,41 +916,75 @@ class _FolderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final hasFolder = folder != null;
     return NexaSurface(
       level: NexaSurfaceLevel.surface,
       padding: const EdgeInsets.all(AppDimens.space16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            folder ?? 'No folder selected',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.titleMedium.copyWith(
-              color:
-                  folder == null ? scheme.onSurfaceVariant : scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: AppDimens.space12),
-          Wrap(
-            spacing: AppDimens.space8,
-            runSpacing: AppDimens.space4,
+          Row(
             children: [
-              OutlinedButton.icon(
-                onPressed: onChoose,
-                icon: const Icon(Icons.folder_open_rounded,
-                    size: AppDimens.iconSmall),
-                label: Text(folder == null ? 'Choose folder' : 'Change folder'),
+              NexaIconBadge(
+                icon: hasFolder
+                    ? Icons.folder_rounded
+                    : Icons.folder_open_rounded,
+                tone: hasFolder ? NexaTone.primary : NexaTone.neutral,
+                active: hasFolder,
               ),
-              if (folder != null)
-                TextButton.icon(
-                  onPressed: onClear,
-                  icon: const Icon(Icons.link_off_rounded,
-                      size: AppDimens.iconSmall),
-                  label: const Text('Stop syncing'),
+              const SizedBox(width: AppDimens.space12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      folder ?? 'No folder selected',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.expressiveRow.copyWith(
+                        color: hasFolder
+                            ? scheme.onSurface
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppDimens.space2),
+                    Text(
+                      hasFolder
+                          ? 'NexaDrive watches this folder for changes.'
+                          : 'Pick a folder on this device to keep in step '
+                              'with the cloud.',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.bodySmall.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
+              ),
             ],
           ),
+          const SizedBox(height: AppDimens.space12),
+          FilledButton.tonalIcon(
+            onPressed: onChoose,
+            icon: const Icon(
+              Icons.folder_open_rounded,
+              size: AppDimens.iconSmall,
+            ),
+            label: Text(hasFolder ? 'Change folder' : 'Choose folder'),
+          ),
+          if (hasFolder) ...[
+            const SizedBox(height: AppDimens.space4),
+            TextButton.icon(
+              onPressed: onClear,
+              icon: const Icon(
+                Icons.link_off_rounded,
+                size: AppDimens.iconSmall,
+              ),
+              label: const Text('Stop syncing'),
+            ),
+          ],
         ],
       ),
     );

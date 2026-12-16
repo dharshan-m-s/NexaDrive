@@ -210,95 +210,89 @@ class _TransfersScreenState extends State<TransfersScreen> {
               ? '${_selected.length} of ${items.length} selected'
               : _summary(items),
           leading: const NexaBackButton(),
-          headerAction: _selecting
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+          // Each header action is its own list entry, so the masthead can
+          // space them evenly and move them to a second row on narrow screens
+          // without squeezing the title.
+          actions: _selecting
+              ? [
+                  NexaHeaderIconButton(
+                    tooltip: _selected.length == items.length
+                        ? 'Deselect all'
+                        : 'Select all',
+                    onPressed:
+                        items.isEmpty ? null : () => _toggleSelectAll(items),
+                    icon: _selected.length == items.length && items.isNotEmpty
+                        ? Icons.deselect_rounded
+                        : Icons.select_all_rounded,
+                  ),
+                  NexaHeaderIconButton(
+                    tooltip: 'Delete selected',
+                    onPressed: _selected.isEmpty ? null : _deleteSelected,
+                    icon: Icons.delete_outline_rounded,
+                  ),
+                  NexaHeaderIconButton(
+                    tooltip: 'Cancel selection',
+                    onPressed: _exitSelection,
+                    icon: Icons.close_rounded,
+                  ),
+                ]
+              : [
+                  if (items.any((UploadItem item) =>
+                      item.state == UploadState.uploading ||
+                      item.state == UploadState.queued ||
+                      item.state == UploadState.retrying))
                     NexaHeaderIconButton(
-                      tooltip: _selected.length == items.length
-                          ? 'Deselect all'
-                          : 'Select all',
-                      onPressed:
-                          items.isEmpty ? null : () => _toggleSelectAll(items),
-                      icon: _selected.length == items.length && items.isNotEmpty
-                          ? Icons.deselect_rounded
-                          : Icons.select_all_rounded,
-                    ),
-                    const SizedBox(width: AppDimens.space4),
+                      tooltip: 'Pause all',
+                      onPressed: _pauseAll,
+                      icon: Icons.pause_circle_outline_rounded,
+                    )
+                  else if (items.any(
+                      (UploadItem item) => item.state == UploadState.paused))
                     NexaHeaderIconButton(
-                      tooltip: 'Delete selected',
-                      onPressed: _selected.isEmpty ? null : _deleteSelected,
-                      icon: Icons.delete_outline_rounded,
+                      tooltip: 'Resume all',
+                      onPressed: _resumeAll,
+                      icon: Icons.play_circle_outline_rounded,
                     ),
-                    const SizedBox(width: AppDimens.space4),
-                    NexaHeaderIconButton(
-                      tooltip: 'Cancel selection',
-                      onPressed: _exitSelection,
-                      icon: Icons.close_rounded,
-                    ),
-                  ],
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (items.any((UploadItem item) =>
-                        item.state == UploadState.uploading ||
-                        item.state == UploadState.queued ||
-                        item.state == UploadState.retrying))
-                      NexaHeaderIconButton(
-                        tooltip: 'Pause all',
-                        onPressed: _pauseAll,
-                        icon: Icons.pause_circle_outline_rounded,
-                      )
-                    else if (items.any(
-                        (UploadItem item) => item.state == UploadState.paused))
-                      NexaHeaderIconButton(
-                        tooltip: 'Resume all',
-                        onPressed: _resumeAll,
-                        icon: Icons.play_circle_outline_rounded,
-                      ),
-                    NexaHeaderIconButton(
-                      tooltip: 'Select transfers',
-                      onPressed: items.isEmpty ? null : _enterSelection,
-                      icon: Icons.checklist_rounded,
-                    ),
-                    const SizedBox(width: AppDimens.space4),
-                    NexaActionMenuButton<String>(
-                      tooltip: 'Queue actions',
-                      sheetTitle: 'Transfers',
-                      sheetSubtitle: 'Queue actions',
-                      icon: Icons.more_vert_rounded,
-                      groups: [
-                        [
-                          if (items.any((UploadItem item) =>
-                              item.state == UploadState.failed))
-                            const NexaMenuEntry(
-                              value: 'retry',
-                              icon: Icons.refresh_rounded,
-                              label: 'Retry failed',
-                            ),
-                        ],
-                        [
-                          if (items.isNotEmpty)
-                            const NexaMenuEntry(
-                              value: 'deleteAll',
-                              icon: Icons.delete_sweep_outlined,
-                              label: 'Delete all transfers',
-                              destructive: true,
-                            ),
-                        ],
+                  NexaHeaderIconButton(
+                    tooltip: 'Select transfers',
+                    onPressed: items.isEmpty ? null : _enterSelection,
+                    icon: Icons.checklist_rounded,
+                  ),
+                  NexaActionMenuButton<String>(
+                    tooltip: 'Queue actions',
+                    sheetTitle: 'Transfers',
+                    sheetSubtitle: 'Queue actions',
+                    icon: Icons.more_vert_rounded,
+                    groups: [
+                      [
+                        if (items.any((UploadItem item) =>
+                            item.state == UploadState.failed))
+                          const NexaMenuEntry(
+                            value: 'retry',
+                            icon: Icons.refresh_rounded,
+                            label: 'Retry failed',
+                          ),
                       ],
-                      onSelected: (value) {
-                        switch (value) {
-                          case 'deleteAll':
-                            _deleteAll();
-                          case 'retry':
-                            _retryAll();
-                        }
-                      },
-                    ),
-                  ],
-                ),
+                      [
+                        if (items.isNotEmpty)
+                          const NexaMenuEntry(
+                            value: 'deleteAll',
+                            icon: Icons.delete_sweep_outlined,
+                            label: 'Delete all transfers',
+                            destructive: true,
+                          ),
+                      ],
+                    ],
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'deleteAll':
+                          _deleteAll();
+                        case 'retry':
+                          _retryAll();
+                      }
+                    },
+                  ),
+                ],
           padding: const EdgeInsets.fromLTRB(
             AppDimens.pageMargin,
             0,

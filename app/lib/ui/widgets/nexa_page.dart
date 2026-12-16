@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../../core/design/app_dimensions.dart';
@@ -6,9 +8,117 @@ import '../../core/design/app_typography.dart';
 import 'nexa_expressive.dart';
 import 'nexa_scroll_aware_header.dart';
 
-/// Measures the actual large-title header height from the live text scale and
-/// viewport. A fixed estimate left a dead band under short titles (Photos) and
-/// clipped wrapped ones on narrow screens.
+/// Measured masthead geometry. [extent] is the exact height of the rendered
+/// header, [textWidth] is the width the title column really receives, and
+/// [stackActions] says whether trailing actions moved to their own row so the
+/// title is not squeezed.
+class _HeaderLayout {
+  const _HeaderLayout({
+    required this.extent,
+    required this.textWidth,
+    required this.stackActions,
+  });
+
+  final double extent;
+  final double textWidth;
+  final bool stackActions;
+}
+
+/// Computes the masthead layout from the real width, title, subtitle, text
+/// scale and trailing actions. Both the fixed sliver extent and the rendered
+/// header use this one result, so the measured height can never drift from
+/// the painted header.
+_HeaderLayout _measureHeader(
+  BuildContext context, {
+  required double width,
+  required String title,
+  required String? subtitle,
+  required Widget? leading,
+  required Widget? action,
+  required List<Widget>? actions,
+  required bool largeTitle,
+  double? maxWidth,
+  IconData? icon,
+  TextStyle? titleStyle,
+  int titleMaxLines = 2,
+  int subtitleMaxLines = 2,
+  double? topPadding,
+  double? bottomPadding,
+}) {
+  final textScaler = MediaQuery.textScalerOf(context);
+  final direction = Directionality.of(context);
+  final pageMargin = AppDimens.pageMargin;
+  final cap =
+      maxWidth == null ? width : math.min(width, maxWidth + pageMargin * 2);
+  final innerWidth = math.max(0.0, cap - pageMargin * 2);
+  final leadingExtent =
+      leading == null ? 0.0 : AppDimens.touchTarget + AppDimens.space8;
+  final iconExtent =
+      icon == null ? 0.0 : AppDimens.iconTile + AppDimens.space12;
+  final trailingCount = (action == null ? 0 : 1) + (actions?.length ?? 0);
+  final trailing = trailingCount == 0
+      ? 0.0
+      : trailingCount * (AppDimens.touchTarget + AppDimens.space8);
+  // Two or more trailing actions must not squeeze the title into a cramped
+  // column. Below roughly five characters of title room, move the actions to
+  // their own end-aligned row under the title.
+  final minTitleWidth = 140.0 * textScaler.scale(1).clamp(1.0, 1.6).toDouble();
+  final inlineTitleWidth = innerWidth - leadingExtent - iconExtent - trailing;
+  final stackActions = trailingCount >= 2 && inlineTitleWidth < minTitleWidth;
+  final textWidth = (stackActions
+          ? innerWidth - leadingExtent - iconExtent
+          : inlineTitleWidth)
+      .clamp(48.0, double.infinity);
+
+  double lineHeight(String value, TextStyle style, int maxLines) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: value,
+        // Resolve through the ambient text style so the measurement uses the
+        // same font family and fallback as the rendered Text widget.
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
+      maxLines: maxLines,
+      ellipsis: '…',
+      textDirection: direction,
+      textScaler: textScaler,
+    )..layout(maxWidth: textWidth);
+    return painter.height;
+  }
+
+  final titleHeight = lineHeight(
+    title,
+    titleStyle ??
+        (largeTitle ? AppTextStyle.expressiveTitle : AppTextStyle.title2),
+    titleMaxLines,
+  );
+  var textHeight = titleHeight;
+  final sub = subtitle;
+  if (sub != null && sub.isNotEmpty) {
+    textHeight += AppDimens.space2 +
+        lineHeight(sub, AppTextStyle.bodySmall, subtitleMaxLines);
+  }
+  // The leading control (back button) sits inline with the title row, so it
+  // takes horizontal room but adds no extra vertical band.
+  var rowHeight = math.max(AppDimens.touchTarget, textHeight);
+  if (stackActions) {
+    rowHeight += AppDimens.space8 + AppDimens.touchTarget;
+  }
+  return _HeaderLayout(
+    extent: ((topPadding ?? AppDimens.space20) +
+            rowHeight +
+            (bottomPadding ?? AppDimens.space16))
+        .ceilToDouble(),
+    textWidth: textWidth,
+    stackActions: stackActions,
+  );
+}
+
+/// Measures a custom header height from the live text scale and viewport.
+///
+/// Used by screens that own their own header instead of [NexaPage] (Files,
+/// Photos). The formula mirrors [_measureHeader], including the spacing before
+/// each trailing action.
 double nexaHeaderContentExtent(
   BuildContext context, {
   required String title,
@@ -38,13 +148,15 @@ double nexaHeaderContentExtent(
       (MediaQuery.sizeOf(context).width -
           AppDimens.pageMargin * 2 -
           leadingExtent -
-          (leading == null ? 0.0 : AppDimens.space16) -
           trailing);
   final lineWidth = availableWidth.clamp(48.0, double.infinity);
 
   double lineHeight(String value, TextStyle style, int maxLines) {
     final painter = TextPainter(
-      text: TextSpan(text: value, style: style),
+      text: TextSpan(
+        text: value,
+        style: DefaultTextStyle.of(context).style.merge(style),
+      ),
       maxLines: maxLines,
       ellipsis: '…',
       textDirection: direction,
@@ -67,8 +179,7 @@ double nexaHeaderContentExtent(
   }
   // The leading control (back button) sits inline with the title row, so it
   // takes horizontal room but adds no extra vertical band.
-  var rowHeight = AppDimens.touchTarget;
-  if (textHeight > rowHeight) rowHeight = textHeight;
+  final rowHeight = math.max(AppDimens.touchTarget, textHeight);
   return ((topPadding ?? AppDimens.space20) +
           rowHeight +
           (bottomPadding ?? AppDimens.space16))
@@ -171,7 +282,8 @@ class NexaPage extends StatelessWidget {
     // the layout constraints, not MediaQuery: a window that is narrower than
     // the media describes is common (side panes, embedded views, tests), and
     // a wrong width under-measures a wrapped title.
-    Widget buildHeader(double headerExtent) => NexaScrollAwareHeader(
+    Widget buildHeader(double headerExtent, _HeaderLayout layout) =>
+        NexaScrollAwareHeader(
           header: _Header(
             title: title,
             subtitle: subtitle,
@@ -182,6 +294,7 @@ class NexaPage extends StatelessWidget {
             foreground: fg,
             icon: headerIcon,
             maxWidth: maxWidth,
+            stackActions: layout.stackActions,
           ),
           backgroundColor: bg,
           initialContentExtent: headerExtent,
@@ -189,17 +302,19 @@ class NexaPage extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final headerExtent = headerContentExtent ??
-            nexaHeaderContentExtent(
-              context,
-              title: title,
-              subtitle: subtitle,
-              leading: leading,
-              action: headerAction,
-              actions: actions,
-              largeTitle: largeTitle,
-              textWidth: _headerTextWidth(constraints.maxWidth),
-            );
+        final layout = _measureHeader(
+          context,
+          width: constraints.maxWidth,
+          title: title,
+          subtitle: subtitle,
+          leading: leading,
+          action: headerAction,
+          actions: actions,
+          largeTitle: largeTitle,
+          maxWidth: maxWidth,
+          icon: headerIcon,
+        );
+        final headerExtent = headerContentExtent ?? layout.extent;
 
         final Widget scrollView;
         if (sliverBuilder != null) {
@@ -208,7 +323,7 @@ class NexaPage extends StatelessWidget {
           scrollView = NexaHeaderSnapScrollView(
             headerExtent: topInset + headerExtent,
             slivers: [
-              buildHeader(headerExtent),
+              buildHeader(headerExtent, layout),
               ...sliverBuilder!(context),
             ],
             controller: scrollController,
@@ -226,7 +341,7 @@ class NexaPage extends StatelessWidget {
               : Padding(padding: pagePadding, child: content);
           scrollView = _NestedPageScrollView(
             headerExtent: topInset + headerExtent,
-            headerBuilder: (_) => buildHeader(headerExtent),
+            headerBuilder: (_) => buildHeader(headerExtent, layout),
             body: onRefresh == null
                 ? content
                 : RefreshIndicator(onRefresh: onRefresh!, child: content),
@@ -256,29 +371,6 @@ class NexaPage extends StatelessWidget {
         );
       },
     );
-  }
-
-  /// Width the header text column actually gets: the page margins, the state
-  /// shape, and the trailing actions all take space away from it.
-  double _headerTextWidth(double available) {
-    final trailingCount =
-        (headerAction == null ? 0 : 1) + (actions?.length ?? 0);
-    final trailing = trailingCount * (AppDimens.touchTarget + AppDimens.space8);
-    // The header is centred inside the same cap as the content, so a wide
-    // window never gives the title more room than the header really has.
-    final cap = maxWidth == null
-        ? available
-        : (maxWidth! + AppDimens.pageMargin * 2).clamp(0.0, available);
-    final leadingExtent =
-        leading == null ? 0.0 : AppDimens.touchTarget + AppDimens.space8;
-    final iconExtent =
-        headerIcon == null ? 0.0 : AppDimens.iconTile + AppDimens.space12;
-    return (cap -
-            AppDimens.pageMargin * 2 -
-            leadingExtent -
-            iconExtent -
-            trailing)
-        .clamp(48.0, double.infinity);
   }
 
   Widget _constrain(Widget child) => maxWidth == null
@@ -396,6 +488,10 @@ class _Header extends StatelessWidget {
   /// Keeps the title aligned with the centred content column on wide windows.
   final double? maxWidth;
 
+  /// Moved from [_HeaderLayout]: when true, trailing actions render in their
+  /// own end-aligned row under the title instead of squeezing it.
+  final bool stackActions;
+
   const _Header({
     required this.title,
     this.subtitle,
@@ -406,6 +502,7 @@ class _Header extends StatelessWidget {
     required this.foreground,
     this.icon,
     this.maxWidth,
+    this.stackActions = false,
   });
 
   @override
@@ -417,6 +514,91 @@ class _Header extends StatelessWidget {
         (largeTitle ? AppTextStyle.expressiveTitle : AppTextStyle.title2)
             .copyWith(color: foreground);
 
+    final trailing = <Widget>[
+      if (action != null) action!,
+      ...?actions,
+    ];
+
+    // One editorial masthead: optional back control inline on the left, the
+    // large title and quiet subtitle, then the trailing actions. Each trailing
+    // action gets the same 8 dp gap so multiple buttons read as one row.
+    final titleRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (leading != null) ...[
+          leading!,
+          const SizedBox(width: AppDimens.space8),
+        ],
+        // A badge is shown only when a screen names one explicitly (for
+        // example a document viewer); page headers stay typographic.
+        if (icon != null) ...[
+          ExcludeSemantics(
+            child: NexaStateShape(
+              active: true,
+              color: scheme.primaryContainer,
+              size: AppDimens.iconTile,
+              child: Icon(
+                icon,
+                color: scheme.onPrimaryContainer,
+                size: AppDimens.iconMedium,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppDimens.space12),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: titleStyle,
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: AppDimens.space2),
+                Text(
+                  subtitle!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.bodySmall.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (!stackActions)
+          for (final widget in trailing) ...[
+            const SizedBox(width: AppDimens.space8),
+            widget,
+          ],
+      ],
+    );
+
+    final headerRow = stackActions
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              titleRow,
+              const SizedBox(height: AppDimens.space8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < trailing.length; i++) ...[
+                    if (i > 0) const SizedBox(width: AppDimens.space8),
+                    trailing[i],
+                  ],
+                ],
+              ),
+            ],
+          )
+        : titleRow;
+
     final content = Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDimens.pageMargin,
@@ -424,68 +606,7 @@ class _Header extends StatelessWidget {
         AppDimens.pageMargin,
         AppDimens.space16,
       ),
-      // One editorial masthead: optional back control inline on the left, the
-      // large title and quiet subtitle, then the trailing actions. No
-      // decorative badge repeats on every page.
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (leading != null) ...[
-            leading!,
-            const SizedBox(width: AppDimens.space8),
-          ],
-          // A badge is shown only when a screen names one explicitly (for
-          // example a document viewer); page headers stay typographic.
-          if (icon != null) ...[
-            ExcludeSemantics(
-              child: NexaStateShape(
-                active: true,
-                color: scheme.primaryContainer,
-                size: AppDimens.iconTile,
-                child: Icon(
-                  icon,
-                  color: scheme.onPrimaryContainer,
-                  size: AppDimens.iconMedium,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppDimens.space12),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: titleStyle,
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: AppDimens.space2),
-                  Text(
-                    subtitle!,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.bodySmall.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (action != null) ...[
-            const SizedBox(width: AppDimens.space8),
-            action!,
-          ],
-          if (actions != null) ...[
-            const SizedBox(width: AppDimens.space8),
-            ...actions!,
-          ],
-        ],
-      ),
+      child: headerRow,
     );
 
     final width = maxWidth;

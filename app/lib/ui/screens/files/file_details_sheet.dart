@@ -6,9 +6,10 @@ import '../../../core/utils/file_kind.dart';
 import '../../../core/utils/format.dart';
 import '../../../services/api.dart';
 import '../../widgets/nexa_file_glyph.dart';
+import '../../widgets/nexa_surface.dart';
 
-/// Material 3 details sheet — path, kind, size and modified time in a calm,
-/// low-contrast layout.
+/// Material 3 details sheet — path, kind, size and modified time in the same
+/// grouped-card language as the properties sheet.
 class FileDetailsSheet extends StatelessWidget {
   final FileEntry file;
   final Api api;
@@ -18,6 +19,7 @@ class FileDetailsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final category = file.category;
+    final kind = FileKind.label(category);
 
     return SafeArea(
       child: Padding(
@@ -66,7 +68,7 @@ class FileDetailsSheet extends StatelessWidget {
                       ),
                       const SizedBox(height: AppDimens.space2),
                       Text(
-                        FileKind.label(category),
+                        kind,
                         style: AppTextStyle.labelSmall.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -74,23 +76,88 @@ class FileDetailsSheet extends StatelessWidget {
                     ],
                   ),
                 ),
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.maybePop(context),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: AppDimens.space20),
-            _InfoRow(label: 'Location', value: file.path),
-            if (file.size != null)
-              _InfoRow(label: 'Size', value: Format.bytes(file.size!)),
-            if (file.modified != null)
-              _InfoRow(
-                label: 'Modified',
-                value: Format.shortDateTime(file.modified!.toLocal()),
+            const SizedBox(height: AppDimens.space12),
+            SizedBox(
+              width: double.infinity,
+              child: NexaSurface(
+                level: NexaSurfaceLevel.grouped,
+                radius: AppDimens.radiusCard,
+                padding: const EdgeInsets.all(AppDimens.space16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Location',
+                      style: AppTextStyle.labelMedium.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppDimens.space8),
+                    SelectableText(
+                      file.path,
+                      style: AppTextStyle.bodyMedium.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            if (file.offlineAvailable == true)
-              const _InfoRow(
-                label: 'Offline',
-                value: 'Available on this device',
-              ),
+            ),
             const SizedBox(height: AppDimens.space20),
+            Padding(
+              padding: const EdgeInsets.only(
+                left: AppDimens.space4,
+                bottom: AppDimens.space8,
+              ),
+              child: Text(
+                'Details',
+                style: AppTextStyle.labelMedium.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            NexaSurface(
+              level: NexaSurfaceLevel.grouped,
+              radius: AppDimens.radiusCard,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimens.space16,
+                vertical: AppDimens.space8,
+              ),
+              child: Column(
+                children: [
+                  _InfoRow(label: 'Type', value: kind),
+                  if (file.size != null) ...[
+                    Divider(color: scheme.outlineVariant),
+                    _InfoRow(label: 'Size', value: Format.bytes(file.size!)),
+                  ],
+                  if (file.modified != null) ...[
+                    Divider(color: scheme.outlineVariant),
+                    _InfoRow(
+                      label: 'Modified',
+                      value: Format.shortDateTime(file.modified!.toLocal()),
+                    ),
+                  ],
+                  if (file.offlineAvailable == true) ...[
+                    Divider(color: scheme.outlineVariant),
+                    const _InfoRow(
+                      label: 'Offline',
+                      value: 'Available on this device',
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: AppDimens.space16),
           ],
         ),
       ),

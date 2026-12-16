@@ -293,16 +293,17 @@ class SideNavItem extends StatelessWidget {
           child: AnimatedContainer(
             duration: AppMotion.resolve(context, AppMotion.fast),
             curve: AppMotion.curveFor(context, AppMotion.standard),
-            height: 52,
+            constraints: const BoxConstraints(minHeight: 52),
             padding: const EdgeInsets.symmetric(
               horizontal: AppDimens.space12,
+              vertical: AppDimens.space6,
             ),
             child: Row(
               children: [
                 Icon(
                   selected ? (selectedIcon ?? icon) : icon,
                   size: AppDimens.iconMedium,
-                  color: content,
+                  color: selected ? content : scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: AppDimens.space12),
                 Expanded(
@@ -312,15 +313,18 @@ class SideNavItem extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.expressiveRow.copyWith(
                       color: content,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
                 ),
                 if (selected)
-                  Icon(
-                    Icons.circle,
-                    size: 8,
-                    color: content.withValues(alpha: 0.55),
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: content.withValues(alpha: 0.7),
+                      shape: BoxShape.circle,
+                    ),
                   ),
               ],
             ),

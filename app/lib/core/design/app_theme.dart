@@ -7,9 +7,10 @@ import 'app_transitions.dart';
 
 /// NexaDrive theme — warm editorial Material 3.
 ///
-/// Material roles still drive every component, but the roles are tuned to the
-/// ivory/forest palette. Surfaces are solid, dividers are hairlines and shape
-/// stays restrained; the floating pill is the only capsule in the system.
+/// Material roles drive every component. The roles are tuned to the warm
+/// paper and deep cobalt palette. Surfaces are solid, dividers are hairlines
+/// and shape stays restrained; the floating pill is the only capsule in the
+/// system.
 abstract final class AppTheme {
   static ThemeData light({bool highContrast = false}) =>
       _build(Brightness.light, highContrast);

@@ -347,83 +347,84 @@ class _RecoveryBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return NexaExpressiveCard(
       radius: AppShape.card,
-      padding: const EdgeInsets.fromLTRB(
-        AppDimens.space20,
-        AppDimens.space16,
-        AppDimens.space12,
-        AppDimens.space16,
-      ),
-      child: Row(
+      padding: const EdgeInsets.all(AppDimens.space16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '$count ${count == 1 ? 'item' : 'items'}',
-                  style: AppTextStyle.groupTitle.copyWith(
-                    color: scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: AppDimens.space2),
-                Text(
-                  selectedCount == 0
-                      ? 'Select items to restore or remove'
-                      : '$selectedCount selected',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.bodySmall.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+          Text(
+            '$count ${count == 1 ? 'item' : 'items'}',
+            style: AppTextStyle.groupTitle.copyWith(
+              color: scheme.onSurface,
             ),
           ),
-          const SizedBox(width: AppDimens.space8),
-          SizedBox(
-            height: AppDimens.touchTarget,
-            child: TextButton.icon(
-              onPressed: busy ? null : onSelectAll,
-              icon: Icon(
-                allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
-                size: AppDimens.iconSmall,
-              ),
-              label: Text(allSelected ? 'Clear' : 'Select'),
-              style: TextButton.styleFrom(
-                shape: const StadiumBorder(),
-                foregroundColor: scheme.onSecondaryContainer,
-                backgroundColor: scheme.secondaryContainer,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimens.space12,
-                ),
-              ),
+          const SizedBox(height: AppDimens.space2),
+          Text(
+            selectedCount == 0
+                ? 'Restore them, or remove them permanently.'
+                : '$selectedCount selected',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.bodySmall.copyWith(
+              color: scheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(width: AppDimens.space8),
-          SizedBox(
-            height: AppDimens.touchTarget,
-            child: FilledButton(
-              onPressed: busy ? null : onDelete,
-              style: FilledButton.styleFrom(
-                backgroundColor: scheme.error,
-                foregroundColor: scheme.onError,
-                shape: const StadiumBorder(),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimens.space16,
-                ),
-              ),
-              child: busy
-                  ? SizedBox(
-                      width: AppDimens.iconSmall,
-                      height: AppDimens.iconSmall,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: scheme.onError,
+          const SizedBox(height: AppDimens.space12),
+          // Actions get their own row so the summary text is never truncated
+          // beside two buttons on a narrow phone.
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: AppDimens.touchTarget,
+                  child: TextButton.icon(
+                    onPressed: busy ? null : onSelectAll,
+                    icon: Icon(
+                      allSelected
+                          ? Icons.deselect_rounded
+                          : Icons.select_all_rounded,
+                      size: AppDimens.iconSmall,
+                    ),
+                    label: Text(allSelected ? 'Clear' : 'Select'),
+                    style: TextButton.styleFrom(
+                      shape: const StadiumBorder(),
+                      foregroundColor: scheme.onSecondaryContainer,
+                      backgroundColor: scheme.secondaryContainer,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppDimens.space12,
                       ),
-                    )
-                  : Text(destructiveLabel),
-            ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppDimens.space8),
+              Expanded(
+                child: SizedBox(
+                  height: AppDimens.touchTarget,
+                  child: FilledButton(
+                    onPressed: busy ? null : onDelete,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: scheme.error,
+                      foregroundColor: scheme.onError,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppDimens.space12,
+                      ),
+                    ),
+                    child: busy
+                        ? SizedBox(
+                            width: AppDimens.iconSmall,
+                            height: AppDimens.iconSmall,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: scheme.onError,
+                            ),
+                          )
+                        : Text(destructiveLabel),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -457,60 +458,122 @@ class _TrashRow extends StatelessWidget {
     final deletedAt = Format.relTime(
       DateTime.tryParse(item['deleted_at']?.toString() ?? ''),
     );
+    final title = Text(
+      name,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: AppTextStyle.expressiveRow.copyWith(color: scheme.onSurface),
+    );
+    final subtitle = Text(
+      'Deleted $deletedAt',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTextStyle.bodyMedium.copyWith(
+        color: scheme.onSurfaceVariant,
+      ),
+    );
+    final leading = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (selectionActive) ...[
+          Checkbox(
+            value: selected,
+            onChanged: (value) => onSelected(value ?? false),
+            semanticLabel: 'Select $name',
+          ),
+          const SizedBox(width: AppDimens.space4),
+        ],
+        SizedBox(
+          width: AppDimens.iconTile,
+          height: AppDimens.iconTile,
+          child: Center(
+            child: isFolder
+                ? const NexaFileGlyph.folder(size: 38)
+                : NexaFileGlyph(
+                    name: name,
+                    type: item['type']?.toString(),
+                    size: 38,
+                  ),
+          ),
+        ),
+      ],
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Restore',
+          icon: Icon(Icons.restore_rounded, color: scheme.primary),
+          onPressed: onRestore,
+          constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: AppDimens.space4),
+        ),
+        IconButton(
+          tooltip: 'Delete forever',
+          icon: const Icon(Icons.delete_forever_outlined),
+          color: scheme.error,
+          onPressed: onDelete,
+          constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: AppDimens.space4),
+        ),
+      ],
+    );
 
     // Checkboxes appear once selection starts, so the resting row keeps its
     // full width for the filename; tapping any row starts or toggles selection.
-    return NexaGroupTile(
-      onTap: () => onSelected(!selected),
-      leading: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (selectionActive) ...[
-            Checkbox(
-              value: selected,
-              onChanged: (value) => onSelected(value ?? false),
-              semanticLabel: 'Select $name',
-            ),
-            const SizedBox(width: AppDimens.space4),
-          ],
-          SizedBox(
-            width: 40,
-            height: AppDimens.iconTile,
-            child: Center(
-              child: isFolder
-                  ? const NexaFileGlyph.folder(size: 34)
-                  : NexaFileGlyph(
-                      name: name,
-                      type: item['type']?.toString(),
-                      size: 34,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Two 48 dp touch targets beside a 44 dp glyph leave too little width
+        // for a filename on a 320 dp phone. Drop the actions under the name
+        // there instead of breaking the name mid-word.
+        if (constraints.maxWidth < 360) {
+          return Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: () => onSelected(!selected),
+              borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimens.space12,
+                  AppDimens.space10,
+                  AppDimens.space8,
+                  AppDimens.space4,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    leading,
+                    const SizedBox(width: AppDimens.space12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          title,
+                          const SizedBox(height: AppDimens.space2),
+                          subtitle,
+                          const SizedBox(height: AppDimens.space4),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: actions,
+                          ),
+                        ],
+                      ),
                     ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
-      ),
-      title: item['name'] as String? ?? '',
-      subtitle: 'Deleted $deletedAt',
-      showChevron: false,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: 'Restore',
-            icon: Icon(Icons.restore_rounded, color: scheme.primary),
-            onPressed: onRestore,
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: AppDimens.space4),
-          ),
-          IconButton(
-            tooltip: 'Delete forever',
-            icon: const Icon(Icons.delete_forever_outlined),
-            color: scheme.error,
-            onPressed: onDelete,
-            constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: AppDimens.space4),
-          ),
-        ],
-      ),
+          );
+        }
+        return NexaGroupTile(
+          onTap: () => onSelected(!selected),
+          leading: leading,
+          title: name,
+          subtitle: 'Deleted $deletedAt',
+          showChevron: false,
+          trailing: actions,
+        );
+      },
     );
   }
 }

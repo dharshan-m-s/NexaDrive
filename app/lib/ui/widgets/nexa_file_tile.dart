@@ -15,10 +15,11 @@ import 'nexa_thumb_type_badge.dart';
 
 /// Continuous file row and media-library grid item.
 ///
-/// The row leads with a tonal icon badge, states the filename in the expressive
-/// row face, and keeps metadata quiet. The grid item is a preview with the name
-/// underneath — never a dashboard card. Selection is a shape state: the badge
-/// becomes scalloped and the tile fills with the primary container.
+/// The row leads with the shared format glyph, states the filename in the
+/// expressive row face, and keeps metadata quiet. Every surface (Files,
+/// Search, Home, Trash, Shared) uses the same glyph artwork so a PDF looks the
+/// same everywhere. The grid item is a preview with the name underneath —
+/// never a dashboard card.
 class NexaFileTile extends StatelessWidget {
   final FileEntry entry;
   final ValueChanged<FileEntry>? onTap;
@@ -159,17 +160,13 @@ class NexaFileTile extends StatelessWidget {
             onTap: onSelectToggle!,
           ),
           const SizedBox(width: AppDimens.space2),
-          _FileLeading(entry: entry, thumbnail: thumbnail, selected: selected),
+          _FileLeading(entry: entry, thumbnail: thumbnail),
         ],
       );
     }
     if (selecting) return _SelectionBadge(selected: selected);
-    return _FileLeading(entry: entry, thumbnail: thumbnail, selected: selected);
+    return _FileLeading(entry: entry, thumbnail: thumbnail);
   }
-
-  /// Tiles stay neutral so the format mark carries the identity of a file.
-  /// A tonal fill per media type turned a photo folder into a wall of amber.
-  static NexaTone _toneFor(FileEntry entry) => NexaTone.neutral;
 
   static String _metadata(BuildContext context, FileEntry entry) {
     final parts = <String>[];
@@ -189,13 +186,8 @@ class NexaFileTile extends StatelessWidget {
 class _FileLeading extends StatelessWidget {
   final FileEntry entry;
   final Uint8List? thumbnail;
-  final bool selected;
 
-  const _FileLeading({
-    required this.entry,
-    this.thumbnail,
-    this.selected = false,
-  });
+  const _FileLeading({required this.entry, this.thumbnail});
 
   @override
   Widget build(BuildContext context) {
@@ -246,24 +238,19 @@ class _FileLeading extends StatelessWidget {
     return content;
   }
 
-  Widget _badge(BuildContext context) => NexaIconBadge(
-        icon: entry.isFolder ? Icons.folder_rounded : _iconFor(entry.category),
-        tone: NexaFileTile._toneFor(entry),
-        active: selected,
-        semanticLabel: entry.isFolder ? 'Folder' : 'File',
+  Widget _badge(BuildContext context) => SizedBox(
+        width: AppDimens.iconTile,
+        height: AppDimens.iconTile,
+        child: Center(
+          child: entry.isFolder
+              ? const NexaFileGlyph.folder(size: 38)
+              : NexaFileGlyph(
+                  name: entry.name,
+                  type: entry.type,
+                  size: 38,
+                ),
+        ),
       );
-
-  static IconData _iconFor(Category category) => switch (category) {
-        Category.folder => Icons.folder_rounded,
-        Category.image => Icons.image_rounded,
-        Category.video => Icons.movie_rounded,
-        Category.audio => Icons.graphic_eq_rounded,
-        Category.pdf => Icons.picture_as_pdf_rounded,
-        Category.document => Icons.description_rounded,
-        Category.archive => Icons.folder_zip_rounded,
-        Category.text => Icons.article_rounded,
-        Category.unknown => Icons.insert_drive_file_rounded,
-      };
 }
 
 class _SelectionBadge extends StatelessWidget {

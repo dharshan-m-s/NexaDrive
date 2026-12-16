@@ -2,14 +2,21 @@ import 'package:flutter/material.dart';
 
 /// NexaDrive colour system — warm paper and deep cobalt Material 3.
 ///
-/// The base ladder is a warm sand/ivory neutral, so content hierarchy reads
-/// from tone alone. Cobalt is the brand accent: primary actions, navigation
-/// selection, hero surfaces and meaningful states. It is never the default
-/// page surface. Amber remains a quiet tertiary attention tone.
+/// ## One authoritative source
 ///
-/// The app keeps Material's role vocabulary (`primary`, `surfaceContainer*`,
-/// `onSurfaceVariant`, `outlineVariant`, and so on). Screens never own raw
-/// colours: they resolve roles here or through [Theme.of].
+/// [lightScheme] and [darkScheme] (and [highContrast]) are the single source of
+/// truth. Every role helper below (`primaryFor`, `surfaceFor`, `warningFor`,
+/// and so on) resolves through [scheme], so a component that asks for a
+/// semantic role can never disagree with `Theme.of(context).colorScheme`.
+///
+/// The named constants are the palette values that the schemes are built from.
+/// They stay public because screens and tests use them for static decoration,
+/// but if a value changes, it must change in the scheme first.
+///
+/// The palette is a warm sand/ivory neutral ladder with one deep cobalt accent:
+/// primary actions, navigation selection, the storage hero and meaningful
+/// states. Amber is the tertiary attention tone and is also the `warning` role.
+/// Success green and error brick stay reserved for status meaning.
 abstract final class AppColors {
   /// The brand seed. Deep cobalt, used for state and identity.
   static const Color seed = Color(0xFF2546B8);
@@ -22,11 +29,14 @@ abstract final class AppColors {
   static const Color inkMutedLight = Color(0xFF5F5A52);
   static const Color separatorLight = Color(0xFFD9D2C5);
   static const Color selectionLight = Color(0xFFDDE4FF);
+
+  /// Compatibility names kept for source compatibility. They are the cobalt
+  /// primary, not a green brand colour. [scheme] is authoritative at runtime.
   static const Color forestLight = Color(0xFF2546B8);
   static const Color forestDeepLight = Color(0xFF0B1C55);
   static const Color forestSoftLight = Color(0xFF8FA8FF);
 
-  /// Dark uses a graphite ladder, not an inverted ivory one.
+  /// Dark uses a graphite-indigo ladder, not an inverted ivory one.
   static const Color canvasDark = Color(0xFF111318);
   static const Color canvasSecondaryDark = Color(0xFF1B1E26);
   static const Color inkDark = Color(0xFFECE9E3);
@@ -35,7 +45,10 @@ abstract final class AppColors {
   static const Color selectionDark = Color(0xFF27408F);
   static const Color forestDark = Color(0xFFB4C8FF);
   static const Color forestDeepDark = Color(0xFFDDE4FF);
-  static const Color forestSoftDark = Color(0xFF4F6FD6);
+
+  // Dark primary pressed derivative — retained as a compatibility token.
+  static const Color _primaryPressedLight = Color(0xFF1A3395);
+  static const Color _primaryPressedDark = Color(0xFF9DB9FF);
 
   static final ColorScheme lightScheme = ColorScheme.fromSeed(
     seedColor: seed,
@@ -72,7 +85,7 @@ abstract final class AppColors {
     onInverseSurface: const Color(0xFFF3EFE7),
     inversePrimary: forestSoftLight,
     shadow: const Color(0x241A1917),
-    scrim: const Color(0x66111318),
+    scrim: const Color(0x66000000),
   );
 
   static final ColorScheme darkScheme = ColorScheme.fromSeed(
@@ -80,7 +93,7 @@ abstract final class AppColors {
     brightness: Brightness.dark,
   ).copyWith(
     primary: forestDark,
-    onPrimary: const Color(0xFF0B1C55),
+    onPrimary: forestDeepLight,
     primaryContainer: selectionDark,
     onPrimaryContainer: forestDeepDark,
     secondary: const Color(0xFFC3C5D0),
@@ -110,7 +123,7 @@ abstract final class AppColors {
     onInverseSurface: canvasDark,
     inversePrimary: forestLight,
     shadow: const Color(0x66000000),
-    scrim: const Color(0x66090B09),
+    scrim: const Color(0x66000000),
   );
 
   static ColorScheme scheme(Brightness brightness) =>
@@ -158,44 +171,43 @@ abstract final class AppColors {
   }
 
   // --------------------------------------------------------------- primary
-  /// Legacy alias names kept for source compatibility. The values are the
-  /// cobalt accent, not green; [scheme] remains authoritative at runtime.
+  /// Compatibility alias names. The values mirror the scheme roles exactly.
   static const Color accent = forestLight;
-  static const Color accentDark = forestSoftLight;
+  static const Color accentDark = forestDark;
   static const Color primary = forestLight;
-  static const Color primaryDark = forestSoftLight;
+  static const Color primaryDark = forestDark;
 
   static const Color accentContainerLight = selectionLight;
   static const Color accentContainerDark = selectionDark;
   static const Color onAccentContainerLight = forestDeepLight;
   static const Color onAccentContainerDark = forestDeepDark;
 
-  static const Color accentPressedLight = forestDeepLight;
-  static const Color accentPressedDark = forestSoftLight;
+  static const Color accentPressedLight = _primaryPressedLight;
+  static const Color accentPressedDark = _primaryPressedDark;
 
   /// Contrast-safe accent for text and icons on plain surfaces.
-  static const Color accentHighEmphasisLight = forestDeepLight;
-  static const Color accentHighEmphasisDark = forestSoftLight;
+  static const Color accentHighEmphasisLight = forestLight;
+  static const Color accentHighEmphasisDark = forestDark;
 
   static const Color accentSubtleLight = selectionLight;
   static const Color accentSubtleDark = selectionDark;
 
   // ------------------------------------------------------------- secondary
-  static const Color secondaryLight = Color(0xFF6C7065);
-  static const Color secondaryDark = Color(0xFFB9BDB1);
-  static const Color secondaryContainerLight = canvasSecondaryLight;
-  static const Color secondaryContainerDark = canvasSecondaryDark;
-  static const Color onSecondaryContainerLight = inkLight;
-  static const Color onSecondaryContainerDark = inkDark;
+  static const Color secondaryLight = Color(0xFF5A5C6B);
+  static const Color secondaryDark = Color(0xFFC3C5D0);
+  static const Color secondaryContainerLight = Color(0xFFE7E4EF);
+  static const Color secondaryContainerDark = Color(0xFF343641);
+  static const Color onSecondaryContainerLight = Color(0xFF1D1C24);
+  static const Color onSecondaryContainerDark = Color(0xFFE3E1EC);
 
   // -------------------------------------------------------------- tertiary
-  /// A restrained amber used only for warm semantic emphasis.
-  static const Color tertiaryLight = Color(0xFF8A6A24);
-  static const Color tertiaryDark = Color(0xFFE3BE72);
-  static const Color tertiaryContainerLight = Color(0xFFF6E7C6);
-  static const Color tertiaryContainerDark = Color(0xFF5A4200);
-  static const Color onTertiaryContainerLight = Color(0xFF4E3A00);
-  static const Color onTertiaryContainerDark = Color(0xFFFFE7B8);
+  /// A restrained amber used only for warm semantic emphasis and warnings.
+  static const Color tertiaryLight = Color(0xFF8A5A00);
+  static const Color tertiaryDark = Color(0xFFE8C17A);
+  static const Color tertiaryContainerLight = Color(0xFFFFE0B0);
+  static const Color tertiaryContainerDark = Color(0xFF5A3D00);
+  static const Color onTertiaryContainerLight = Color(0xFF3F2600);
+  static const Color onTertiaryContainerDark = Color(0xFFFFE0B0);
 
   // ------------------------------------------------------------ surfaces
   static const Color backgroundLight = canvasLight;
@@ -210,8 +222,9 @@ abstract final class AppColors {
   static const Color surfaceElevatedLight = Color(0xFFFFFFFF);
   static const Color surfaceElevatedDark = Color(0xFF252A35);
 
-  static const Color surfacePressedLight = Color(0xFFE9E9E2);
-  static const Color surfacePressedDark = Color(0xFF3A3D37);
+  /// Pressed/selected neutral surface — matches `surfaceContainerHighest`.
+  static const Color surfacePressedLight = Color(0xFFDBD4C6);
+  static const Color surfacePressedDark = Color(0xFF303748);
 
   /// Grouped content uses the neutral secondary canvas.
   static Color get surfaceGroupedLight => lightScheme.surfaceContainerLow;
@@ -226,45 +239,48 @@ abstract final class AppColors {
   static const Color textSecondaryLight = inkMutedLight;
   static const Color textSecondaryDark = inkMutedDark;
 
+  /// Third ink level for tertiary metadata. Slightly quieter than
+  /// [inkMutedLight]/[inkMutedDark] but still above 4.5:1 on content surfaces.
   static const Color textTertiaryLight = Color(0xFF6A655B);
   static const Color textTertiaryDark = Color(0xFF979DAA);
 
   static const Color textOnPrimaryLight = Colors.white;
-  static const Color textOnPrimaryDark = Color(0xFF0C2417);
+  static const Color textOnPrimaryDark = forestDeepLight;
 
   static const Color textLink = forestLight;
-  static const Color textLinkDark = forestSoftLight;
+  static const Color textLinkDark = forestDark;
 
   // ------------------------------------------------------------ dividers
   static const Color dividerLight = separatorLight;
   static const Color dividerDark = separatorDark;
 
   // ------------------------------------------------------------ status
-  /// Status colours stay restrained. Success shares the brand green; error is
-  /// a muted brick, warning a deep amber.
+  /// Status colours stay restrained and meaningful. Warning shares the amber
+  /// tertiary role; error shares the Material error role; success keeps its
+  /// own green and info shares the brand cobalt.
   static const Color successLight = Color(0xFF176B4D);
   static const Color successDark = Color(0xFF8FD6B8);
-  static const Color warningLight = Color(0xFF8A5A00);
-  static const Color warningDark = Color(0xFFE8C17A);
-  static const Color errorLight = Color(0xFFA64235);
-  static const Color errorDark = Color(0xFFEDA79C);
+  static const Color warningLight = tertiaryLight;
+  static const Color warningDark = tertiaryDark;
+  static const Color errorLight = Color(0xFFB3261E);
+  static const Color errorDark = Color(0xFFFFB4AB);
   static const Color infoLight = forestLight;
-  static const Color infoDark = forestSoftLight;
+  static const Color infoDark = forestDark;
 
   static const Color successContainerLight = Color(0xFFD7ECE2);
   static const Color onSuccessContainerLight = Color(0xFF0C3B2A);
   static const Color successContainerDark = Color(0xFF1F4A3A);
   static const Color onSuccessContainerDark = Color(0xFFD7ECE2);
 
-  static const Color warningContainerLight = Color(0xFFFBEBCB);
-  static const Color onWarningContainerLight = Color(0xFF3F2A00);
-  static const Color warningContainerDark = Color(0xFF57411B);
-  static const Color onWarningContainerDark = Color(0xFFFBEBCB);
+  static const Color warningContainerLight = tertiaryContainerLight;
+  static const Color onWarningContainerLight = onTertiaryContainerLight;
+  static const Color warningContainerDark = tertiaryContainerDark;
+  static const Color onWarningContainerDark = onTertiaryContainerDark;
 
-  static const Color errorContainerLight = Color(0xFFF9E1DC);
-  static const Color onErrorContainerLight = Color(0xFF4E150D);
-  static const Color errorContainerDark = Color(0xFF5B2C24);
-  static const Color onErrorContainerDark = Color(0xFFF9E1DC);
+  static const Color errorContainerLight = Color(0xFFF9DEDC);
+  static const Color onErrorContainerLight = Color(0xFF410E0B);
+  static const Color errorContainerDark = Color(0xFF93000A);
+  static const Color onErrorContainerDark = Color(0xFFFFDAD6);
 
   static const Color infoContainerLight = selectionLight;
   static const Color onInfoContainerLight = forestDeepLight;
@@ -293,23 +309,24 @@ abstract final class AppColors {
       b == Brightness.dark ? glassSelectionDark : glassSelectionLight;
 
   // ---------------------------------------------------------- analytics
-  /// Muted qualitative hues. Brand green leads, then amber, brick and slate.
+  /// Muted qualitative hues. Brand cobalt leads, then amber, brick, teal,
+  /// slate and mauve.
   static const List<Color> analyticsPaletteLight = [
     Color(0xFF2546B8),
     Color(0xFF8A5A00),
-    Color(0xFFA64235),
+    Color(0xFFB3261E),
     Color(0xFF2F7A78),
-    Color(0xFF6C7A5E),
-    Color(0xFF8A6F80),
+    Color(0xFF5E6B8A),
+    Color(0xFF8A6078),
   ];
 
   static const List<Color> analyticsPaletteDark = [
     Color(0xFFB4C8FF),
     Color(0xFFE8C17A),
-    Color(0xFFEDA79C),
+    Color(0xFFFFB4AB),
     Color(0xFF97CFCD),
-    Color(0xFFB6C4A6),
-    Color(0xFFC9AEC1),
+    Color(0xFFB3C0DC),
+    Color(0xFFD7B0C8),
   ];
 
   static List<Color> analyticsPaletteFor(Brightness brightness) =>
@@ -321,8 +338,8 @@ abstract final class AppColors {
   /// Restrained format identities shared by list, grid, search, shared and
   /// dashboard presentation. Each family is a different hue so a file type is
   /// readable at a glance, but every hue stays muted.
-  static const Color filePdfLight = Color(0xFFA64235);
-  static const Color filePdfDark = Color(0xFFEDA79C);
+  static const Color filePdfLight = Color(0xFFB3261E);
+  static const Color filePdfDark = Color(0xFFFFB4AB);
   static const Color fileArchiveLight = Color(0xFF8A6A24);
   static const Color fileArchiveDark = Color(0xFFE8C17A);
   static const Color fileWordLight = Color(0xFF2F5D8A);
@@ -331,76 +348,64 @@ abstract final class AppColors {
   static const Color fileSheetDark = Color(0xFF8FD6B8);
   static const Color fileSlidesLight = Color(0xFF9A5526);
   static const Color fileSlidesDark = Color(0xFFE7B892);
-  static const Color fileTextLight = Color(0xFF6C7065);
-  static const Color fileTextDark = Color(0xFFB9BDB1);
+  static const Color fileTextLight = Color(0xFF5F5A52);
+  static const Color fileTextDark = Color(0xFFAEB3BF);
   static const Color fileCodeLight = Color(0xFF4A5568);
   static const Color fileCodeDark = Color(0xFFB4C2D6);
   static const Color fileAudioLight = Color(0xFF8A5478);
   static const Color fileAudioDark = Color(0xFFD7AFCC);
-  static const Color fileVideoLight = Color(0xFF5B6B45);
-  static const Color fileVideoDark = Color(0xFFBCCB9F);
+  static const Color fileVideoLight = Color(0xFF6B5B8E);
+  static const Color fileVideoDark = Color(0xFFC3B4E6);
   static const Color fileImageLight = Color(0xFF4F6A78);
   static const Color fileImageDark = Color(0xFFA9C3CF);
   static const Color folderOchreLight = Color(0xFFA47D4D);
   static const Color folderOchreDark = Color(0xFFD8B88C);
-  static const Color folderSageLight = Color(0xFF7C9070);
-  static const Color folderSageDark = Color(0xFFB0C6A2);
+  static const Color folderSageLight = Color(0xFF6F8A86);
+  static const Color folderSageDark = Color(0xFFA9C6C2);
 
   // ------------------------------------------------------------ shadows
-  static const Color shadowColorStrong = Color(0x4A17190F);
-  static const Color shadowColorSoft = Color(0x1F17190F);
+  static const Color shadowColorStrong = Color(0x66000000);
+  static const Color shadowColorSoft = Color(0x241A1917);
 
   // ------------------------------------------------------------ scrims
-  static const Color scrim = Color(0x66201F1A);
+  /// Neutral modal scrim. The scheme owns the role; this alias is the base.
+  static const Color scrim = Color(0x66000000);
 
   // ----------------------------------------------------------------- api
-  static Color accentFor(Brightness b) =>
-      b == Brightness.dark ? accentDark : accent;
+  static Color accentFor(Brightness b) => scheme(b).primary;
 
-  static Color accentTextFor(Brightness b) =>
-      b == Brightness.dark ? accentHighEmphasisDark : accentHighEmphasisLight;
+  static Color accentTextFor(Brightness b) => scheme(b).primary;
 
-  static Color accentSubtleFor(Brightness b) =>
-      b == Brightness.dark ? accentSubtleDark : accentSubtleLight;
+  static Color accentSubtleFor(Brightness b) => scheme(b).primaryContainer;
 
-  static Color backgroundFor(Brightness b) =>
-      b == Brightness.dark ? backgroundDark : backgroundLight;
+  static Color backgroundFor(Brightness b) => scheme(b).surface;
 
-  static Color onAccentFor(Brightness b) =>
-      b == Brightness.dark ? textOnPrimaryDark : textOnPrimaryLight;
+  static Color onAccentFor(Brightness b) => scheme(b).onPrimary;
 
-  static Color accentContainerFor(Brightness b) =>
-      b == Brightness.dark ? accentContainerDark : accentContainerLight;
+  static Color accentContainerFor(Brightness b) => scheme(b).primaryContainer;
 
   static Color onAccentContainerFor(Brightness b) =>
-      b == Brightness.dark ? onAccentContainerDark : onAccentContainerLight;
+      scheme(b).onPrimaryContainer;
 
-  static Color textPrimaryFor(Brightness b) =>
-      b == Brightness.dark ? textPrimaryDark : textPrimaryLight;
+  static Color textPrimaryFor(Brightness b) => scheme(b).onSurface;
 
-  static Color surfaceFor(Brightness b) =>
-      b == Brightness.dark ? surfaceDark : surfaceLight;
+  static Color surfaceFor(Brightness b) => scheme(b).surface;
 
-  static Color textSecondaryFor(Brightness b) =>
-      b == Brightness.dark ? textSecondaryDark : textSecondaryLight;
+  static Color textSecondaryFor(Brightness b) => scheme(b).onSurfaceVariant;
 
   static Color textTertiaryFor(Brightness b) =>
       b == Brightness.dark ? textTertiaryDark : textTertiaryLight;
 
-  static Color dividerFor(Brightness b) =>
-      b == Brightness.dark ? dividerDark : dividerLight;
+  static Color dividerFor(Brightness b) => scheme(b).outlineVariant;
 
   static Color successFor(Brightness b) =>
       b == Brightness.dark ? successDark : successLight;
 
-  static Color warningFor(Brightness b) =>
-      b == Brightness.dark ? warningDark : warningLight;
+  static Color warningFor(Brightness b) => scheme(b).tertiary;
 
-  static Color errorFor(Brightness b) =>
-      b == Brightness.dark ? errorDark : errorLight;
+  static Color errorFor(Brightness b) => scheme(b).error;
 
-  static Color infoFor(Brightness b) =>
-      b == Brightness.dark ? infoDark : infoLight;
+  static Color infoFor(Brightness b) => scheme(b).primary;
 
   static Color successContainerFor(Brightness b) =>
       b == Brightness.dark ? successContainerDark : successContainerLight;
@@ -408,37 +413,30 @@ abstract final class AppColors {
   static Color onSuccessContainerFor(Brightness b) =>
       b == Brightness.dark ? onSuccessContainerDark : onSuccessContainerLight;
 
-  static Color warningContainerFor(Brightness b) =>
-      b == Brightness.dark ? warningContainerDark : warningContainerLight;
+  static Color warningContainerFor(Brightness b) => scheme(b).tertiaryContainer;
 
   static Color onWarningContainerFor(Brightness b) =>
-      b == Brightness.dark ? onWarningContainerDark : onWarningContainerLight;
+      scheme(b).onTertiaryContainer;
 
-  static Color errorContainerFor(Brightness b) =>
-      b == Brightness.dark ? errorContainerDark : errorContainerLight;
+  static Color errorContainerFor(Brightness b) => scheme(b).errorContainer;
 
-  static Color onErrorContainerFor(Brightness b) =>
-      b == Brightness.dark ? onErrorContainerDark : onErrorContainerLight;
+  static Color onErrorContainerFor(Brightness b) => scheme(b).onErrorContainer;
 
-  static Color infoContainerFor(Brightness b) =>
-      b == Brightness.dark ? infoContainerDark : infoContainerLight;
+  static Color infoContainerFor(Brightness b) => scheme(b).primaryContainer;
 
-  static Color onInfoContainerFor(Brightness b) =>
-      b == Brightness.dark ? onInfoContainerDark : onInfoContainerLight;
+  static Color onInfoContainerFor(Brightness b) => scheme(b).onPrimaryContainer;
 
   static Color surfacePressedFor(Brightness b) =>
-      b == Brightness.dark ? surfacePressedDark : surfacePressedLight;
+      scheme(b).surfaceContainerHighest;
 
   static Color surfaceElevatedFor(Brightness b) =>
       b == Brightness.dark ? surfaceElevatedDark : surfaceElevatedLight;
 
   // ------------------------------------------------------ surface aliases
-  static Color systemBackgroundFor(Brightness b) => surfaceFor(b);
+  static Color systemBackgroundFor(Brightness b) => scheme(b).surface;
   static Color secondaryBackgroundFor(Brightness b) => surfaceAltFor(b);
-  static Color surfaceGroupedFor(Brightness b) =>
-      b == Brightness.dark ? surfaceGroupedDark : surfaceGroupedLight;
-  static Color surfaceGroupedAltFor(Brightness b) =>
-      b == Brightness.dark ? surfaceGroupedAltDark : surfaceGroupedAltLight;
+  static Color surfaceGroupedFor(Brightness b) => scheme(b).surfaceContainerLow;
+  static Color surfaceGroupedAltFor(Brightness b) => scheme(b).surfaceContainer;
   static Color surfaceAltFor(Brightness b) =>
       b == Brightness.dark ? surfaceAltDark : surfaceAltLight;
 
@@ -448,19 +446,17 @@ abstract final class AppColors {
   static Color labelQuaternaryFor(Brightness b) => textTertiaryFor(b);
 
   static Color separatorFor(Brightness b) => dividerFor(b);
-  static Color separatorOpaqueFor(Brightness b) =>
-      b == Brightness.dark ? separatorDark : separatorLight;
+  static Color separatorOpaqueFor(Brightness b) => scheme(b).outlineVariant;
 
   static Color fillFor(Brightness b) => surfaceAltFor(b);
   static Color fillSecondaryFor(Brightness b) => surfaceAltFor(b);
   static Color fillTertiaryFor(Brightness b) => surfacePressedFor(b);
 
-  static Color shadowColorFor(Brightness b) =>
-      b == Brightness.dark ? shadowColorStrong : shadowColorSoft;
-  static Color scrimFor(Brightness b) => scrim;
+  static Color shadowColorFor(Brightness b) => scheme(b).shadow;
+  static Color scrimFor(Brightness b) => scheme(b).scrim;
 
   // ------------------------------------------------------- flat hero text
-  /// Kept for compatibility with legacy hero code. Storage now uses a flat
+  /// Kept for compatibility with legacy hero code. Storage uses a flat
   /// editorial summary, so these resolve to ordinary ink rather than gradient
   /// contrast.
   static const Color onGradientLight = inkLight;
@@ -470,26 +466,26 @@ abstract final class AppColors {
       b == Brightness.dark ? onGradientDark : onGradientLight;
 
   // ------------------------------------------------------ M3 role helpers
-  static Color primaryFor(Brightness b) => accentFor(b);
-  static Color onPrimaryFor(Brightness b) => onAccentFor(b);
-  static Color primaryContainerFor(Brightness b) => accentContainerFor(b);
-  static Color onPrimaryContainerFor(Brightness b) => onAccentContainerFor(b);
-  static Color secondaryFor(Brightness b) =>
-      b == Brightness.dark ? secondaryDark : secondaryLight;
+  static Color primaryFor(Brightness b) => scheme(b).primary;
+  static Color onPrimaryFor(Brightness b) => scheme(b).onPrimary;
+  static Color primaryContainerFor(Brightness b) => scheme(b).primaryContainer;
+  static Color onPrimaryContainerFor(Brightness b) =>
+      scheme(b).onPrimaryContainer;
+  static Color secondaryFor(Brightness b) => scheme(b).secondary;
   static Color secondaryContainerFor(Brightness b) =>
-      b == Brightness.dark ? secondaryContainerDark : secondaryContainerLight;
-  static Color onSecondaryContainerFor(Brightness b) => b == Brightness.dark
-      ? onSecondaryContainerDark
-      : onSecondaryContainerLight;
-  static Color tertiaryFor(Brightness b) =>
-      b == Brightness.dark ? tertiaryDark : tertiaryLight;
+      scheme(b).secondaryContainer;
+  static Color onSecondaryContainerFor(Brightness b) =>
+      scheme(b).onSecondaryContainer;
+  static Color tertiaryFor(Brightness b) => scheme(b).tertiary;
   static Color tertiaryContainerFor(Brightness b) =>
-      b == Brightness.dark ? tertiaryContainerDark : tertiaryContainerLight;
+      scheme(b).tertiaryContainer;
   static Color onTertiaryContainerFor(Brightness b) =>
-      b == Brightness.dark ? onTertiaryContainerDark : onTertiaryContainerLight;
+      scheme(b).onTertiaryContainer;
+
+  /// Deprecated Material 2 name; resolves to `surfaceContainerHighest`, the
+  /// closest Material 3 equivalent.
   static Color surfaceVariantFor(Brightness b) =>
-      b == Brightness.dark ? surfaceAltDark : surfaceAltLight;
-  static Color outlineFor(Brightness b) => separatorOpaqueFor(b);
-  static Color inversePrimaryFor(Brightness b) =>
-      b == Brightness.dark ? forestSoftDark : forestSoftLight;
+      scheme(b).surfaceContainerHighest;
+  static Color outlineFor(Brightness b) => scheme(b).outline;
+  static Color inversePrimaryFor(Brightness b) => scheme(b).inversePrimary;
 }

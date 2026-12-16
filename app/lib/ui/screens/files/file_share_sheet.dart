@@ -6,7 +6,9 @@ import '../../../core/design/app_motion.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/design/nexa_surfaces.dart';
 import '../../../core/models/file_entry.dart';
+import '../../../core/utils/file_kind.dart';
 import '../../../services/api.dart';
+import '../../widgets/nexa_expressive.dart';
 
 /// One created share link.
 class _ShareLink {
@@ -181,7 +183,6 @@ class _FileShareSheetState extends State<FileShareSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final accent = scheme.primary;
     final secondary = scheme.onSurfaceVariant;
     final single = widget.files.length == 1;
     final anyLink = _links.any((l) => l.isLink);
@@ -204,8 +205,18 @@ class _FileShareSheetState extends State<FileShareSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.share_outlined, color: accent),
+                  NexaStateShape(
+                    active: true,
+                    color: scheme.primaryContainer,
+                    size: AppDimens.iconTile,
+                    child: Icon(
+                      Icons.share_outlined,
+                      color: scheme.onPrimaryContainer,
+                      size: AppDimens.iconMedium,
+                    ),
+                  ),
                   const SizedBox(width: AppDimens.space12),
                   Expanded(
                     child: Column(
@@ -217,20 +228,32 @@ class _FileShareSheetState extends State<FileShareSheet> {
                               : 'Share ${widget.files.length} items',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.titleMedium.copyWith(
+                          style: AppTextStyle.expressiveRow.copyWith(
+                            fontSize: 20,
                             color: scheme.onSurface,
                           ),
                         ),
-                        if (!single)
-                          Text(
-                            _mode == 'person'
-                                ? 'Each file is shared with the same person'
-                                : 'Each file gets its own link',
-                            style: AppTextStyle.bodySmall.copyWith(
-                              color: secondary,
-                            ),
+                        const SizedBox(height: AppDimens.space4),
+                        Text(
+                          single
+                              ? FileKind.label(widget.files.first.category)
+                              : _mode == 'person'
+                                  ? 'Each file is shared with the same person'
+                                  : 'Each file gets its own link',
+                          style: AppTextStyle.bodySmall.copyWith(
+                            color: secondary,
                           ),
+                        ),
                       ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip:
+                        MaterialLocalizations.of(context).closeButtonTooltip,
+                    onPressed: () => Navigator.maybePop(context),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],

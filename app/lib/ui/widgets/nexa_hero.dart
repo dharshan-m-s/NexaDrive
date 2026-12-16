@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_shape.dart';
@@ -45,8 +47,8 @@ class NexaHero extends StatelessWidget {
     final used = fraction.clamp(0.0, 1.0).toDouble();
     final background = dark ? scheme.primaryContainer : scheme.primary;
     final onHero = dark ? scheme.onPrimaryContainer : scheme.onPrimary;
-    final muted = onHero.withValues(alpha: 0.84);
-    final quiet = onHero.withValues(alpha: 0.72);
+    final muted = onHero.withValues(alpha: 0.86);
+    final quiet = onHero.withValues(alpha: 0.76);
 
     return Semantics(
       button: onTap != null,
@@ -66,20 +68,41 @@ class NexaHero extends StatelessWidget {
           highlightColor: onHero.withValues(alpha: 0.08),
           child: Stack(
             children: [
-              // A large tonal shape clipped by the card. It is decorative and
-              // excluded from semantics.
+              // One large scalloped mark clipped by the top-right corner. It is
+              // the same cookie shape as the brand badge and empty states, kept
+              // faint so it frames the metric without competing with it.
               Positioned(
-                right: -72,
-                top: -88,
+                right: -62,
+                top: -74,
                 child: ExcludeSemantics(
                   child: IgnorePointer(
                     child: Opacity(
-                      opacity: 0.10,
+                      opacity: 0.12,
                       child: NexaStateShape(
                         active: true,
                         color: onHero,
-                        size: 224,
-                        sides: 12,
+                        size: 220,
+                        sides: 9,
+                        child: const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // A second, quieter lobe balances the composition at the lower
+              // right where the detail line ends.
+              Positioned(
+                right: -48,
+                bottom: -54,
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: 0.07,
+                      child: NexaStateShape(
+                        active: true,
+                        color: onHero,
+                        size: 132,
+                        sides: 9,
                         child: const SizedBox.shrink(),
                       ),
                     ),
@@ -179,7 +202,7 @@ class NexaHero extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: AppDimens.space16),
-                    _SegmentedUsageBar(
+                    _UsageCapsule(
                       fraction: used,
                       color: onHero,
                       track: onHero.withValues(alpha: 0.22),
@@ -204,12 +227,14 @@ class NexaHero extends StatelessWidget {
   }
 }
 
-class _SegmentedUsageBar extends StatelessWidget {
+/// Continuous capsule usage bar. One rounded fill over a quiet rounded track
+/// reads faster than a row of dashes and keeps the hero card calm.
+class _UsageCapsule extends StatelessWidget {
   final double fraction;
   final Color color;
   final Color track;
 
-  const _SegmentedUsageBar({
+  const _UsageCapsule({
     required this.fraction,
     required this.color,
     required this.track,
@@ -217,28 +242,39 @@ class _SegmentedUsageBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const segments = 18;
     return Semantics(
       label: 'Storage use',
       value: '${(fraction * 100).round()}%',
       child: ClipRRect(
         borderRadius: BorderRadius.circular(999),
-        child: Row(
-          children: List.generate(segments, (index) {
-            final filled = (index + 1) / segments <= fraction + 0.0001;
-            return Expanded(
-              child: Container(
-                height: AppDimens.space10,
-                margin: EdgeInsets.only(
-                  right: index == segments - 1 ? 0 : AppDimens.space2,
-                ),
-                decoration: BoxDecoration(
-                  color: filled ? color : track,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            );
-          }),
+        child: SizedBox(
+          height: AppDimens.space10,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = fraction > 0
+                  ? math.max(10.0, constraints.maxWidth * fraction)
+                  : 0.0;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(color: track),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(
+                      width: width.clamp(0.0, constraints.maxWidth),
+                      height: AppDimens.space10,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

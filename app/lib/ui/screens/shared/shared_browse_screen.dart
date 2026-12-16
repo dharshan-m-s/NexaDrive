@@ -216,15 +216,15 @@ class _SharedBrowseScreenState extends State<SharedBrowseScreen> {
 
     return NexaGroupTile(
       leading: SizedBox(
-        width: AppDimens.iconTileLarge,
-        height: AppDimens.iconTileLarge,
+        width: AppDimens.iconTile,
+        height: AppDimens.iconTile,
         child: Center(
           child: isFolder
-              ? const NexaFileGlyph.folder(size: 36)
+              ? const NexaFileGlyph.folder(size: 38)
               : NexaFileGlyph(
                   name: name,
                   type: item['type']?.toString(),
-                  size: 36,
+                  size: 38,
                 ),
         ),
       ),

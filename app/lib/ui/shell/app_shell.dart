@@ -1325,10 +1325,13 @@ class _AppShellState extends State<AppShell>
     // so scrollable content can reach a position above the pill without painting
     // a full-width navigation sheet.
     final bottomInset = MediaQuery.paddingOf(context).bottom;
+    // The pill grows with large text, so every bottom overlay offset uses the
+    // same resolved height instead of the fixed 72 dp token.
+    final navHeight = NexaBottomNav.resolveHeight(context);
     final transferStripSpace =
         _transferStripVisible ? _transferStripSpace(AppDimens.space8) : 0.0;
     final pillInset = AppDimens.space12 * 2 +
-        AppDimens.bottomNavHeight +
+        navHeight +
         bottomInset +
         18 +
         transferStripSpace;
@@ -1374,7 +1377,7 @@ class _AppShellState extends State<AppShell>
                   right: 0,
                   bottom: AppDimens.space10 +
                       bottomInset +
-                      AppDimens.bottomNavHeight +
+                      navHeight +
                       AppDimens.space8,
                   child: ExcludeSemantics(
                     excluding: _moreSheetOpen,
@@ -1396,10 +1399,8 @@ class _AppShellState extends State<AppShell>
                   Positioned(
                     left: 0,
                     right: 0,
-                    bottom: AppDimens.bottomNavHeight +
-                        AppDimens.space10 * 2 +
-                        bottomInset +
-                        28,
+                    bottom:
+                        navHeight + AppDimens.space10 * 2 + bottomInset + 28,
                     child: Focus(
                       autofocus: true,
                       onKeyEvent: (node, event) {

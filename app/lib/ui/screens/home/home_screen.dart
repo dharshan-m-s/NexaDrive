@@ -495,27 +495,23 @@ class _QuickActions extends StatelessWidget {
       _QuickActionData(
         Icons.cloud_upload_outlined,
         'Upload files',
-        'Add to your cloud',
         () => _request(FilesIntent.upload),
       ),
       _QuickActionData(
         Icons.drive_folder_upload_outlined,
         'Upload folder',
-        'Keep folders together',
         () => _request(FilesIntent.uploadFolder),
         tone: NexaTone.secondary,
       ),
       _QuickActionData(
         Icons.create_new_folder_outlined,
         'New folder',
-        'Organise your space',
         () => _request(FilesIntent.newFolder),
         tone: NexaTone.tertiary,
       ),
       _QuickActionData(
         Icons.photo_library_outlined,
         'Photo library',
-        'Your memories, together',
         () => onNavigate(3),
         tone: NexaTone.secondary,
       ),
@@ -530,10 +526,12 @@ class _QuickActions extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // With large text (or a very narrow card) four columns squeeze the
-          // labels into ellipses; a 2x2 grid keeps every action name complete.
+          // Four columns need roughly 78 dp per cell at scale 1. A narrow
+          // phone (320–360 dp) or larger text falls back to a 2x2 grid so
+          // every action label stays readable instead of touching its neighbour.
           final scaled = MediaQuery.textScalerOf(context).scale(1);
-          final columns = scaled > 1.15 || constraints.maxWidth < 280 ? 2 : 4;
+          final minCell = 78.0 * scaled.clamp(1.0, 1.6);
+          final columns = constraints.maxWidth / 4 < minCell ? 2 : 4;
           final rows = <Widget>[];
           for (var start = 0; start < items.length; start += columns) {
             if (start > 0) rows.add(const SizedBox(height: AppDimens.space8));
@@ -622,14 +620,12 @@ class _RoundAction extends StatelessWidget {
 class _QuickActionData {
   final IconData icon;
   final String title;
-  final String subtitle;
   final VoidCallback onTap;
   final NexaTone tone;
 
   const _QuickActionData(
     this.icon,
     this.title,
-    this.subtitle,
     this.onTap, {
     this.tone = NexaTone.primary,
   });
@@ -761,10 +757,19 @@ class _PhotoStrip extends StatelessWidget {
                           Positioned(
                             right: AppDimens.space6,
                             bottom: AppDimens.space6,
-                            child: Icon(
-                              Icons.play_circle_outlined,
-                              color: scheme.onPrimary,
-                              size: AppDimens.iconMedium,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: scheme.scrim,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(AppDimens.space4),
+                                child: Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: AppColors.inkDark,
+                                  size: AppDimens.iconSmall,
+                                ),
+                              ),
                             ),
                           ),
                       ],

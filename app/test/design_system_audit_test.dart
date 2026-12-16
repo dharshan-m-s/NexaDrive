@@ -466,6 +466,48 @@ void main() {
       expect(AppColors.scheme(Brightness.dark), AppColors.darkScheme);
     });
 
+    test('compatibility helpers resolve to the authoritative scheme roles', () {
+      for (final brightness in Brightness.values) {
+        final scheme = AppColors.scheme(brightness);
+        expect(AppColors.primaryFor(brightness), scheme.primary);
+        expect(AppColors.accentFor(brightness), scheme.primary);
+        expect(AppColors.onPrimaryFor(brightness), scheme.onPrimary);
+        expect(AppColors.onAccentFor(brightness), scheme.onPrimary);
+        expect(
+            AppColors.primaryContainerFor(brightness), scheme.primaryContainer);
+        expect(AppColors.onPrimaryContainerFor(brightness),
+            scheme.onPrimaryContainer);
+        expect(AppColors.secondaryFor(brightness), scheme.secondary);
+        expect(AppColors.secondaryContainerFor(brightness),
+            scheme.secondaryContainer);
+        expect(AppColors.tertiaryFor(brightness), scheme.tertiary);
+        expect(AppColors.tertiaryContainerFor(brightness),
+            scheme.tertiaryContainer);
+        expect(AppColors.warningFor(brightness), scheme.tertiary);
+        expect(AppColors.errorFor(brightness), scheme.error);
+        expect(AppColors.infoFor(brightness), scheme.primary);
+        expect(AppColors.backgroundFor(brightness), scheme.surface);
+        expect(AppColors.surfaceFor(brightness), scheme.surface);
+        expect(AppColors.surfacePressedFor(brightness),
+            scheme.surfaceContainerHighest);
+        expect(AppColors.textPrimaryFor(brightness), scheme.onSurface);
+        expect(AppColors.textSecondaryFor(brightness), scheme.onSurfaceVariant);
+        expect(AppColors.outlineFor(brightness), scheme.outline);
+        expect(AppColors.inversePrimaryFor(brightness), scheme.inversePrimary);
+        expect(AppColors.scrimFor(brightness), scheme.scrim);
+      }
+      expect(AppColors.accent, AppColors.lightScheme.primary);
+      expect(AppColors.accentDark, AppColors.darkScheme.primary);
+      expect(AppColors.primary, AppColors.lightScheme.primary);
+      expect(AppColors.primaryDark, AppColors.darkScheme.primary);
+      expect(AppColors.textOnPrimaryLight, AppColors.lightScheme.onPrimary);
+      expect(AppColors.textOnPrimaryDark, AppColors.darkScheme.onPrimary);
+      expect(AppColors.surfacePressedLight,
+          AppColors.lightScheme.surfaceContainerHighest);
+      expect(AppColors.surfacePressedDark,
+          AppColors.darkScheme.surfaceContainerHighest);
+    });
+
     test('light and dark define distinct, non-inverted surfaces', () {
       expect(AppColors.backgroundLight, isNot(AppColors.backgroundDark));
       final groupedLight = AppColors.surfaceGroupedFor(Brightness.light);

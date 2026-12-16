@@ -1066,5 +1066,96 @@ void main() {
       'settings-large-text',
       textScale: 1.3,
     );
+    await capture(
+      tester,
+      NexaBottomNav(
+        currentIndex: 2,
+        onTap: (_) {},
+        items: NexaBottomNavItems.primary,
+      ),
+      'navigation-large-text',
+      textScale: 1.8,
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-large-text',
+      textScale: 1.3,
+    );
+  });
+
+  testWidgets('render 320 dp phones and high contrast screens', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const narrow = Size(320, 720);
+    await capture(
+      tester,
+      HomeScreen(session: session(), api: api(), onNavigate: (_) {}),
+      'home-320',
+      size: narrow,
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-320',
+      size: narrow,
+    );
+    await capture(
+      tester,
+      TrashScreen(api: api()),
+      'trash-320',
+      size: narrow,
+    );
+    await capture(
+      tester,
+      const TransfersScreen(),
+      'transfers-320',
+      size: narrow,
+    );
+    await capture(
+      tester,
+      SyncCenterScreen(api: api()),
+      'sync-center-320',
+      size: narrow,
+    );
+    await capture(
+      tester,
+      SettingsScreen(
+        session: session(),
+        api: api(),
+        updateController: await updateController(),
+        onLogout: () {},
+        onOpenSync: () {},
+        onOpenTransfers: () {},
+        onOpenNotifications: () {},
+      ),
+      'settings-320',
+      size: narrow,
+    );
+    await capture(
+      tester,
+      LoginScreen(session: session()),
+      'login-320',
+      size: narrow,
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-high-contrast',
+      highContrast: true,
+    );
+    await capture(
+      tester,
+      SettingsScreen(
+        session: session(),
+        api: api(),
+        updateController: await updateController(),
+        onLogout: () {},
+        onOpenSync: () {},
+        onOpenTransfers: () {},
+        onOpenNotifications: () {},
+      ),
+      'settings-high-contrast',
+      highContrast: true,
+    );
   });
 }

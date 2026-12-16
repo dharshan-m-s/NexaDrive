@@ -339,7 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyle.bodyMedium.copyWith(
                             color: scheme.onPrimaryContainer.withValues(
-                              alpha: 0.78,
+                              alpha: 0.86,
                             ),
                           ),
                         ),
@@ -351,7 +351,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: scheme.onPrimaryContainer.withValues(
-                              alpha: 0.10,
+                              alpha: 0.12,
                             ),
                             borderRadius: BorderRadius.circular(999),
                           ),
