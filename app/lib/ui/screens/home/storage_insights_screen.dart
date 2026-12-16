@@ -64,18 +64,12 @@ class _StorageInsightsScreenState extends State<StorageInsightsScreen> {
     return NexaPage(
       title: 'Storage insights',
       subtitle: 'A live statistical view of your private cloud',
-      leading: IconButton(
-        tooltip: 'Back',
-        onPressed: () => Navigator.of(context).maybePop(),
-        icon: const Icon(Icons.arrow_back_rounded),
-      ),
-      headerAction: IconButton(
+      leading: const NexaBackButton(),
+      headerAction: NexaHeaderIconButton(
         tooltip: 'Refresh storage statistics',
         onPressed: _loading ? null : load,
-        icon: Icon(
-          Icons.refresh_rounded,
-          color: Theme.of(context).colorScheme.primary,
-        ),
+        icon: Icons.refresh_rounded,
+        foreground: Theme.of(context).colorScheme.primary,
       ),
       scrollable: true,
       body: _loading

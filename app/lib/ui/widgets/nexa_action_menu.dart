@@ -188,7 +188,19 @@ class NexaActionMenuButton<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final hasEntries = groups.any((group) => group.isNotEmpty);
+    // Header overflow buttons share the tonal circular shape used by back and
+    // refresh actions. A caller can still pass its own [style].
+    final resolvedStyle = style ??
+        IconButton.styleFrom(
+          backgroundColor: scheme.surfaceContainerHigh,
+          foregroundColor: scheme.onSurface,
+          disabledBackgroundColor: scheme.surfaceContainerLow,
+          disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.38),
+          minimumSize: const Size(AppDimens.touchTarget, AppDimens.touchTarget),
+          shape: const CircleBorder(),
+        );
     return Builder(
       builder: (anchorContext) => IconButton(
         key: buttonKey,
@@ -205,7 +217,7 @@ class NexaActionMenuButton<T> extends StatelessWidget {
                 if (selected != null) onSelected(selected);
               }
             : null,
-        style: style,
+        style: resolvedStyle,
         padding: padding,
         icon: Icon(icon, size: iconSize),
       ),

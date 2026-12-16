@@ -294,10 +294,13 @@ class NexaBackButton extends StatelessWidget {
       tooltip: MaterialLocalizations.of(context).backButtonTooltip,
       onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
       icon: Icon(icon, color: scheme.onSurface),
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(
-        minWidth: AppDimens.touchTarget,
-        minHeight: AppDimens.touchTarget,
+      style: IconButton.styleFrom(
+        backgroundColor: scheme.surfaceContainerHigh,
+        foregroundColor: scheme.onSurface,
+        iconSize: AppDimens.iconMedium,
+        minimumSize: const Size(AppDimens.touchTarget, AppDimens.touchTarget),
+        padding: EdgeInsets.zero,
+        shape: const CircleBorder(),
       ),
     );
   }
@@ -402,6 +405,43 @@ class NexaSegmentedControl<T> extends StatelessWidget {
         ),
       ),
       showSelectedIcon: false,
+    );
+  }
+}
+
+/// A header action button in the NexaDrive masthead style: a quiet circular
+/// `surfaceContainerHigh` tonal button. Every page header uses this shape so
+/// refresh, select and menu actions read as one family beside the back button.
+class NexaHeaderIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final Color? foreground;
+
+  const NexaHeaderIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    this.onPressed,
+    this.foreground,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: AppDimens.iconMedium),
+      style: IconButton.styleFrom(
+        backgroundColor: scheme.surfaceContainerHigh,
+        foregroundColor: foreground ?? scheme.onSurface,
+        disabledBackgroundColor: scheme.surfaceContainerLow,
+        disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.38),
+        minimumSize: const Size(AppDimens.touchTarget, AppDimens.touchTarget),
+        padding: EdgeInsets.zero,
+        shape: const CircleBorder(),
+      ),
     );
   }
 }

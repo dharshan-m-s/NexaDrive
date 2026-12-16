@@ -102,10 +102,10 @@ class _TextViewerScreenState extends State<TextViewerScreen> {
           leading: const NexaBackButton(),
           headerAction: _text == null
               ? null
-              : IconButton(
+              : NexaHeaderIconButton(
                   tooltip: 'Copy all text',
                   onPressed: _copyText,
-                  icon: const Icon(Icons.copy_all_outlined),
+                  icon: Icons.copy_all_outlined,
                 ),
           body: switch ((_text, _error)) {
             (null, null) => const NexaLoadingBlock(),

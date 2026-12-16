@@ -214,27 +214,27 @@ class _TransfersScreenState extends State<TransfersScreen> {
               ? Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(
+                    NexaHeaderIconButton(
                       tooltip: _selected.length == items.length
                           ? 'Deselect all'
                           : 'Select all',
                       onPressed:
                           items.isEmpty ? null : () => _toggleSelectAll(items),
-                      icon: Icon(
-                        _selected.length == items.length && items.isNotEmpty
-                            ? Icons.deselect_rounded
-                            : Icons.select_all_rounded,
-                      ),
+                      icon: _selected.length == items.length && items.isNotEmpty
+                          ? Icons.deselect_rounded
+                          : Icons.select_all_rounded,
                     ),
-                    IconButton(
+                    const SizedBox(width: AppDimens.space4),
+                    NexaHeaderIconButton(
                       tooltip: 'Delete selected',
                       onPressed: _selected.isEmpty ? null : _deleteSelected,
-                      icon: const Icon(Icons.delete_outline_rounded),
+                      icon: Icons.delete_outline_rounded,
                     ),
-                    IconButton(
+                    const SizedBox(width: AppDimens.space4),
+                    NexaHeaderIconButton(
                       tooltip: 'Cancel selection',
                       onPressed: _exitSelection,
-                      icon: const Icon(Icons.close_rounded),
+                      icon: Icons.close_rounded,
                     ),
                   ],
                 )
@@ -245,23 +245,24 @@ class _TransfersScreenState extends State<TransfersScreen> {
                         item.state == UploadState.uploading ||
                         item.state == UploadState.queued ||
                         item.state == UploadState.retrying))
-                      IconButton(
+                      NexaHeaderIconButton(
                         tooltip: 'Pause all',
                         onPressed: _pauseAll,
-                        icon: const Icon(Icons.pause_circle_outline_rounded),
+                        icon: Icons.pause_circle_outline_rounded,
                       )
                     else if (items.any(
                         (UploadItem item) => item.state == UploadState.paused))
-                      IconButton(
+                      NexaHeaderIconButton(
                         tooltip: 'Resume all',
                         onPressed: _resumeAll,
-                        icon: const Icon(Icons.play_circle_outline_rounded),
+                        icon: Icons.play_circle_outline_rounded,
                       ),
-                    IconButton(
+                    NexaHeaderIconButton(
                       tooltip: 'Select transfers',
                       onPressed: items.isEmpty ? null : _enterSelection,
-                      icon: const Icon(Icons.checklist_rounded),
+                      icon: Icons.checklist_rounded,
                     ),
+                    const SizedBox(width: AppDimens.space4),
                     NexaActionMenuButton<String>(
                       tooltip: 'Queue actions',
                       sheetTitle: 'Transfers',

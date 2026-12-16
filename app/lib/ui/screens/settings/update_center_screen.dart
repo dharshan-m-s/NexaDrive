@@ -9,6 +9,7 @@ import '../../../core/design/app_motion.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../update/app_platform.dart';
 import '../../../update/update_controller.dart';
+import '../../widgets/nexa_button.dart';
 import '../../widgets/nexa_page.dart';
 import '../../widgets/nexa_surface.dart';
 
@@ -53,6 +54,7 @@ class _UpdateCenterScreenState extends State<UpdateCenterScreen> {
         return NexaPage(
           title: 'Update center',
           subtitle: _subtitleText(controller, status),
+          leading: const NexaBackButton(),
           scrollable: true,
           body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -447,10 +447,10 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
           title: 'Sync center',
           subtitle: _loading ? null : status.summary,
           leading: const NexaBackButton(),
-          headerAction: IconButton(
+          headerAction: NexaHeaderIconButton(
             tooltip: 'Refresh',
             onPressed: _loading ? null : _init,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: Icons.refresh_rounded,
           ),
           padding: const EdgeInsets.fromLTRB(
             AppDimens.pageMargin,

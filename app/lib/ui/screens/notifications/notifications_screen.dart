@@ -135,10 +135,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   ? 'Inbox unavailable'
                   : Format.count(_items.length, 'notification'),
           leading: const NexaBackButton(),
-          headerAction: IconButton(
+          headerAction: NexaHeaderIconButton(
             tooltip: 'Mark all as read',
             onPressed: unread == 0 || _loading ? null : _markAllRead,
-            icon: const Icon(Icons.done_all_rounded),
+            icon: Icons.done_all_rounded,
           ),
           padding: const EdgeInsets.fromLTRB(
             AppDimens.pageMargin,

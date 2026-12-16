@@ -4,12 +4,14 @@ import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_expressive.dart';
 
-/// The dashboard hero: one neutral tonal card that states how much space the
-/// account uses, how full it is and where to look next.
+/// The dashboard hero: one confident, full-colour card that states how much
+/// space the account uses, how full it is and where to look next.
 ///
-/// The card uses a neutral surface, not a large green fill. Green is kept for
-/// the usage bar, the ornament and the small Insights pill so the data stays
-/// prominent while colour means something.
+/// In light appearance the card is filled with the cobalt primary; in dark
+/// appearance it uses the deep cobalt container, so the surface stays a calm
+/// dark blue instead of a bright slab. All content inside resolves from the
+/// matching `on*` role, so contrast holds in both appearances and in
+/// high-contrast mode without screen-level colours.
 class NexaHero extends StatelessWidget {
   final String label;
   final String value;
@@ -39,16 +41,19 @@ class NexaHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final used = fraction.clamp(0.0, 1.0).toDouble();
-    final onHero = scheme.onSurface;
-    final muted = scheme.onSurfaceVariant;
+    final background = dark ? scheme.primaryContainer : scheme.primary;
+    final onHero = dark ? scheme.onPrimaryContainer : scheme.onPrimary;
+    final muted = onHero.withValues(alpha: 0.84);
+    final quiet = onHero.withValues(alpha: 0.72);
 
     return Semantics(
       button: onTap != null,
       label: '$label, $value${unit == null ? '' : ' $unit'} used',
       hint: onTap == null ? null : 'Opens storage insights',
       child: Material(
-        color: scheme.surfaceContainer,
+        color: background,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         clipBehavior: Clip.antiAlias,
@@ -57,21 +62,23 @@ class NexaHero extends StatelessWidget {
         ),
         child: InkWell(
           onTap: onTap,
+          splashColor: onHero.withValues(alpha: 0.16),
+          highlightColor: onHero.withValues(alpha: 0.08),
           child: Stack(
             children: [
-              // A big scalloped ornament clipped by the card, as in the
-              // reference. It is decorative and excluded from semantics.
+              // A large tonal shape clipped by the card. It is decorative and
+              // excluded from semantics.
               Positioned(
-                right: -70,
-                top: -86,
+                right: -72,
+                top: -88,
                 child: ExcludeSemantics(
                   child: IgnorePointer(
                     child: Opacity(
-                      opacity: 0.12,
+                      opacity: 0.10,
                       child: NexaStateShape(
                         active: true,
-                        color: scheme.primary,
-                        size: 220,
+                        color: onHero,
+                        size: 224,
                         sides: 12,
                         child: const SizedBox.shrink(),
                       ),
@@ -89,11 +96,11 @@ class NexaHero extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            label,
+                            label.toUpperCase(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyle.expressiveCaption.copyWith(
-                              color: onHero,
+                              color: muted,
                             ),
                           ),
                         ),
@@ -104,7 +111,7 @@ class NexaHero extends StatelessWidget {
                               vertical: AppDimens.space4,
                             ),
                             decoration: BoxDecoration(
-                              color: scheme.primaryContainer,
+                              color: onHero,
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Row(
@@ -113,14 +120,14 @@ class NexaHero extends StatelessWidget {
                                 Text(
                                   actionLabel,
                                   style: AppTextStyle.chipLabel.copyWith(
-                                    color: scheme.onPrimaryContainer,
+                                    color: background,
                                   ),
                                 ),
                                 const SizedBox(width: AppDimens.space4),
                                 Icon(
                                   Icons.arrow_outward_rounded,
                                   size: AppDimens.iconSmall,
-                                  color: scheme.onPrimaryContainer,
+                                  color: background,
                                 ),
                               ],
                             ),
@@ -174,8 +181,8 @@ class NexaHero extends StatelessWidget {
                     const SizedBox(height: AppDimens.space16),
                     _SegmentedUsageBar(
                       fraction: used,
-                      color: scheme.primary,
-                      track: scheme.surfaceContainerHighest,
+                      color: onHero,
+                      track: onHero.withValues(alpha: 0.22),
                     ),
                     const SizedBox(height: AppDimens.space10),
                     Text(
@@ -183,7 +190,7 @@ class NexaHero extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.bodySmall.copyWith(
-                        color: muted,
+                        color: quiet,
                       ),
                     ),
                   ],

@@ -52,15 +52,11 @@ class _UsersScreenState extends State<UsersScreen> {
         return NexaPage(
           title: 'Users',
           subtitle: 'Manage accounts and access',
-          headerAction: NexaSurface(
-            level: NexaSurfaceLevel.floating,
-            radius: AppDimens.radiusPill,
-            padding: const EdgeInsets.all(AppDimens.space2),
-            child: IconButton(
-              tooltip: 'Add user',
-              onPressed: () => _showCreateSheet(context),
-              icon: const Icon(Icons.person_add_alt_rounded),
-            ),
+          leading: const NexaBackButton(),
+          headerAction: NexaHeaderIconButton(
+            tooltip: 'Add user',
+            onPressed: () => _showCreateSheet(context),
+            icon: Icons.person_add_alt_rounded,
           ),
           body: switch (c.loadState) {
             UsersLoadState.loading => _buildLoading(),

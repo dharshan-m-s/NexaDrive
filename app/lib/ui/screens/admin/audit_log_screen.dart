@@ -52,15 +52,10 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
               ? null
               : '${_entries.length} event${_entries.length == 1 ? '' : 's'}',
           leading: const NexaBackButton(),
-          headerAction: NexaSurface(
-            level: NexaSurfaceLevel.floating,
-            radius: AppDimens.radiusPill,
-            padding: EdgeInsets.zero,
-            child: IconButton(
-              tooltip: 'Refresh audit log',
-              onPressed: _loading ? null : load,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
+          headerAction: NexaHeaderIconButton(
+            tooltip: 'Refresh audit log',
+            onPressed: _loading ? null : load,
+            icon: Icons.refresh_rounded,
           ),
           scrollable: true,
           padding: const EdgeInsets.fromLTRB(

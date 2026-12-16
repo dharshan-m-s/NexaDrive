@@ -117,10 +117,10 @@ class _StorageCacheScreenState extends State<StorageCacheScreen> {
               ? 'Measuring application storage'
               : '${usage.totalHuman} used by the app',
           leading: const NexaBackButton(),
-          headerAction: IconButton(
+          headerAction: NexaHeaderIconButton(
             tooltip: 'Refresh usage',
             onPressed: _busy ? null : _load,
-            icon: const Icon(Icons.refresh_rounded),
+            icon: Icons.refresh_rounded,
           ),
           padding: const EdgeInsets.fromLTRB(
             AppDimens.pageMargin,

@@ -136,14 +136,14 @@ class _SharedBrowseScreenState extends State<SharedBrowseScreen> {
           leading: const NexaBackButton(),
           headerAction: path.isEmpty
               ? null
-              : IconButton(
+              : NexaHeaderIconButton(
                   tooltip: 'Up one level',
                   onPressed: () {
                     final index = path.lastIndexOf('/');
                     final parent = index < 0 ? '' : path.substring(0, index);
                     load(parent);
                   },
-                  icon: const Icon(Icons.arrow_upward_rounded),
+                  icon: Icons.arrow_upward_rounded,
                 ),
           padding: const EdgeInsets.fromLTRB(
             AppDimens.pageMargin,

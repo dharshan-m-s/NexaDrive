@@ -234,10 +234,11 @@ class _HomeScreenState extends State<HomeScreen> {
       subtitle: 'Your private cloud, at a glance',
       bottomSafeArea: false,
       scrollable: true,
-      headerAction: IconButton(
+      headerAction: NexaHeaderIconButton(
         tooltip: 'Refresh overview',
         onPressed: _loading ? null : load,
-        icon: Icon(Icons.refresh_rounded, color: colorScheme.primary),
+        icon: Icons.refresh_rounded,
+        foreground: colorScheme.primary,
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -729,8 +730,7 @@ class _PhotoStrip extends StatelessWidget {
                 width: AppDimens.photoStripTile,
                 child: Material(
                   color: scheme.surfaceContainerLow,
-                  borderRadius:
-                      BorderRadius.circular(AppDimens.radiusExtraSmall),
+                  borderRadius: BorderRadius.circular(AppShape.control),
                   clipBehavior: Clip.antiAlias,
                   child: InkWell(
                     onTap: () => FileOpener.open(

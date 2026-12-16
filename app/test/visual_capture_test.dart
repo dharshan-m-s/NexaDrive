@@ -43,6 +43,8 @@ import 'package:nexadrive/ui/screens/files/file_properties_sheet.dart';
 import 'package:nexadrive/ui/screens/shared/shared_browse_screen.dart';
 import 'package:nexadrive/ui/screens/settings/update_center_screen.dart';
 import 'package:nexadrive/ui/widgets/folder_picker.dart';
+import 'package:nexadrive/ui/shell/navigation.dart';
+import 'package:nexadrive/ui/widgets/nexa_bottom_nav.dart';
 
 import 'support/real_fonts.dart';
 
@@ -952,6 +954,55 @@ void main() {
       UsersScreen(api: api()),
       'admin-users-dark',
       dark: true,
+    );
+  });
+
+  testWidgets('render navigation chrome', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await capture(
+      tester,
+      Builder(
+        builder: (context) => Row(
+          children: [
+            SideNavigation(
+              index: 1,
+              onSelected: (_) {},
+              onSync: () {},
+              onTransfers: () {},
+              onNotifications: () {},
+            ),
+            Expanded(
+              child: ColoredBox(
+                color: Theme.of(context).colorScheme.surface,
+              ),
+            ),
+          ],
+        ),
+      ),
+      'navigation-desktop',
+      size: const Size(1280, 800),
+    );
+    await capture(
+      tester,
+      Builder(
+        builder: (context) => Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: Theme.of(context).colorScheme.surface),
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: 24,
+              child: NexaBottomNav(
+                currentIndex: 1,
+                onTap: (_) {},
+                items: NexaBottomNavItems.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+      'navigation-phone',
     );
   });
 

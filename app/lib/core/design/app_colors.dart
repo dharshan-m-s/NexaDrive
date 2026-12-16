@@ -1,40 +1,41 @@
 import 'package:flutter/material.dart';
 
-/// NexaDrive colour system — neutral editorial Material 3.
+/// NexaDrive colour system — warm paper and deep cobalt Material 3.
 ///
-/// The base ladder is neutral with a faint warm cast, so content hierarchy
-/// reads from tone alone. Green is a brand accent: primary actions, sync and
-/// success states, meaningful selection. It is never the default surface.
+/// The base ladder is a warm sand/ivory neutral, so content hierarchy reads
+/// from tone alone. Cobalt is the brand accent: primary actions, navigation
+/// selection, hero surfaces and meaningful states. It is never the default
+/// page surface. Amber remains a quiet tertiary attention tone.
 ///
 /// The app keeps Material's role vocabulary (`primary`, `surfaceContainer*`,
 /// `onSurfaceVariant`, `outlineVariant`, and so on). Screens never own raw
 /// colours: they resolve roles here or through [Theme.of].
 abstract final class AppColors {
-  /// The brand seed. Forest green, used for state, never for decoration.
-  static const Color seed = Color(0xFF1B5E3B);
+  /// The brand seed. Deep cobalt, used for state and identity.
+  static const Color seed = Color(0xFF2546B8);
 
   // ------------------------------------------------------ neutral foundation
   // Each step is clearly separable, so the hierarchy reads without a border.
-  static const Color canvasLight = Color(0xFFFBFBF8);
-  static const Color canvasSecondaryLight = Color(0xFFF1F1EC);
-  static const Color inkLight = Color(0xFF1A1C18);
-  static const Color inkMutedLight = Color(0xFF5C6058);
-  static const Color separatorLight = Color(0xFFDCDDD5);
-  static const Color selectionLight = Color(0xFFBCEBC9);
-  static const Color forestLight = Color(0xFF1B5E3B);
-  static const Color forestDeepLight = Color(0xFF00391F);
-  static const Color forestSoftLight = Color(0xFF7FCD9B);
+  static const Color canvasLight = Color(0xFFFAF7F2);
+  static const Color canvasSecondaryLight = Color(0xFFF0ECE3);
+  static const Color inkLight = Color(0xFF1A1917);
+  static const Color inkMutedLight = Color(0xFF5F5A52);
+  static const Color separatorLight = Color(0xFFD9D2C5);
+  static const Color selectionLight = Color(0xFFDDE4FF);
+  static const Color forestLight = Color(0xFF2546B8);
+  static const Color forestDeepLight = Color(0xFF0B1C55);
+  static const Color forestSoftLight = Color(0xFF8FA8FF);
 
   /// Dark uses a graphite ladder, not an inverted ivory one.
-  static const Color canvasDark = Color(0xFF121412);
-  static const Color canvasSecondaryDark = Color(0xFF1C1F1B);
-  static const Color inkDark = Color(0xFFE6E8E1);
-  static const Color inkMutedDark = Color(0xFFA9AEA3);
-  static const Color separatorDark = Color(0xFF3A3D36);
-  static const Color selectionDark = Color(0xFF0B5130);
-  static const Color forestDark = Color(0xFF8FD5A5);
-  static const Color forestDeepDark = Color(0xFFB6F0C8);
-  static const Color forestSoftDark = Color(0xFF5E9C74);
+  static const Color canvasDark = Color(0xFF111318);
+  static const Color canvasSecondaryDark = Color(0xFF1B1E26);
+  static const Color inkDark = Color(0xFFECE9E3);
+  static const Color inkMutedDark = Color(0xFFAEB3BF);
+  static const Color separatorDark = Color(0xFF3A4152);
+  static const Color selectionDark = Color(0xFF27408F);
+  static const Color forestDark = Color(0xFFB4C8FF);
+  static const Color forestDeepDark = Color(0xFFDDE4FF);
+  static const Color forestSoftDark = Color(0xFF4F6FD6);
 
   static final ColorScheme lightScheme = ColorScheme.fromSeed(
     seedColor: seed,
@@ -44,34 +45,34 @@ abstract final class AppColors {
     onPrimary: Colors.white,
     primaryContainer: selectionLight,
     onPrimaryContainer: forestDeepLight,
-    secondary: const Color(0xFF4F6354),
+    secondary: const Color(0xFF5A5C6B),
     onSecondary: Colors.white,
-    secondaryContainer: const Color(0xFFE7EAE2),
-    onSecondaryContainer: const Color(0xFF1A1D18),
-    tertiary: const Color(0xFF7A5900),
+    secondaryContainer: const Color(0xFFE7E4EF),
+    onSecondaryContainer: const Color(0xFF1D1C24),
+    tertiary: const Color(0xFF8A5A00),
     onTertiary: Colors.white,
-    tertiaryContainer: const Color(0xFFFFE0A6),
-    onTertiaryContainer: const Color(0xFF271A00),
+    tertiaryContainer: const Color(0xFFFFE0B0),
+    onTertiaryContainer: const Color(0xFF3F2600),
     surface: canvasLight,
     surfaceTint: Colors.transparent,
     onSurface: inkLight,
     onSurfaceVariant: inkMutedLight,
     surfaceContainerLowest: const Color(0xFFFFFFFF),
-    surfaceContainerLow: const Color(0xFFF3F3EE),
-    surfaceContainer: const Color(0xFFEDEDE7),
-    surfaceContainerHigh: const Color(0xFFE7E7E0),
-    surfaceContainerHighest: const Color(0xFFE1E1DA),
-    outline: const Color(0xFF767A70),
+    surfaceContainerLow: const Color(0xFFF3EFE7),
+    surfaceContainer: const Color(0xFFECE7DD),
+    surfaceContainerHigh: const Color(0xFFE4DED2),
+    surfaceContainerHighest: const Color(0xFFDBD4C6),
+    outline: const Color(0xFF7A7568),
     outlineVariant: separatorLight,
     error: const Color(0xFFB3261E),
     onError: Colors.white,
     errorContainer: const Color(0xFFF9DEDC),
     onErrorContainer: const Color(0xFF410E0B),
-    inverseSurface: const Color(0xFF2F312C),
-    onInverseSurface: const Color(0xFFF3F3EE),
+    inverseSurface: const Color(0xFF262A33),
+    onInverseSurface: const Color(0xFFF3EFE7),
     inversePrimary: forestSoftLight,
-    shadow: const Color(0x241A1C18),
-    scrim: const Color(0x66121412),
+    shadow: const Color(0x241A1917),
+    scrim: const Color(0x66111318),
   );
 
   static final ColorScheme darkScheme = ColorScheme.fromSeed(
@@ -79,33 +80,33 @@ abstract final class AppColors {
     brightness: Brightness.dark,
   ).copyWith(
     primary: forestDark,
-    onPrimary: const Color(0xFF00391F),
+    onPrimary: const Color(0xFF0B1C55),
     primaryContainer: selectionDark,
     onPrimaryContainer: forestDeepDark,
-    secondary: const Color(0xFFB7CCB9),
-    onSecondary: const Color(0xFF223528),
-    secondaryContainer: const Color(0xFF2E4234),
-    onSecondaryContainer: const Color(0xFFD3E8D5),
-    tertiary: const Color(0xFFEBC26C),
-    onTertiary: const Color(0xFF402D00),
-    tertiaryContainer: const Color(0xFF5C4200),
-    onTertiaryContainer: const Color(0xFFFFE1A4),
+    secondary: const Color(0xFFC3C5D0),
+    onSecondary: const Color(0xFF2B2D38),
+    secondaryContainer: const Color(0xFF343641),
+    onSecondaryContainer: const Color(0xFFE3E1EC),
+    tertiary: const Color(0xFFE8C17A),
+    onTertiary: const Color(0xFF3F2600),
+    tertiaryContainer: const Color(0xFF5A3D00),
+    onTertiaryContainer: const Color(0xFFFFE0B0),
     surface: canvasDark,
     surfaceTint: Colors.transparent,
     onSurface: inkDark,
     onSurfaceVariant: inkMutedDark,
-    surfaceContainerLowest: const Color(0xFF0C0E0C),
-    surfaceContainerLow: const Color(0xFF1A1C19),
-    surfaceContainer: const Color(0xFF1F221E),
-    surfaceContainerHigh: const Color(0xFF282B27),
-    surfaceContainerHighest: const Color(0xFF33362F),
-    outline: const Color(0xFF8C9187),
+    surfaceContainerLowest: const Color(0xFF0B0D12),
+    surfaceContainerLow: const Color(0xFF171A21),
+    surfaceContainer: const Color(0xFF1D212A),
+    surfaceContainerHigh: const Color(0xFF252A35),
+    surfaceContainerHighest: const Color(0xFF303748),
+    outline: const Color(0xFF8F96A8),
     outlineVariant: separatorDark,
     error: const Color(0xFFFFB4AB),
     onError: const Color(0xFF690005),
     errorContainer: const Color(0xFF93000A),
     onErrorContainer: const Color(0xFFFFDAD6),
-    inverseSurface: const Color(0xFFE6E8E1),
+    inverseSurface: const Color(0xFFECE9E3),
     onInverseSurface: canvasDark,
     inversePrimary: forestLight,
     shadow: const Color(0x66000000),
@@ -120,18 +121,18 @@ abstract final class AppColors {
   static ColorScheme highContrast(Brightness brightness) {
     if (brightness == Brightness.dark) {
       return darkScheme.copyWith(
-        surface: const Color(0xFF080A08),
-        surfaceContainerLowest: const Color(0xFF050706),
-        surfaceContainerLow: const Color(0xFF141613),
-        surfaceContainer: const Color(0xFF1B1E1A),
-        surfaceContainerHigh: const Color(0xFF232622),
-        surfaceContainerHighest: const Color(0xFF2E312C),
+        surface: const Color(0xFF07080B),
+        surfaceContainerLowest: const Color(0xFF050608),
+        surfaceContainerLow: const Color(0xFF14171E),
+        surfaceContainer: const Color(0xFF1A1F29),
+        surfaceContainerHigh: const Color(0xFF222834),
+        surfaceContainerHighest: const Color(0xFF2D3444),
         onSurface: Colors.white,
-        onSurfaceVariant: const Color(0xFFE6E8E1),
-        outline: const Color(0xFFE6E8E1),
-        outlineVariant: const Color(0xFF9AA093),
+        onSurfaceVariant: const Color(0xFFE6E6E0),
+        outline: const Color(0xFFE6E6E0),
+        outlineVariant: const Color(0xFFA0A6B5),
         primary: forestDeepDark,
-        onPrimary: const Color(0xFF050A06),
+        onPrimary: const Color(0xFF050A1A),
         primaryContainer: selectionDark,
         onPrimaryContainer: Colors.white,
         error: const Color(0xFFFFB4AB),
@@ -141,13 +142,13 @@ abstract final class AppColors {
       surface: const Color(0xFFFFFFFF),
       surfaceContainerLowest: Colors.white,
       surfaceContainerLow: canvasSecondaryLight,
-      surfaceContainer: const Color(0xFFE7E7E0),
+      surfaceContainer: const Color(0xFFE6DFD2),
       surfaceContainerHigh: canvasSecondaryLight,
-      surfaceContainerHighest: const Color(0xFFE1E1DA),
-      onSurface: const Color(0xFF101210),
-      onSurfaceVariant: const Color(0xFF33362F),
-      outline: const Color(0xFF3A3D36),
-      outlineVariant: const Color(0xFF767A70),
+      surfaceContainerHighest: const Color(0xFFDBD4C6),
+      onSurface: const Color(0xFF0E0E0D),
+      onSurfaceVariant: const Color(0xFF33322E),
+      outline: const Color(0xFF3A4152),
+      outlineVariant: const Color(0xFF7A7568),
       primary: forestDeepLight,
       onPrimary: Colors.white,
       primaryContainer: selectionLight,
@@ -157,7 +158,8 @@ abstract final class AppColors {
   }
 
   // --------------------------------------------------------------- primary
-  /// Compatibility aliases. [scheme] remains authoritative at runtime.
+  /// Legacy alias names kept for source compatibility. The values are the
+  /// cobalt accent, not green; [scheme] remains authoritative at runtime.
   static const Color accent = forestLight;
   static const Color accentDark = forestSoftLight;
   static const Color primary = forestLight;
@@ -206,7 +208,7 @@ abstract final class AppColors {
   static const Color surfaceAltDark = canvasSecondaryDark;
 
   static const Color surfaceElevatedLight = Color(0xFFFFFFFF);
-  static const Color surfaceElevatedDark = Color(0xFF2C2F2A);
+  static const Color surfaceElevatedDark = Color(0xFF252A35);
 
   static const Color surfacePressedLight = Color(0xFFE9E9E2);
   static const Color surfacePressedDark = Color(0xFF3A3D37);
@@ -224,8 +226,8 @@ abstract final class AppColors {
   static const Color textSecondaryLight = inkMutedLight;
   static const Color textSecondaryDark = inkMutedDark;
 
-  static const Color textTertiaryLight = Color(0xFF686C61);
-  static const Color textTertiaryDark = Color(0xFF8F9488);
+  static const Color textTertiaryLight = Color(0xFF6A655B);
+  static const Color textTertiaryDark = Color(0xFF979DAA);
 
   static const Color textOnPrimaryLight = Colors.white;
   static const Color textOnPrimaryDark = Color(0xFF0C2417);
@@ -240,24 +242,24 @@ abstract final class AppColors {
   // ------------------------------------------------------------ status
   /// Status colours stay restrained. Success shares the brand green; error is
   /// a muted brick, warning a deep amber.
-  static const Color successLight = Color(0xFF2E6B44);
-  static const Color successDark = Color(0xFF9CD3AC);
-  static const Color warningLight = Color(0xFF8A6415);
-  static const Color warningDark = Color(0xFFE0BC7C);
+  static const Color successLight = Color(0xFF176B4D);
+  static const Color successDark = Color(0xFF8FD6B8);
+  static const Color warningLight = Color(0xFF8A5A00);
+  static const Color warningDark = Color(0xFFE8C17A);
   static const Color errorLight = Color(0xFFA64235);
   static const Color errorDark = Color(0xFFEDA79C);
   static const Color infoLight = forestLight;
   static const Color infoDark = forestSoftLight;
 
-  static const Color successContainerLight = Color(0xFFE0EEE3);
-  static const Color onSuccessContainerLight = Color(0xFF123A22);
-  static const Color successContainerDark = Color(0xFF27452F);
-  static const Color onSuccessContainerDark = Color(0xFFD3EAD8);
+  static const Color successContainerLight = Color(0xFFD7ECE2);
+  static const Color onSuccessContainerLight = Color(0xFF0C3B2A);
+  static const Color successContainerDark = Color(0xFF1F4A3A);
+  static const Color onSuccessContainerDark = Color(0xFFD7ECE2);
 
-  static const Color warningContainerLight = Color(0xFFF7ECCE);
-  static const Color onWarningContainerLight = Color(0xFF3F2E00);
-  static const Color warningContainerDark = Color(0xFF554226);
-  static const Color onWarningContainerDark = Color(0xFFF7ECCE);
+  static const Color warningContainerLight = Color(0xFFFBEBCB);
+  static const Color onWarningContainerLight = Color(0xFF3F2A00);
+  static const Color warningContainerDark = Color(0xFF57411B);
+  static const Color onWarningContainerDark = Color(0xFFFBEBCB);
 
   static const Color errorContainerLight = Color(0xFFF9E1DC);
   static const Color onErrorContainerLight = Color(0xFF4E150D);
@@ -273,11 +275,11 @@ abstract final class AppColors {
   /// Compatibility surface wrapper paints a solid neutral surface. No optical
   /// glass material is used by the NexaDrive design system.
   static const Color glassSurfaceLight = Color(0xFFFFFFFF);
-  static const Color glassSurfaceDark = Color(0xFF2C2F2A);
+  static const Color glassSurfaceDark = Color(0xFF252A35);
   static const Color glassHighlightLight = Color(0x00000000);
   static const Color glassHighlightDark = Color(0x00000000);
-  static const Color glassBorderLight = Color(0x40E5E5DE);
-  static const Color glassBorderDark = Color(0x403C3F38);
+  static const Color glassBorderLight = Color(0x40E4DED2);
+  static const Color glassBorderDark = Color(0x403A4152);
   static const Color glassSelectionLight = selectionLight;
   static const Color glassSelectionDark = selectionDark;
 
@@ -293,19 +295,19 @@ abstract final class AppColors {
   // ---------------------------------------------------------- analytics
   /// Muted qualitative hues. Brand green leads, then amber, brick and slate.
   static const List<Color> analyticsPaletteLight = [
-    Color(0xFF2E6B44),
-    Color(0xFF8A6A24),
+    Color(0xFF2546B8),
+    Color(0xFF8A5A00),
     Color(0xFFA64235),
-    Color(0xFF4F6A78),
+    Color(0xFF2F7A78),
     Color(0xFF6C7A5E),
     Color(0xFF8A6F80),
   ];
 
   static const List<Color> analyticsPaletteDark = [
-    Color(0xFF9CD3AC),
-    Color(0xFFE0BC7C),
+    Color(0xFFB4C8FF),
+    Color(0xFFE8C17A),
     Color(0xFFEDA79C),
-    Color(0xFF9EBBC7),
+    Color(0xFF97CFCD),
     Color(0xFFB6C4A6),
     Color(0xFFC9AEC1),
   ];
@@ -322,11 +324,11 @@ abstract final class AppColors {
   static const Color filePdfLight = Color(0xFFA64235);
   static const Color filePdfDark = Color(0xFFEDA79C);
   static const Color fileArchiveLight = Color(0xFF8A6A24);
-  static const Color fileArchiveDark = Color(0xFFE0BC7C);
+  static const Color fileArchiveDark = Color(0xFFE8C17A);
   static const Color fileWordLight = Color(0xFF2F5D8A);
   static const Color fileWordDark = Color(0xFFA4C4E4);
-  static const Color fileSheetLight = Color(0xFF2E6B44);
-  static const Color fileSheetDark = Color(0xFF9CD3AC);
+  static const Color fileSheetLight = Color(0xFF176B4D);
+  static const Color fileSheetDark = Color(0xFF8FD6B8);
   static const Color fileSlidesLight = Color(0xFF9A5526);
   static const Color fileSlidesDark = Color(0xFFE7B892);
   static const Color fileTextLight = Color(0xFF6C7065);

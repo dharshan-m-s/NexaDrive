@@ -292,10 +292,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Account hero: a neutral card with a tonal identity mark. The green
-          // container stays reserved for the storage hero and primary actions.
+          // Account hero: a primary-container card with an on-colour identity
+          // mark, echoing the home hero without competing with it.
           Material(
-            color: scheme.surfaceContainerLow,
+            color: scheme.primaryContainer,
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppShape.card),
@@ -306,14 +306,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   NexaStateShape(
                     active: true,
-                    color: scheme.primaryContainer,
+                    color: scheme.onPrimaryContainer,
                     size: AppDimens.iconTileLarge,
                     sides: 12,
                     child: Text(
                       _initial,
                       style: AppTextStyle.expressiveRow.copyWith(
                         fontSize: 20,
-                        color: scheme.onPrimaryContainer,
+                        color: scheme.primaryContainer,
                       ),
                     ),
                   ),
@@ -329,7 +329,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyle.expressiveTitle.copyWith(
                             fontSize: 24,
-                            color: scheme.onSurface,
+                            color: scheme.onPrimaryContainer,
                           ),
                         ),
                         const SizedBox(height: AppDimens.space2),
@@ -338,16 +338,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyle.bodyMedium.copyWith(
-                            color: scheme.onSurfaceVariant,
+                            color: scheme.onPrimaryContainer.withValues(
+                              alpha: 0.78,
+                            ),
                           ),
                         ),
                         const SizedBox(height: AppDimens.space10),
-                        NexaTonalPill(
-                          isAdmin ? 'Administrator' : 'Member',
-                          icon: isAdmin
-                              ? Icons.admin_panel_settings_outlined
-                              : Icons.verified_user_outlined,
-                          tone: isAdmin ? NexaTone.primary : NexaTone.neutral,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDimens.space10,
+                            vertical: AppDimens.space4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.onPrimaryContainer.withValues(
+                              alpha: 0.10,
+                            ),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isAdmin
+                                    ? Icons.admin_panel_settings_outlined
+                                    : Icons.verified_user_outlined,
+                                size: AppDimens.iconSmall,
+                                color: scheme.onPrimaryContainer,
+                              ),
+                              const SizedBox(width: AppDimens.space4),
+                              Text(
+                                isAdmin ? 'Administrator' : 'Member',
+                                style: AppTextStyle.labelSmall.copyWith(
+                                  color: scheme.onPrimaryContainer,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),

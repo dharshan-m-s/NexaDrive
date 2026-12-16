@@ -156,7 +156,7 @@ class _PhotosScreenState extends State<PhotosScreen>
 
   double _gridContentWidth() =>
       (MediaQuery.sizeOf(context).width - AppDimens.pageMargin * 2)
-          .clamp(1.0, double.infinity);
+          .clamp(1.0, AppDimens.contentMaxWidth);
 
   int _renderColumnsFor(double width) {
     if (width <= _densityReferenceWidth) return _gridColumns;
@@ -1232,6 +1232,10 @@ class _PhotosScreenState extends State<PhotosScreen>
     final viewportWidth = MediaQuery.sizeOf(context).width;
     final contentWidth = (viewportWidth - AppDimens.pageMargin * 2)
         .clamp(80.0, AppDimens.contentMaxWidth);
+    // The grid shares the header column: page-margin gutters on a phone, a
+    // centred 1080 dp canvas on a desktop window.
+    final horizontalInset =
+        ((viewportWidth - contentWidth) / 2).clamp(AppDimens.pageMargin, 1e6);
     final columns = _renderColumnsFor(contentWidth);
     final tileWidth =
         (contentWidth - AppDimens.space2 * (columns - 1)) / columns;
@@ -1247,7 +1251,7 @@ class _PhotosScreenState extends State<PhotosScreen>
       );
       slivers.add(
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: AppDimens.space2),
+          padding: EdgeInsets.symmetric(horizontal: horizontalInset),
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
@@ -1452,43 +1456,51 @@ class _MonthHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppDimens.space20,
-        AppDimens.space24,
-        AppDimens.space20,
-        AppDimens.space10,
-      ),
-      child: Row(
-        children: [
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
-            ),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: AppDimens.contentMaxWidth + AppDimens.pageMargin * 2,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.pageMargin,
+            AppDimens.space24,
+            AppDimens.pageMargin,
+            AppDimens.space10,
           ),
-          const SizedBox(width: AppDimens.space10),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.space10,
-                vertical: AppDimens.space4,
-              ),
-              child: Text(
-                Format.count(count, 'item'),
-                style: AppTextStyle.chipLabel.copyWith(
-                  color: scheme.onSecondaryContainer,
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style:
+                      AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
                 ),
               ),
-            ),
+              const SizedBox(width: AppDimens.space10),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: scheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimens.space10,
+                    vertical: AppDimens.space4,
+                  ),
+                  child: Text(
+                    Format.count(count, 'item'),
+                    style: AppTextStyle.chipLabel.copyWith(
+                      color: scheme.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

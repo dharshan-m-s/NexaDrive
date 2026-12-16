@@ -183,11 +183,12 @@ class _SecurityScreenState extends State<SecurityScreen> {
     return NexaPage(
       title: 'Security',
       subtitle: 'Sessions and sign-in devices',
-      headerAction: IconButton(
+      leading: const NexaBackButton(),
+      headerAction: NexaHeaderIconButton(
         tooltip: 'Refresh sessions',
         onPressed:
             _busy || loadState == SessionsLoadState.loading ? null : load,
-        icon: const Icon(Icons.refresh_rounded),
+        icon: Icons.refresh_rounded,
       ),
       body: switch (loadState) {
         SessionsLoadState.loading => const NexaLoadingBlock(),

@@ -378,26 +378,40 @@ class _LoginScreenState extends State<LoginScreen> {
                         SizedBox(
                           width: double.infinity,
                           child: NexaExpressiveCard(
+                            radius: 28,
                             padding: EdgeInsets.symmetric(
-                              horizontal: wide ? AppDimens.space20 : 0,
+                              horizontal:
+                                  wide ? AppDimens.space20 : AppDimens.space12,
                               vertical:
-                                  wide ? AppDimens.space20 : AppDimens.space8,
+                                  wide ? AppDimens.space20 : AppDimens.space16,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _fields(dense: short),
-                                if (error != null) ...[
-                                  const SizedBox(height: AppDimens.space12),
-                                  _ErrorBanner(message: error!),
+                            child: Theme(
+                              // Filled fields sit one tonal step lighter than
+                              // the form card, so each field reads as a clear
+                              // input against the grouped surface.
+                              data: Theme.of(context).copyWith(
+                                inputDecorationTheme: Theme.of(context)
+                                    .inputDecorationTheme
+                                    .copyWith(
+                                      fillColor: scheme.surfaceContainerLowest,
+                                    ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _fields(dense: short),
+                                  if (error != null) ...[
+                                    const SizedBox(height: AppDimens.space12),
+                                    _ErrorBanner(message: error!),
+                                  ],
+                                  SizedBox(
+                                    height: short
+                                        ? AppDimens.space4
+                                        : AppDimens.space16,
+                                  ),
+                                  _submitButton(),
                                 ],
-                                SizedBox(
-                                  height: short
-                                      ? AppDimens.space4
-                                      : AppDimens.space16,
-                                ),
-                                _submitButton(),
-                              ],
+                              ),
                             ),
                           ),
                         ),

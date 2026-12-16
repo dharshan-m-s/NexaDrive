@@ -243,10 +243,13 @@ class _NavItem extends StatelessWidget {
                   AnimatedDefaultTextStyle(
                     duration: AppMotion.resolve(context, AppMotion.fast),
                     curve: AppMotion.curveFor(context, AppMotion.standard),
-                    style: AppTextStyle.navLabel.copyWith(
-                      color: isSelected ? activeColor : inactiveColor,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w500,
+                    style: AppTextStyle.resolve(
+                      context,
+                      AppTextStyle.navLabel.copyWith(
+                        color: isSelected ? activeColor : inactiveColor,
+                        fontWeight:
+                            isSelected ? FontWeight.w600 : FontWeight.w500,
+                      ),
                     ),
                     child: Text(
                       item.label,

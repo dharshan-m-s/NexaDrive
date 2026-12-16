@@ -19,29 +19,20 @@ class _EmptyIllustration extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // The reference empty state is one expressive shape with a quiet tonal
-    // echo behind it — no tilted cards, no decorative rotation.
+    // One confident primary-container shape carries the state. It matches the
+    // active state shape used by the navigation and badges, so empty screens
+    // still read as the same product.
+    final base = size < 52 ? 52.0 : size;
     return ExcludeSemantics(
-      child: SizedBox(
-        width: size + AppDimens.space28,
-        height: size + AppDimens.space28,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            NexaStateShape(
-              active: true,
-              color: scheme.surfaceContainer,
-              size: size + AppDimens.space24,
-              sides: 12,
-              child: const SizedBox.shrink(),
-            ),
-            NexaStateShape(
-              active: true,
-              color: scheme.primaryContainer,
-              size: size,
-              child: Icon(icon, size: size * 0.42, color: accent),
-            ),
-          ],
+      child: NexaStateShape(
+        active: true,
+        color: scheme.primaryContainer,
+        size: base + AppDimens.space12,
+        sides: 12,
+        child: Icon(
+          icon,
+          size: base * 0.46,
+          color: scheme.onPrimaryContainer,
         ),
       ),
     );
@@ -70,7 +61,7 @@ class NexaEmptyState extends StatelessWidget {
     this.secondary,
     this.centered = false,
     this.actionIcon = Icons.add_rounded,
-    this.iconSize = 52,
+    this.iconSize = 64,
   });
 
   @override
