@@ -300,14 +300,12 @@ abstract final class AppColors {
   static Color infoFor(Brightness b) => scheme(b).secondary;
   static Color successContainerFor(Brightness b) =>
       b == Brightness.dark ? successContainerDark : successContainerLight;
-  static Color onSuccessContainerFor(Brightness b) => b == Brightness.dark
-      ? onSuccessContainerDark
-      : onSuccessContainerLight;
+  static Color onSuccessContainerFor(Brightness b) =>
+      b == Brightness.dark ? onSuccessContainerDark : onSuccessContainerLight;
   static Color warningContainerFor(Brightness b) =>
       b == Brightness.dark ? warningContainerDark : warningContainerLight;
-  static Color onWarningContainerFor(Brightness b) => b == Brightness.dark
-      ? onWarningContainerDark
-      : onWarningContainerLight;
+  static Color onWarningContainerFor(Brightness b) =>
+      b == Brightness.dark ? onWarningContainerDark : onWarningContainerLight;
 
   // ---------------------------------------------------------- analytics
   static const List<Color> analyticsPaletteLight = [
@@ -392,8 +390,7 @@ abstract final class AppColors {
   static Color dividerFor(Brightness b) => scheme(b).outlineVariant;
 
   static Color errorContainerFor(Brightness b) => scheme(b).errorContainer;
-  static Color onErrorContainerFor(Brightness b) =>
-      scheme(b).onErrorContainer;
+  static Color onErrorContainerFor(Brightness b) => scheme(b).onErrorContainer;
   static Color infoContainerFor(Brightness b) => scheme(b).secondaryContainer;
   static Color onInfoContainerFor(Brightness b) =>
       scheme(b).onSecondaryContainer;

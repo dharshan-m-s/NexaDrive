@@ -152,8 +152,8 @@ class _NavRowState extends State<_NavRow> with SingleTickerProviderStateMixin {
           builder: (context, _) {
             final selectedPosition =
                 _selection.value.clamp(0.0, (count - 1).toDouble());
-            final left = selectedPosition * itemWidth +
-                (itemWidth - indicatorWidth) / 2;
+            final left =
+                selectedPosition * itemWidth + (itemWidth - indicatorWidth) / 2;
 
             return Stack(
               fit: StackFit.expand,
@@ -235,15 +235,13 @@ class _NavItem extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 AnimatedScale(
-                  scale: motion == Duration.zero
-                      ? 1.0
-                      : (isSelected ? 1.04 : 1.0),
+                  scale:
+                      motion == Duration.zero ? 1.0 : (isSelected ? 1.04 : 1.0),
                   duration: motion,
                   curve: curves,
                   child: AnimatedSwitcher(
                     duration: motion,
-                    switchInCurve:
-                        AppMotion.curveFor(context, AppMotion.enter),
+                    switchInCurve: AppMotion.curveFor(context, AppMotion.enter),
                     switchOutCurve: AppMotion.curveFor(context, AppMotion.exit),
                     transitionBuilder: (child, animation) => FadeTransition(
                       opacity: animation,

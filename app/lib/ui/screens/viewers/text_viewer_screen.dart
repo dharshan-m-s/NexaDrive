@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../../../core/design/app_dimensions.dart';
+import '../../../../core/design/app_motion.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/models/file_entry.dart';
 import '../../../../core/utils/file_kind.dart';
@@ -117,14 +119,72 @@ class TextViewerView extends StatefulWidget {
 class _TextViewerViewState extends State<TextViewerView> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
+  final ScrollController _scroll = ScrollController();
+  final GlobalKey _textKey = GlobalKey();
   bool _searching = false;
   String _query = '';
+  int _matchIndex = 0;
 
   @override
   void dispose() {
     _searchController.dispose();
     _searchFocus.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// Jumps to the active match by measuring the caret position inside the
+  /// rendered text. This works for both wrapped prose and monospaced code
+  /// without splitting the selectable paragraph.
+  void _revealMatch(int index, int count) {
+    if (count <= 0 || index < 0 || index >= count) return;
+    final matches = _currentMatches;
+    if (index >= matches.length) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final ctx = _textKey.currentContext;
+      if (ctx == null) return;
+      RenderEditable? editable;
+      void visit(RenderObject node) {
+        if (editable != null) return;
+        if (node is RenderEditable) {
+          editable = node;
+          return;
+        }
+        node.visitChildren(visit);
+      }
+
+      final root = ctx.findRenderObject();
+      if (root != null) visit(root);
+      final position = _scroll.position;
+      if (editable == null) return;
+      final offset = editable!
+          .getLocalRectForCaret(TextPosition(offset: matches[index].$1))
+          .top;
+      final target = (offset + 8 - position.viewportDimension * 0.3)
+          .clamp(0.0, position.maxScrollExtent)
+          .toDouble();
+      if (AppMotion.reducedMotion(context)) {
+        _scroll.jumpTo(target);
+      } else {
+        _scroll.animateTo(
+          target,
+          duration: AppMotion.normal,
+          curve: AppMotion.standard,
+        );
+      }
+    });
+  }
+
+  List<(int, int)> _currentMatches = const [];
+
+  void _stepMatch(int delta, int total) {
+    if (total <= 0) return;
+    setState(() {
+      _matchIndex = (_matchIndex + delta) % total;
+      if (_matchIndex < 0) _matchIndex += total;
+    });
+    _revealMatch(_matchIndex, total);
   }
 
   Future<void> _copyText() async {
@@ -168,7 +228,8 @@ class _TextViewerViewState extends State<TextViewerView> {
     return matches;
   }
 
-  /// Builds rich spans with every match highlighted in the container role.
+  /// Builds rich spans with every match highlighted in the container role and
+  /// the active match in the stronger tertiary pair.
   TextSpan _highlighted(
     String text,
     List<(int, int)> matches,
@@ -178,16 +239,21 @@ class _TextViewerViewState extends State<TextViewerView> {
     final scheme = Theme.of(context).colorScheme;
     final spans = <InlineSpan>[];
     var cursor = 0;
-    for (final (start, end) in matches) {
+    for (var i = 0; i < matches.length; i++) {
+      final (start, end) = matches[i];
       if (start > cursor) {
         spans.add(TextSpan(text: text.substring(cursor, start)));
       }
+      final current = i == _matchIndex;
       spans.add(
         TextSpan(
           text: text.substring(start, end),
           style: TextStyle(
-            color: scheme.onPrimaryContainer,
-            backgroundColor: scheme.primaryContainer,
+            color: current
+                ? scheme.onTertiaryContainer
+                : scheme.onPrimaryContainer,
+            backgroundColor:
+                current ? scheme.tertiaryContainer : scheme.primaryContainer,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -208,6 +274,12 @@ class _TextViewerViewState extends State<TextViewerView> {
     final text = widget.text;
     final matches =
         text == null ? const <(int, int)>[] : _matches(text, _query);
+    _currentMatches = matches;
+    final activeMatch =
+        matches.isEmpty ? 0 : _matchIndex.clamp(0, matches.length - 1);
+    if (matches.isNotEmpty && activeMatch != _matchIndex) {
+      _matchIndex = activeMatch;
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -268,12 +340,21 @@ class _TextViewerViewState extends State<TextViewerView> {
                                 tooltip: 'Clear search',
                                 onPressed: () {
                                   _searchController.clear();
-                                  setState(() => _query = '');
+                                  setState(() {
+                                    _query = '';
+                                    _matchIndex = 0;
+                                  });
                                 },
                                 icon: const Icon(Icons.close_rounded),
                               ),
-                        onChanged: (value) =>
-                            setState(() => _query = value.trim()),
+                        onChanged: (value) {
+                          setState(() {
+                            _query = value.trim();
+                            _matchIndex = 0;
+                          });
+                          final next = _matches(content, _query);
+                          _revealMatch(0, next.length);
+                        },
                       ),
                     ),
                   Padding(
@@ -290,9 +371,10 @@ class _TextViewerViewState extends State<TextViewerView> {
                             _query.isEmpty
                                 ? '${content.isEmpty ? 0 : '\n'.allMatches(content).length + 1} lines · '
                                     '${content.length} characters'
-                                : '${matches.length} '
-                                    '${matches.length == 1 ? 'match' : 'matches'} '
-                                    'for “$_query”',
+                                : matches.isEmpty
+                                    ? '0 matches for “$_query”'
+                                    : '${activeMatch + 1} of ${matches.length} '
+                                        '${matches.length == 1 ? 'match' : 'matches'}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyle.caption.copyWith(
@@ -302,17 +384,43 @@ class _TextViewerViewState extends State<TextViewerView> {
                             ),
                           ),
                         ),
-                        Icon(
-                          isCode ? Icons.code_rounded : Icons.notes_rounded,
-                          size: AppDimens.iconSmall,
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        if (_query.isNotEmpty) ...[
+                          IconButton(
+                            tooltip: 'Previous match',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: matches.isEmpty
+                                ? null
+                                : () => _stepMatch(-1, matches.length),
+                            icon: const Icon(
+                              Icons.keyboard_arrow_up_rounded,
+                              size: AppDimens.iconMedium,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Next match',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: matches.isEmpty
+                                ? null
+                                : () => _stepMatch(1, matches.length),
+                            icon: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              size: AppDimens.iconMedium,
+                            ),
+                          ),
+                        ] else
+                          Icon(
+                            isCode ? Icons.code_rounded : Icons.notes_rounded,
+                            size: AppDimens.iconSmall,
+                            color: scheme.onSurfaceVariant,
+                          ),
                       ],
                     ),
                   ),
                   Expanded(
                     child: Scrollbar(
+                      controller: _scroll,
                       child: SingleChildScrollView(
+                        controller: _scroll,
                         padding: const EdgeInsets.fromLTRB(
                           AppDimens.space8,
                           AppDimens.space8,
@@ -340,6 +448,7 @@ class _TextViewerViewState extends State<TextViewerView> {
                                           height: 1.62,
                                         ),
                                 ),
+                                key: _textKey,
                                 textScaler: MediaQuery.textScalerOf(context),
                               ),
                             ),

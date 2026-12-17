@@ -163,7 +163,7 @@ class NexaPageContainer extends StatelessWidget {
                         height: AppDimens.touchTarget,
                         decoration: BoxDecoration(
                           color: scheme.primaryContainer,
-                                                    borderRadius: BorderRadius.circular(AppShape.control),
+                          borderRadius: BorderRadius.circular(AppShape.control),
                         ),
                         child: Icon(
                           _pageIcon(title!),

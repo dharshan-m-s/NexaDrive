@@ -15,12 +15,20 @@ import '../../../services/download_service.dart';
 import '../../widgets/nexa_components.dart';
 import '../../widgets/nexa_video_transport.dart';
 
-/// Immersive video player with floating, tonal controls.
+/// Immersive video player with a Material 3 Expressive transport.
 ///
 /// Streams the clip from the server with the session's auth headers, so
 /// seeking works through the server's byte-range support (no full download
 /// before the first frame) and memory stays flat for long videos. Platforms
 /// without a media backend fall back to an honest download flow.
+///
+/// Interaction model:
+/// * tap the frame to reveal or hide the controls;
+/// * double-tap the left or right third to skip 10 seconds with a feedback pill;
+/// * keyboard: Space/K play-pause, arrows/J/L skip 10 s, M mute, F full-screen,
+///   Escape exits full-screen;
+/// * moving the mouse over the frame reveals the controls (desktop);
+/// * auto-hide is paused while the user scrubs or while paused.
 class VideoPlayerScreen extends StatefulWidget {
   final FileEntry file;
   final Api api;
@@ -36,12 +44,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _initializing = true;
   bool _controlsVisible = true;
   bool _fullscreen = false;
+  bool _muted = false;
   String? _error;
   Timer? _hideTimer;
+  Timer? _feedbackTimer;
+  final FocusNode _focusNode = FocusNode();
 
   double _speed = 1.0;
   double _volume = 1.0;
   bool _seeking = false;
+
+  double? _doubleTapX;
+  String? _seekFeedback;
+  bool _seekFeedbackLeft = false;
 
   static const _speeds = <double>[0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -54,6 +69,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _feedbackTimer?.cancel();
+    _focusNode.dispose();
     _controller?.removeListener(_onListen);
     _controller?.dispose();
     _restoreSystemChrome();
@@ -115,9 +132,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   ///
   /// `restart: false` (the default) is what the controller listener uses. The
   /// listener fires on every playback tick, so restarting the timer there would
-  /// push the deadline back forever and the controls would never hide â which
-  /// is exactly what a "controls stay on screen" bug looks like. Only explicit
-  /// user interaction resets the countdown.
+  /// push the deadline back forever and the controls would never hide.
   void _scheduleHide({bool restart = false}) {
     if (!restart && (_hideTimer?.isActive ?? false)) return;
     _hideTimer?.cancel();
@@ -131,8 +146,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   void _toggleControls() {
+    _focusNode.requestFocus();
     setState(() => _controlsVisible = !_controlsVisible);
     if (_controlsVisible) _scheduleHide(restart: true);
+  }
+
+  void _showControls({bool scheduleHide = true}) {
+    if (!_controlsVisible) setState(() => _controlsVisible = true);
+    if (scheduleHide) _scheduleHide(restart: true);
   }
 
   Future<void> _togglePlay() async {
@@ -151,11 +172,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Future<void> _setMuted(bool mute) async {
     final controller = _controller;
     if (controller == null) return;
-    final volume = mute ? 0.0 : 1.0;
-    setState(() => _volume = volume);
+    final volume = mute
+        ? 0.0
+        : _volume > 0
+            ? _volume
+            : 1.0;
+    setState(() {
+      _muted = mute;
+      _volume = mute ? _volume : (_volume > 0 ? _volume : 1.0);
+    });
     await controller.setVolume(volume);
     _scheduleHide(restart: true);
   }
+
+  Future<void> _toggleMute() => _setMuted(!_muted || _volume <= 0);
 
   Future<void> _setSpeed(double speed) async {
     final controller = _controller;
@@ -166,6 +196,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   }
 
   Future<void> _showSpeedSheet() async {
+    _hideTimer?.cancel();
     final hostTheme = Theme.of(context);
     await showModalBottomSheet<void>(
       context: context,
@@ -224,6 +255,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         ),
       ),
     );
+    _scheduleHide(restart: true);
   }
 
   /// Google Photos-style 10-second nudges, clamped to the real duration.
@@ -248,9 +280,44 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     await controller.seekTo(clamped);
   }
 
+  Future<void> _seekByWithFeedback(Duration delta) async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    final forward = delta > Duration.zero;
+    _showFeedback(forward ? '+10 s' : '−10 s', left: !forward);
+    await _seekBy(delta);
+  }
+
+  void _showFeedback(String label, {required bool left}) {
+    _feedbackTimer?.cancel();
+    setState(() {
+      _seekFeedback = label;
+      _seekFeedbackLeft = left;
+    });
+    _feedbackTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted) setState(() => _seekFeedback = null);
+    });
+  }
+
+  void _onDoubleTap() {
+    final x = _doubleTapX;
+    if (x == null) return;
+    final width = MediaQuery.sizeOf(context).width;
+    if (x < width * 0.35) {
+      _seekByWithFeedback(const Duration(seconds: -10));
+    } else if (x > width * 0.65) {
+      _seekByWithFeedback(const Duration(seconds: 10));
+    } else {
+      _togglePlay();
+    }
+  }
+
   Future<void> _toggleFullscreen() async {
     final next = !_fullscreen;
-    setState(() => _fullscreen = next);
+    setState(() {
+      _fullscreen = next;
+      _controlsVisible = true;
+    });
     if (next) {
       await SystemChrome.setPreferredOrientations([
         DeviceOrientation.landscapeLeft,
@@ -260,6 +327,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     } else {
       _restoreSystemChrome();
     }
+    _scheduleHide(restart: true);
   }
 
   void _restoreSystemChrome() {
@@ -291,6 +359,37 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.keyK) {
+      _togglePlay();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.keyJ) {
+      _seekByWithFeedback(const Duration(seconds: -10));
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.keyL) {
+      _seekByWithFeedback(const Duration(seconds: 10));
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyM) {
+      _toggleMute();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyF) {
+      _toggleFullscreen();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape && _fullscreen) {
+      _toggleFullscreen();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
@@ -304,18 +403,37 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     );
 
     final body = _initializing
-        ? const Center(
-            child:
-                CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+        ? Center(
+            child: SizedBox(
+              width: 28,
+              height: 28,
+              child: CircularProgressIndicator(
+                color: Colors.white,
+                strokeWidth: 2.5,
+              ),
+            ),
           )
         : _error != null
             ? Center(
-                child: NexaEmptyState(
-                  icon: Icons.movie_outlined,
-                  title: 'Can\u2019t play this video',
-                  hint: _error,
-                  actionLabel: 'Retry',
-                  onAction: _init,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppDimens.pageMargin),
+                  child: NexaEmptyState(
+                    centered: true,
+                    icon: Icons.movie_outlined,
+                    title: 'Can\u2019t play this video',
+                    hint: _error,
+                    actionLabel: 'Retry',
+                    actionIcon: Icons.refresh_rounded,
+                    onAction: _init,
+                    secondary: NexaTextButton(
+                      onPressed: _saveToDevice,
+                      icon: const Icon(
+                        Icons.download_outlined,
+                        size: AppDimens.iconSmall,
+                      ),
+                      child: const Text('Save to device'),
+                    ),
+                  ),
                 ),
               )
             : initialized
@@ -329,20 +447,192 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       },
       child: Scaffold(
         backgroundColor: AppColors.canvasDark,
-        body: SafeArea(
-          top: !_fullscreen,
-          bottom: false,
-          child: Theme(
-            data: darkTheme,
-            child: Stack(
-              children: [
-                Positioned.fill(child: body),
-                _videoTopChrome(context),
-                if (initialized) _videoControls(context, controller!, value!),
-              ],
+        body: Focus(
+          focusNode: _focusNode,
+          autofocus: true,
+          onKeyEvent: _onKey,
+          child: MouseRegion(
+            onHover: (_) {
+              if (initialized) _showControls();
+            },
+            onExit: (_) {
+              if (_controller?.value.isPlaying == true) {
+                _scheduleHide(restart: true);
+              }
+            },
+            child: SafeArea(
+              top: !_fullscreen,
+              bottom: false,
+              child: Theme(
+                data: darkTheme,
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: body),
+                    // The information bar also covers loading and failure states,
+                    // so Back and Save are always reachable on this screen.
+                    NexaVideoTopBar(
+                      title: widget.file.name,
+                      subtitle: widget.file.modified == null
+                          ? null
+                          : Format.shortDateTime(
+                              widget.file.modified!.toLocal(),
+                            ),
+                      visible: _controlsVisible,
+                      onBack: () => Navigator.of(context).maybePop(),
+                      trailing: _topMenu(),
+                    ),
+                    if (initialized) ...[
+                      _centerOverlay(controller!, value!),
+                      _seekFeedbackPill(),
+                      _videoControls(context, controller, value),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _centerOverlay(
+    VideoPlayerController controller,
+    VideoPlayerValue value,
+  ) {
+    final showPlay = !value.isPlaying && !value.isBuffering;
+    return Center(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (value.isBuffering)
+            Container(
+              width: AppDimens.space56 + AppDimens.space8,
+              height: AppDimens.space56 + AppDimens.space8,
+              decoration: const BoxDecoration(
+                color: AppColors.scrim,
+                shape: BoxShape.circle,
+              ),
+              child: const Center(
+                child: SizedBox(
+                  width: 26,
+                  height: 26,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2.5,
+                  ),
+                ),
+              ),
+            ),
+          NexaVideoCenterPlay(
+            visible: showPlay,
+            playing: false,
+            onTap: _togglePlay,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _seekFeedbackPill() {
+    final left = _seekFeedbackLeft;
+    return Positioned(
+      left: AppDimens.space24,
+      right: AppDimens.space24,
+      bottom: MediaQuery.paddingOf(context).bottom + 180,
+      child: IgnorePointer(
+        child: Center(
+          child: AnimatedOpacity(
+            opacity: _seekFeedback == null ? 0 : 1,
+            duration: AppMotion.resolve(context, AppMotion.fast),
+            curve: AppMotion.standard,
+            child: Align(
+              alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.space16,
+                  vertical: AppDimens.space8,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.scrim,
+                  borderRadius: BorderRadius.circular(AppShape.pill),
+                ),
+                child: Text(
+                  _seekFeedback ?? '',
+                  style: AppTextStyle.labelMedium.copyWith(
+                    color: Colors.white,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _topMenu() {
+    return Material(
+      color: AppColors.scrim,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: PopupMenuButton<_VideoTopAction>(
+        tooltip: 'More controls',
+        color: AppColors.scheme(Brightness.dark).surfaceContainerHigh,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: AppDimens.touchTarget * 4),
+        icon: const SizedBox(
+          width: AppDimens.touchTarget,
+          height: AppDimens.touchTarget,
+          child: Icon(
+            Icons.more_vert_rounded,
+            color: Colors.white,
+            size: AppDimens.iconMedium,
+          ),
+        ),
+        onSelected: (action) {
+          switch (action) {
+            case _VideoTopAction.save:
+              _saveToDevice();
+            case _VideoTopAction.mute:
+              _toggleMute();
+            case _VideoTopAction.speed1:
+              _showSpeedSheet();
+          }
+        },
+        itemBuilder: (context) => [
+          const PopupMenuItem(
+            value: _VideoTopAction.save,
+            height: 52,
+            padding: EdgeInsets.symmetric(horizontal: AppDimens.space12),
+            child: NexaMenuLabel(
+              icon: Icons.download_outlined,
+              label: 'Save to device',
+            ),
+          ),
+          PopupMenuItem(
+            value: _VideoTopAction.mute,
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: AppDimens.space12),
+            child: NexaMenuLabel(
+              icon: _muted || _volume <= 0
+                  ? Icons.volume_up_outlined
+                  : Icons.volume_off_outlined,
+              label: _muted || _volume <= 0 ? 'Unmute' : 'Mute',
+            ),
+          ),
+          const PopupMenuDivider(height: AppDimens.space8),
+          const PopupMenuItem(
+            value: _VideoTopAction.speed1,
+            height: 52,
+            padding: EdgeInsets.symmetric(horizontal: AppDimens.space12),
+            child: NexaMenuLabel(
+              icon: Icons.speed_rounded,
+              label: 'Playback speed…',
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -355,168 +645,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     final video = Center(
       child: AspectRatio(
         aspectRatio: aspect,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            VideoPlayer(controller),
-            if (value.isBuffering && value.isPlaying)
-              const Center(
-                child: CircularProgressIndicator(
-                  color: Colors.white70,
-                  strokeWidth: 2,
-                ),
-              ),
-            if (!value.isPlaying && !value.isBuffering)
-              _PlayOverlay(onTap: _togglePlay),
-          ],
-        ),
+        child: VideoPlayer(controller),
       ),
     );
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _toggleControls,
+      onDoubleTapDown: (details) => _doubleTapX = details.localPosition.dx,
+      onDoubleTap: _onDoubleTap,
       child: Stack(children: [Positioned.fill(child: video)]),
-    );
-  }
-
-  /// Google Photos-style metadata overlay: no header slab, just a floating
-  /// back control, the clip's date/title, and the advanced controls menu.
-  Widget _videoTopChrome(BuildContext context) {
-    final modified = widget.file.modified?.toLocal();
-    return Positioned(
-      left: 0,
-      right: 0,
-      top: 0,
-      child: SafeArea(
-        bottom: false,
-        child: IgnorePointer(
-          ignoring: !_controlsVisible,
-          child: AnimatedOpacity(
-            opacity: _controlsVisible ? 1 : 0,
-            duration: AppMotion.resolve(context, AppMotion.fast),
-            curve: AppMotion.standard,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.space8,
-                vertical: AppDimens.space8,
-              ),
-              child: Row(
-                children: [
-                  _FloatingIcon(
-                    icon: Icons.arrow_back_rounded,
-                    tooltip:
-                        MaterialLocalizations.of(context).backButtonTooltip,
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(width: AppDimens.space8),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.file.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: AppTextStyle.labelMedium.copyWith(
-                            color: Colors.white,
-                            shadows: const [
-                              Shadow(
-                                color: AppColors.scrim,
-                                blurRadius: AppDimens.space6,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (modified != null) ...[
-                          const SizedBox(height: AppDimens.space2),
-                          Text(
-                            Format.shortDateTime(modified),
-                            style: AppTextStyle.caption
-                                .copyWith(color: Colors.white70),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  Material(
-                    color: AppColors.scrim,
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: PopupMenuButton<_VideoTopAction>(
-                      tooltip: 'More controls',
-                      color: AppColors.scheme(Brightness.dark)
-                          .surfaceContainerHigh,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: AppDimens.touchTarget * 4,
-                      ),
-                      icon: const SizedBox(
-                        width: AppDimens.touchTarget,
-                        height: AppDimens.touchTarget,
-                        child: Icon(
-                          Icons.more_vert_rounded,
-                          color: Colors.white,
-                          size: AppDimens.iconMedium,
-                        ),
-                      ),
-                      onSelected: (action) {
-                        switch (action) {
-                          case _VideoTopAction.save:
-                            _saveToDevice();
-                          case _VideoTopAction.mute:
-                            _setMuted(_volume > 0);
-                          case _VideoTopAction.speed1:
-                            _showSpeedSheet();
-                        }
-                      },
-                      itemBuilder: (context) => [
-                        const PopupMenuItem(
-                          value: _VideoTopAction.save,
-                          height: 52,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: AppDimens.space12,
-                          ),
-                          child: NexaMenuLabel(
-                            icon: Icons.download_outlined,
-                            label: 'Save to device',
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: _VideoTopAction.mute,
-                          height: 52,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDimens.space12,
-                          ),
-                          child: NexaMenuLabel(
-                            icon: _volume > 0
-                                ? Icons.volume_off_outlined
-                                : Icons.volume_up_outlined,
-                            label: _volume > 0 ? 'Mute' : 'Unmute',
-                          ),
-                        ),
-                        const PopupMenuDivider(height: AppDimens.space8),
-                        PopupMenuItem(
-                          value: _VideoTopAction.speed1,
-                          height: 52,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDimens.space12,
-                          ),
-                          child: NexaMenuLabel(
-                            icon: Icons.speed_rounded,
-                            label: 'Playback speed…',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -537,12 +675,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       duration: value.duration,
       buffered: buffered,
       playing: value.isPlaying,
-      muted: _volume <= 0,
+      muted: _muted || _volume <= 0,
       fullscreen: _fullscreen,
       visible: _controlsVisible,
       speed: _speed,
       onTogglePlay: _togglePlay,
-      onSeekBy: _seekBy,
+      onSeekBy: _seekByWithFeedback,
       onSeek: _seekTo,
       onSeekStart: () {
         _seeking = true;
@@ -552,7 +690,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
         _seeking = false;
         _scheduleHide(restart: true);
       },
-      onToggleMute: () => _setMuted(_volume > 0),
+      onToggleMute: _toggleMute,
       onToggleFullscreen: _toggleFullscreen,
       onSpeed: _showSpeedSheet,
     );
@@ -560,78 +698,3 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 }
 
 enum _VideoTopAction { save, mute, speed1 }
-
-/// Floating, scrim-backed control used by the transparent video chrome.
-class _FloatingIcon extends StatelessWidget {
-  final IconData icon;
-  final String tooltip;
-  final Future<void> Function()? onTap;
-
-  const _FloatingIcon({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    const size = AppDimens.touchTarget;
-    return Semantics(
-      button: true,
-      label: tooltip,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: AppColors.scrim,
-          shape: BoxShape.circle,
-        ),
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: InkWell(
-            onTap: onTap,
-            customBorder: const CircleBorder(),
-            child: Tooltip(
-              message: tooltip,
-              child: Icon(
-                icon,
-                color: Colors.white,
-                size: AppDimens.iconMedium,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PlayOverlay extends StatelessWidget {
-  final Future<void> Function() onTap;
-  const _PlayOverlay({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Play',
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: Container(
-          width: AppDimens.iconHero,
-          height: AppDimens.iconHero,
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            // Semantic scrim: this control sits directly over user media.
-            color: AppColors.scrim,
-          ),
-          child: const Icon(
-            Icons.play_arrow_rounded,
-            color: Colors.white,
-            size: AppDimens.iconTileLarge,
-          ),
-        ),
-      ),
-    );
-  }
-}

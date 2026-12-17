@@ -86,13 +86,15 @@ abstract final class FileOpener {
     if (!gallery.any((e) => e.path == entry.path)) gallery.insert(0, entry);
     final index = gallery.indexWhere((e) => e.path == entry.path);
     final repository = images ?? ImageRepository(api);
-    return _push(
-      context,
-      PhotoViewer(
-        photos: gallery.map((e) => e.toJson()).toList(growable: false),
-        initialIndex: index < 0 ? 0 : index,
-        api: api,
-        images: repository,
+    return Navigator.of(context).push<void>(
+      nexaPhotoViewerRoute(
+        context,
+        (_) => PhotoViewer(
+          photos: gallery.map((e) => e.toJson()).toList(growable: false),
+          initialIndex: index < 0 ? 0 : index,
+          api: api,
+          images: repository,
+        ),
       ),
     );
   }

@@ -51,7 +51,18 @@ void main() {
   tearDown(() async {
     manager.dispose();
     channel.dispose();
-    if (await temp.exists()) await temp.delete(recursive: true);
+    // Some uploads flush after the test body; the temp dir is disposable,
+    // so retry a short time before giving up.
+    if (await temp.exists()) {
+      for (var attempt = 0; attempt < 50; attempt++) {
+        try {
+          await temp.delete(recursive: true);
+          break;
+        } catch (_) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      }
+    }
   });
 
   Future<void> configure(

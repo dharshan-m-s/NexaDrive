@@ -5,7 +5,6 @@ import 'dart:ui' as ui;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
-import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_motion.dart';
 import '../../../core/design/app_shape.dart';
@@ -73,6 +72,10 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
 
   CancelToken? _cancel;
 
+  /// Bumped for every prepare() call. A slow prepare that finishes after the
+  /// user already switched tracks must not touch state or resume playback.
+  int _generation = 0;
+
   static const _speeds = <double>[0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
   @override
@@ -137,10 +140,14 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
 
   Future<void> _prepare({bool autoplay = true}) async {
     final entry = _current;
+    final generation = ++_generation;
+    bool stale() => !mounted || generation != _generation;
     setState(() {
       _preparing = true;
       _error = null;
       _ready = false;
+      _playing = false;
+      _dragging = false;
       _position = Duration.zero;
       _duration = Duration.zero;
     });
@@ -155,11 +162,13 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
         await proxy.close();
         return;
       }
-      if (cancel.isCancelled) return;
+      if (stale() || cancel.isCancelled) return;
       await _player.setReleaseMode(ReleaseMode.stop);
+      if (stale() || cancel.isCancelled) return;
       await _player.setSourceUrl(proxy.urlFor(entry.path));
+      if (stale() || cancel.isCancelled) return;
       await _player.setPlaybackRate(_speed);
-      if (!mounted || cancel.isCancelled) return;
+      if (stale() || cancel.isCancelled) return;
       setState(() {
         _ready = true;
         _preparing = false;
@@ -168,9 +177,11 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
     } on SaveCancelled {
       // Superseded by another track; the new prepare() owns the state.
     } catch (e) {
-      if (!mounted) return;
+      if (stale()) return;
       setState(() {
         _preparing = false;
+        _playing = false;
+        _ready = false;
         _error = _friendly(e);
       });
     }
@@ -193,6 +204,7 @@ class _AudioPlayerScreenState extends State<AudioPlayerScreen> {
   }
 
   Future<void> _togglePlay() async {
+    if (_preparing) return;
     if (!_ready) {
       await _prepare();
       return;
@@ -349,53 +361,219 @@ class AudioPlayerView extends StatelessWidget {
     return dot > 0 ? name.substring(0, dot) : name;
   }
 
+  /// Opens a vertical queue sheet so every track is reachable and legible even
+  /// when the horizontal chip strip is hidden or clipped on narrow screens.
+  Future<void> _showQueueSheet(BuildContext context) async {
+    final hostTheme = Theme.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: false,
+      isScrollControlled: true,
+      backgroundColor: hostTheme.colorScheme.surfaceContainerHigh,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppShape.sheet),
+        ),
+      ),
+      builder: (sheetContext) => Theme(
+        data: hostTheme,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimens.space20,
+                    AppDimens.space20,
+                    AppDimens.space12,
+                    AppDimens.space8,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Queue',
+                              style: AppTextStyle.title3.copyWith(
+                                color: hostTheme.colorScheme.onSurface,
+                              ),
+                            ),
+                            Text(
+                              '${queue.length} tracks in this folder',
+                              style: AppTextStyle.caption.copyWith(
+                                color: hostTheme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close queue',
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                Flexible(
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDimens.space12,
+                      0,
+                      AppDimens.space12,
+                      AppDimens.space16,
+                    ),
+                    itemCount: queue.length,
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(height: AppDimens.space4),
+                    itemBuilder: (context, i) {
+                      final selected = i == index;
+                      final item = describe(queue[i]);
+                      final active = hostTheme.colorScheme;
+                      return Material(
+                        color: selected
+                            ? active.primaryContainer
+                            : Colors.transparent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppShape.control),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () {
+                            Navigator.pop(sheetContext);
+                            onOpenTrack(i);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppDimens.space12,
+                              vertical: AppDimens.space10,
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 32,
+                                  child: selected
+                                      ? Icon(
+                                          Icons.graphic_eq_rounded,
+                                          size: AppDimens.iconSmall,
+                                          color: active.onPrimaryContainer,
+                                        )
+                                      : Text(
+                                          '${i + 1}',
+                                          style: AppTextStyle.numeric.copyWith(
+                                            color: active.onSurfaceVariant,
+                                          ),
+                                        ),
+                                ),
+                                const SizedBox(width: AppDimens.space8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.$2,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style:
+                                            AppTextStyle.expressiveRow.copyWith(
+                                          color: selected
+                                              ? active.onPrimaryContainer
+                                              : active.onSurface,
+                                        ),
+                                      ),
+                                      Text(
+                                        item.$1,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTextStyle.caption.copyWith(
+                                          color: selected
+                                              ? active.onPrimaryContainer
+                                              : active.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (selected)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      left: AppDimens.space8,
+                                    ),
+                                    child: Icon(
+                                      Icons.check_rounded,
+                                      size: AppDimens.iconSmall,
+                                      color: active.onPrimaryContainer,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    // A player is a focused media surface, not a settings page. Keep the same
-    // dark, token-backed treatment as the photo and video viewers so controls
-    // float over the music instead of sitting in cards and divided rows.
-    final darkTheme = Theme.of(context).copyWith(
-      brightness: Brightness.dark,
-      colorScheme: AppColors.scheme(Brightness.dark),
-    );
-    final scheme = darkTheme.colorScheme;
+    // The player follows the app theme and high-contrast preference instead of
+    // forcing dark: light mode gets the warm Solar Grove paper canvas, dark
+    // keeps the grove ink treatment, and system contrast is never overridden.
+    final scheme = Theme.of(context).colorScheme;
     final (artist, title) = describe(entry);
 
     return Scaffold(
-      backgroundColor: AppColors.canvasDark,
-      body: Theme(
-        data: darkTheme,
-        child: Stack(
-          children: [
-            Positioned.fill(child: _AmbientArt(seed: entry.name)),
-            SafeArea(
-              bottom: false,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final compact = constraints.maxHeight < 760;
-                  // Cap the art by height as well as width so a short phone
-                  // never clips the title under the queue strip.
-                  final artSize = math.min(
-                    300.0,
-                    math.min(
-                      constraints.maxWidth - AppDimens.space48,
-                      constraints.maxHeight * 0.32,
-                    ),
-                  );
-                  final showQueue = queue.length > 1 &&
-                      error == null &&
-                      !preparing &&
-                      !compact &&
-                      constraints.maxWidth >= 360;
-                  return Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 760),
-                      child: SizedBox(
-                        height: constraints.maxHeight,
-                        width: constraints.maxWidth,
-                        child: Column(
-                          children: [
-                            _TopBar(
+      backgroundColor: scheme.surface,
+      body: Stack(
+        children: [
+          Positioned.fill(child: _AmbientArt(seed: entry.name)),
+          SafeArea(
+            bottom: false,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxHeight < 760;
+                // Cap the art by height as well as width so a short phone
+                // never clips the title under the queue strip.
+                final artSize = math.min(
+                  300.0,
+                  math.min(
+                    constraints.maxWidth - AppDimens.space48,
+                    constraints.maxHeight * 0.32,
+                  ),
+                );
+                final showQueue = queue.length > 1 &&
+                    error == null &&
+                    !preparing &&
+                    !compact &&
+                    constraints.maxWidth >= 360;
+                return Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: SizedBox(
+                      height: constraints.maxHeight,
+                      width: constraints.maxWidth,
+                      child: Column(
+                        children: [
+                          MediaQuery.withClampedTextScaling(
+                            maxScaleFactor: 1.5,
+                            child: _TopBar(
                               onBack: onBack,
                               queueLength: queue.length,
                               index: index,
@@ -403,80 +581,88 @@ class AudioPlayerView extends StatelessWidget {
                               speeds: speeds,
                               onSpeedSelected: onSpeedSelected,
                               onSave: onSave,
+                              onShowQueue: queue.length > 1
+                                  ? () => _showQueueSheet(context)
+                                  : null,
                             ),
-                            Expanded(
-                              child: error != null
-                                  ? Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: AppDimens.pageMargin,
-                                      ),
-                                      child: NexaEmptyState(
-                                        centered: true,
-                                        icon: Icons.music_off_rounded,
-                                        title: 'Can\u2019t play this track',
-                                        hint: error,
-                                        actionLabel: 'Retry',
-                                        onAction: onRetry,
-                                      ),
-                                    )
-                                  : preparing
-                                      ? _Buffering(title: title)
-                                      : Center(
-                                          child: SingleChildScrollView(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: AppDimens.space24,
-                                              vertical: AppDimens.space8,
-                                            ),
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                _Artwork(
-                                                  seed: entry.name,
-                                                  size: artSize,
+                          ),
+                          Expanded(
+                            child: error != null
+                                ? Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppDimens.pageMargin,
+                                    ),
+                                    child: NexaEmptyState(
+                                      centered: true,
+                                      icon: Icons.music_off_rounded,
+                                      title: 'Can\u2019t play this track',
+                                      hint: error,
+                                      actionLabel: 'Retry',
+                                      onAction: onRetry,
+                                    ),
+                                  )
+                                : preparing
+                                    ? _Buffering(title: title)
+                                    : Center(
+                                        child: SingleChildScrollView(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: AppDimens.space24,
+                                            vertical: AppDimens.space8,
+                                          ),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              _Artwork(
+                                                seed: entry.name,
+                                                size: artSize,
+                                              ),
+                                              SizedBox(
+                                                height: compact
+                                                    ? AppDimens.space20
+                                                    : AppDimens.space28,
+                                              ),
+                                              Text(
+                                                title,
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                textAlign: TextAlign.center,
+                                                style: AppTextStyle.title2
+                                                    .copyWith(
+                                                  color: scheme.onSurface,
                                                 ),
-                                                SizedBox(
-                                                  height: compact
-                                                      ? AppDimens.space20
-                                                      : AppDimens.space28,
+                                              ),
+                                              const SizedBox(
+                                                  height: AppDimens.space6),
+                                              Text(
+                                                artist,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                textAlign: TextAlign.center,
+                                                style:
+                                                    AppTextStyle.live.copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
                                                 ),
-                                                Text(
-                                                  title,
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  textAlign: TextAlign.center,
-                                                  style: AppTextStyle.title2
-                                                      .copyWith(
-                                                    color: scheme.onSurface,
-                                                  ),
-                                                ),
-                                                const SizedBox(
-                                                    height: AppDimens.space6),
-                                                Text(
-                                                  artist,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  textAlign: TextAlign.center,
-                                                  style: AppTextStyle.live
-                                                      .copyWith(
-                                                    color:
-                                                        scheme.onSurfaceVariant,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                            ),
-                            if (showQueue)
-                              _QueueStrip(
+                                      ),
+                          ),
+                          if (showQueue)
+                            MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: 1.5,
+                              child: _QueueStrip(
                                 queue: queue,
                                 current: index,
                                 onTap: onOpenTrack,
+                                onShowAll: () => _showQueueSheet(context),
                               ),
-                            if (!preparing && error == null)
-                              _Controls(
+                            ),
+                          if (!preparing && error == null)
+                            MediaQuery.withClampedTextScaling(
+                              maxScaleFactor: 1.5,
+                              child: _Controls(
                                 playing: playing,
                                 position: position,
                                 duration: duration,
@@ -489,25 +675,26 @@ class AudioPlayerView extends StatelessWidget {
                                 onSeekStart: onSeekStart,
                                 onSeek: onSeek,
                                 onSeekEnd: onSeekEnd,
-                              )
-                            else
-                              const SizedBox(height: AppDimens.space24),
-                          ],
-                        ),
+                              ),
+                            )
+                          else
+                            const SizedBox(height: AppDimens.space24),
+                        ],
                       ),
                     ),
-                  );
-                },
-              ),
+                  ),
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
 enum _AudioTopAction {
+  queue,
   save,
   speed05,
   speed075,
@@ -525,6 +712,7 @@ class _TopBar extends StatelessWidget {
   final List<double> speeds;
   final ValueChanged<double> onSpeedSelected;
   final VoidCallback onSave;
+  final VoidCallback? onShowQueue;
 
   const _TopBar({
     required this.onBack,
@@ -534,6 +722,7 @@ class _TopBar extends StatelessWidget {
     required this.speeds,
     required this.onSpeedSelected,
     required this.onSave,
+    this.onShowQueue,
   });
 
   @override
@@ -547,7 +736,7 @@ class _TopBar extends StatelessWidget {
       child: Row(
         children: [
           _FloatingIcon(
-            icon: Icons.keyboard_arrow_down_rounded,
+            icon: Icons.arrow_back_rounded,
             tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             onTap: onBack,
           ),
@@ -586,17 +775,19 @@ class _TopBar extends StatelessWidget {
               constraints: const BoxConstraints(
                 minWidth: AppDimens.touchTarget * 4,
               ),
-              icon: const SizedBox(
+              icon: SizedBox(
                 width: AppDimens.touchTarget,
                 height: AppDimens.touchTarget,
                 child: Icon(
                   Icons.more_vert_rounded,
-                  color: Colors.white,
+                  color: scheme.onSurface,
                   size: AppDimens.iconMedium,
                 ),
               ),
               onSelected: (action) {
                 switch (action) {
+                  case _AudioTopAction.queue:
+                    onShowQueue?.call();
                   case _AudioTopAction.save:
                     onSave();
                   case _AudioTopAction.speed05:
@@ -614,6 +805,18 @@ class _TopBar extends StatelessWidget {
                 }
               },
               itemBuilder: (context) => [
+                if (onShowQueue != null)
+                  PopupMenuItem(
+                    value: _AudioTopAction.queue,
+                    height: 52,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.space12,
+                    ),
+                    child: NexaMenuLabel(
+                      icon: Icons.queue_music_rounded,
+                      label: 'Queue ($queueLength)',
+                    ),
+                  ),
                 const PopupMenuItem(
                   value: _AudioTopAction.save,
                   height: 52,
@@ -872,8 +1075,8 @@ class _Artwork extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Color.lerp(scheme.surfaceContainerHigh, accent, 0.34)!,
-                  Color.lerp(scheme.surfaceContainerLow, second, 0.18)!,
+                  Color.lerp(scheme.surfaceContainerLow, accent, 0.42)!,
+                  Color.lerp(scheme.surfaceContainer, second, 0.26)!,
                 ],
               ),
             ),
@@ -984,64 +1187,120 @@ class _Buffering extends StatelessWidget {
 }
 
 /// A quiet queue strip: labels float on the canvas instead of a grouped card.
-class _QueueStrip extends StatelessWidget {
+/// The selected chip is kept visible with an animated scroll, and "View all"
+/// opens a full vertical queue so every track stays reachable at any width,
+/// height or text scale.
+class _QueueStrip extends StatefulWidget {
   final List<FileEntry> queue;
   final int current;
   final ValueChanged<int> onTap;
+  final VoidCallback onShowAll;
 
   const _QueueStrip({
     required this.queue,
     required this.current,
     required this.onTap,
+    required this.onShowAll,
   });
+
+  @override
+  State<_QueueStrip> createState() => _QueueStripState();
+}
+
+class _QueueStripState extends State<_QueueStrip> {
+  late final List<GlobalKey> _keys =
+      List<GlobalKey>.generate(widget.queue.length, (_) => GlobalKey());
+
+  @override
+  void didUpdateWidget(covariant _QueueStrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.current != widget.current) _revealCurrent();
+  }
+
+  void _revealCurrent() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = _keys[widget.current].currentContext;
+      if (context == null) return;
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.5,
+        duration: AppMotion.resolve(context, AppMotion.normal),
+        curve: AppMotion.curveFor(context, AppMotion.standard),
+      );
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final chipHeight =
+        (MediaQuery.textScalerOf(context).scale(12.5) + 28).clamp(44.0, 72.0);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppDimens.space8),
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimens.pageMargin,
+            padding: const EdgeInsets.only(
+              left: AppDimens.pageMargin,
+              right: AppDimens.space12,
             ),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Queue in this folder',
-                style: AppTextStyle.expressiveCaption.copyWith(
-                  color: scheme.onSurfaceVariant,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Queue in this folder',
+                    style: AppTextStyle.expressiveCaption.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
-              ),
+                TextButton(
+                  onPressed: widget.onShowAll,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 40),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.space12,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    'View all (${widget.queue.length})',
+                    style: AppTextStyle.labelMedium.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: AppDimens.space6),
+          const SizedBox(height: AppDimens.space4),
           SizedBox(
-            height: AppDimens.space48,
+            height: chipHeight,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(
                 horizontal: AppDimens.pageMargin,
               ),
-              itemCount: queue.length,
+              itemCount: widget.queue.length,
               separatorBuilder: (_, __) =>
                   const SizedBox(width: AppDimens.space8),
               itemBuilder: (context, index) {
-                final selected = index == current;
-                final label = AudioPlayerView.describe(queue[index]).$2;
+                final selected = index == widget.current;
+                final label = AudioPlayerView.describe(widget.queue[index]).$2;
                 return Semantics(
                   button: true,
                   selected: selected,
                   label: label,
                   child: Material(
+                    key: _keys[index],
                     color: selected
                         ? scheme.primaryContainer
                         : scheme.surfaceContainerHigh,
                     shape: const StadiumBorder(),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => onTap(index),
+                      onTap: () => widget.onTap(index),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppDimens.space12,
@@ -1059,12 +1318,12 @@ class _QueueStrip extends StatelessWidget {
                               const SizedBox(width: AppDimens.space6),
                             ],
                             ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 148),
+                              constraints: const BoxConstraints(maxWidth: 168),
                               child: Text(
                                 label,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: AppTextStyle.caption.copyWith(
+                                style: AppTextStyle.chipLabel.copyWith(
                                   color: selected
                                       ? scheme.onPrimaryContainer
                                       : scheme.onSurfaceVariant,
@@ -1139,7 +1398,9 @@ class _Controls extends StatelessWidget {
             progress: value,
             playing: playing,
             activeColor: scheme.primary,
-            inactiveColor: scheme.onSurface.withValues(alpha: 0.24),
+            inactiveColor: scheme.onSurface.withValues(
+              alpha: scheme.brightness == Brightness.dark ? 0.24 : 0.30,
+            ),
             onSeekStart: onSeekStart,
             onSeek: onSeek,
             onSeekEnd: onSeekEnd,

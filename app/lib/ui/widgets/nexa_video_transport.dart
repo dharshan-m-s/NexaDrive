@@ -78,6 +78,9 @@ class _NexaVideoTransportState extends State<NexaVideoTransport> {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.height < 480;
+    final showSpeed = widget.onSpeed != null && size.width >= 380;
     final duration = widget.duration;
     final shown = _dragging ? _at(_dragFraction) : widget.position;
     final remaining = duration - shown;
@@ -102,21 +105,27 @@ class _NexaVideoTransportState extends State<NexaVideoTransport> {
           child: IgnorePointer(
             ignoring: !widget.visible,
             child: DecoratedBox(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x00000000), Color(0xCC020805)],
+                  colors: const [
+                    Color(0x00000000),
+                    Color(0x99020805),
+                    Color(0xE6020805),
+                  ],
+                  stops:
+                      compact ? const [0.0, 0.55, 1.0] : const [0.0, 0.6, 1.0],
                 ),
               ),
               child: SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
+                  padding: EdgeInsets.fromLTRB(
                     AppDimens.space20,
-                    AppDimens.space32,
+                    compact ? AppDimens.space16 : AppDimens.space32,
                     AppDimens.space20,
-                    AppDimens.space12,
+                    compact ? AppDimens.space4 : AppDimens.space10,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -126,11 +135,12 @@ class _NexaVideoTransportState extends State<NexaVideoTransport> {
                         remaining: remaining,
                         scrubbing: _dragging,
                       ),
-                      const SizedBox(height: AppDimens.space4),
+                      SizedBox(height: compact ? 0 : AppDimens.space4),
                       _Scrubber(
                         fraction: _fraction,
                         buffered: bufferedFraction,
                         dragging: _dragging,
+                        label: Format.duration(_at(_dragFraction)),
                         enabled: duration > Duration.zero,
                         onStart: (f) {
                           widget.onSeekStart();
@@ -154,7 +164,9 @@ class _NexaVideoTransportState extends State<NexaVideoTransport> {
                           widget.onSeekEnd();
                         },
                       ),
-                      const SizedBox(height: AppDimens.space12),
+                      SizedBox(
+                          height:
+                              compact ? AppDimens.space4 : AppDimens.space8),
                       Row(
                         children: [
                           _ScrimIcon(
@@ -185,7 +197,7 @@ class _NexaVideoTransportState extends State<NexaVideoTransport> {
                             tooltip: widget.muted ? 'Unmute' : 'Mute',
                             onTap: widget.onToggleMute,
                           ),
-                          if (widget.onSpeed != null) ...[
+                          if (showSpeed) ...[
                             const SizedBox(width: AppDimens.space8),
                             _SpeedPill(
                               speed: widget.speed,
@@ -216,6 +228,185 @@ class _NexaVideoTransportState extends State<NexaVideoTransport> {
   }
 }
 
+/// Floating top information bar for the video player: back control, title and
+/// date hierarchy, and a trailing action. A top scrim keeps it legible over
+/// bright frames without a solid slab.
+class NexaVideoTopBar extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final VoidCallback onBack;
+  final Widget? trailing;
+  final bool visible;
+
+  const NexaVideoTopBar({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.onBack,
+    this.trailing,
+    this.visible = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).height < 480;
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: AnimatedOpacity(
+          opacity: visible ? 1 : 0,
+          duration: AppMotion.resolve(context, AppMotion.fast),
+          curve: AppMotion.standard,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xCC020805), Color(0x00020805)],
+              ),
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  AppDimens.space12,
+                  compact ? AppDimens.space4 : AppDimens.space8,
+                  AppDimens.space12,
+                  compact ? AppDimens.space8 : AppDimens.space20,
+                ),
+                child: Row(
+                  children: [
+                    _ScrimIcon(
+                      icon: Icons.arrow_back_rounded,
+                      tooltip:
+                          MaterialLocalizations.of(context).backButtonTooltip,
+                      onTap: onBack,
+                    ),
+                    const SizedBox(width: AppDimens.space12),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: AppTextStyle.rowTitle.copyWith(
+                              color: Colors.white,
+                              shadows: const [
+                                Shadow(
+                                  color: AppColors.scrim,
+                                  blurRadius: AppDimens.space6,
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 1),
+                            Text(
+                              subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.caption.copyWith(
+                                color: Colors.white70,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppDimens.space12),
+                    trailing ?? const SizedBox(width: AppDimens.touchTarget),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Large central play/pause surface shown while the video is paused. Shape is
+/// state: it morphs between a round play button and a rounded-square pause
+/// button, and never appears while the video is playing so the frame stays
+/// unobstructed.
+class NexaVideoCenterPlay extends StatelessWidget {
+  final bool visible;
+  final bool playing;
+  final VoidCallback onTap;
+
+  const NexaVideoCenterPlay({
+    super.key,
+    required this.visible,
+    required this.playing,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = AppMotion.reducedMotion(context);
+    final radius = playing ? 26.0 : 40.0;
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: AppMotion.resolve(context, AppMotion.normal),
+        curve: AppMotion.standard,
+        child: AnimatedScale(
+          scale: visible ? 1 : (reduce ? 1 : 0.86),
+          duration: AppMotion.resolve(context, AppMotion.normal),
+          curve: AppMotion.curveFor(context, AppMotion.fluid),
+          child: Semantics(
+            button: true,
+            label: playing ? 'Pause' : 'Play',
+            child: SizedBox(
+              width: 80,
+              height: 80,
+              child: AnimatedContainer(
+                duration: AppMotion.resolve(context, AppMotion.normal),
+                curve: AppMotion.curveFor(context, AppMotion.fluid),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(radius),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x73000000),
+                      blurRadius: 24,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: onTap,
+                    borderRadius: BorderRadius.circular(radius),
+                    child: Center(
+                      child: Icon(
+                        playing
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        color: AppColors.canvasDark,
+                        size: 42,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _TimeRow extends StatelessWidget {
   final Duration position;
   final Duration remaining;
@@ -229,7 +420,7 @@ class _TimeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = AppTextStyle.numeric.copyWith(
-      fontSize: 13,
+      fontSize: 13.5,
       color: Colors.white,
       shadows: const [
         Shadow(color: AppColors.scrim, blurRadius: AppDimens.space6),
@@ -242,6 +433,18 @@ class _TimeRow extends StatelessWidget {
           Format.duration(position),
           style: base.copyWith(
             color: scrubbing ? Colors.white : Colors.white,
+            fontWeight: FontWeight.w700,
+            shadows: scrubbing
+                ? const [
+                    Shadow(
+                      color: Colors.white54,
+                      blurRadius: AppDimens.space8,
+                    ),
+                  ]
+                : const [
+                    Shadow(
+                        color: AppColors.scrim, blurRadius: AppDimens.space6),
+                  ],
           ),
         ),
         Text(
@@ -254,11 +457,13 @@ class _TimeRow extends StatelessWidget {
 }
 
 /// Custom painted scrubber: rounded track, buffered range, played range and a
-/// thumb that grows while scrubbing. The hit area is the full 44 dp row.
+/// thumb that grows while scrubbing. While dragging, a tonal time bubble rides
+/// above the thumb and the hit area stays the full 44 dp row.
 class _Scrubber extends StatelessWidget {
   final double fraction;
   final double buffered;
   final bool dragging;
+  final String label;
   final bool enabled;
   final ValueChanged<double> onStart;
   final ValueChanged<double> onMove;
@@ -269,6 +474,7 @@ class _Scrubber extends StatelessWidget {
     required this.fraction,
     required this.buffered,
     required this.dragging,
+    required this.label,
     required this.enabled,
     required this.onStart,
     required this.onMove,
@@ -283,6 +489,12 @@ class _Scrubber extends StatelessWidget {
         final width = constraints.maxWidth;
         double fractionAt(double dx) =>
             width <= 0 ? 0 : (dx / width).clamp(0.0, 1.0).toDouble();
+
+        const radius = 8.0;
+        final usable = math.max(0.0, width - radius * 2);
+        final bubbleLeft = (radius + usable * fraction.clamp(0.0, 1.0) - 30)
+            .clamp(0.0, math.max(0.0, width - 60))
+            .toDouble();
 
         return Semantics(
           label: 'Seek video',
@@ -305,16 +517,49 @@ class _Scrubber extends StatelessWidget {
               onHorizontalDragUpdate: enabled
                   ? (d) => onMove(fractionAt(d.localPosition.dx))
                   : null,
-              onHorizontalDragEnd: enabled
-                  ? (d) => onEnd(fractionAt(d.localPosition.dx))
-                  : null,
+              onHorizontalDragEnd:
+                  enabled ? (d) => onEnd(fractionAt(d.localPosition.dx)) : null,
               onHorizontalDragCancel: enabled ? onCancel : null,
-              child: CustomPaint(
-                painter: _ScrubberPainter(
-                  fraction: fraction,
-                  buffered: buffered,
-                  dragging: dragging,
-                ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _ScrubberPainter(
+                        fraction: fraction,
+                        buffered: buffered,
+                        dragging: dragging,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: bubbleLeft,
+                    top: -18,
+                    child: IgnorePointer(
+                      child: AnimatedOpacity(
+                        opacity: dragging ? 1 : 0,
+                        duration: AppMotion.resolve(context, AppMotion.micro),
+                        child: Container(
+                          width: 60,
+                          height: 26,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            label,
+                            style: AppTextStyle.numeric.copyWith(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.canvasDark,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -340,7 +585,8 @@ class _ScrubberPainter extends CustomPainter {
     final radius = dragging ? 8.0 : 6.0;
     final left = radius;
     final right = size.width - radius;
-    final track = Rect.fromLTWH(left, centerY - 3, math.max(0, right - left), 6);
+    final track =
+        Rect.fromLTWH(left, centerY - 3, math.max(0, right - left), 6);
     final rrect = RRect.fromRectAndRadius(track, const Radius.circular(3));
 
     canvas.drawRRect(
@@ -434,6 +680,7 @@ class _PlayControl extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               borderRadius: BorderRadius.circular(radius),
+              hoverColor: Colors.black.withValues(alpha: 0.08),
               child: Center(
                 child: AnimatedSwitcher(
                   duration: AppMotion.resolve(context, AppMotion.fast),
@@ -470,21 +717,21 @@ class _ScrimIcon extends StatelessWidget {
       label: tooltip,
       child: Tooltip(
         message: tooltip,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: AppColors.scrim,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.12),
-            ),
-          ),
-          child: SizedBox(
-            width: AppDimens.touchTarget,
-            height: AppDimens.touchTarget,
-            child: InkWell(
-              onTap: onTap,
-              customBorder: const CircleBorder(),
-              child: Icon(icon, color: Colors.white, size: AppDimens.iconMedium),
+        child: Material(
+          color: AppColors.scrim,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const CircleBorder(),
+            hoverColor: Colors.white.withValues(alpha: 0.14),
+            splashColor: Colors.white.withValues(alpha: 0.18),
+            mouseCursor: SystemMouseCursors.click,
+            child: SizedBox(
+              width: AppDimens.touchTarget,
+              height: AppDimens.touchTarget,
+              child:
+                  Icon(icon, color: Colors.white, size: AppDimens.iconMedium),
             ),
           ),
         ),
@@ -500,28 +747,32 @@ class _SpeedPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = speed == speed.roundToDouble()
-        ? '${speed.toInt()}×'
-        : '$speed×';
+    final label =
+        speed == speed.roundToDouble() ? '${speed.toInt()}×' : '$speed×';
     return Semantics(
       button: true,
       label: 'Playback speed $label',
-      child: Material(
-        color: AppColors.scrim,
-        shape: const StadiumBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimens.space12,
-              vertical: AppDimens.space8,
-            ),
-            child: Text(
-              label,
-              style: AppTextStyle.labelMedium.copyWith(
-                color: Colors.white,
-                fontFeatures: const [FontFeature.tabularFigures()],
+      child: Tooltip(
+        message: 'Playback speed',
+        child: Material(
+          color: AppColors.scrim,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            hoverColor: Colors.white.withValues(alpha: 0.14),
+            mouseCursor: SystemMouseCursors.click,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimens.space12,
+                vertical: AppDimens.space12,
+              ),
+              child: Text(
+                label,
+                style: AppTextStyle.labelMedium.copyWith(
+                  color: Colors.white,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ),
           ),

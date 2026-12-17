@@ -64,8 +64,7 @@ class _NexaAudioWaveformState extends State<NexaAudioWaveform>
   @override
   void didUpdateWidget(covariant NexaAudioWaveform oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.playing != widget.playing ||
-        oldWidget.seed != widget.seed) {
+    if (oldWidget.playing != widget.playing || oldWidget.seed != widget.seed) {
       _syncAnimation();
     }
   }
@@ -103,9 +102,8 @@ class _NexaAudioWaveformState extends State<NexaAudioWaveform>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final shown = _dragging
-        ? _dragFraction
-        : widget.progress.clamp(0.0, 1.0).toDouble();
+    final shown =
+        _dragging ? _dragFraction : widget.progress.clamp(0.0, 1.0).toDouble();
     final reduce = AppMotion.reducedMotion(context);
 
     return Semantics(
@@ -216,8 +214,8 @@ class _WaveformPainter extends CustomPainter {
     final h2 = _hash('$seed#2');
     double profile(int i) {
       final t = i / (count - 1);
-      final envelope =
-          0.62 + 0.26 * math.sin(t * math.pi * 1.7 + h1 * 0.0001) +
+      final envelope = 0.62 +
+          0.26 * math.sin(t * math.pi * 1.7 + h1 * 0.0001) +
           0.10 * math.sin(t * math.pi * 4.3 + h2 * 0.0001);
       final wobble = 0.26 * math.sin(t * 31.0 + h1 * 0.00007) +
           0.16 * math.sin(t * 67.0 + h2 * 0.00009);
@@ -243,9 +241,8 @@ class _WaveformPainter extends CustomPainter {
         final base = profile(i);
         // Restrained breathing: a small per-bar phase offset keeps it organic
         // without becoming a dancing equaliser.
-        final breath = animate
-            ? 1 + 0.14 * math.sin(phase + i * 0.55 + h1 * 0.001)
-            : 1.0;
+        final breath =
+            animate ? 1 + 0.14 * math.sin(phase + i * 0.55 + h1 * 0.001) : 1.0;
         final half = (base * maxHalf * breath).clamp(3.0, maxHalf);
         final x = step * (i + 0.5);
         // A slight S-bend makes the bar feel drawn rather than a rigid box.

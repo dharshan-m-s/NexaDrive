@@ -793,7 +793,10 @@ class _StatusCard extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [container, Color.lerp(container, scheme.surfaceContainerHigh, 0.55)!],
+            colors: [
+              container,
+              Color.lerp(container, scheme.surfaceContainerHigh, 0.55)!
+            ],
           ),
         ),
         child: Stack(

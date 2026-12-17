@@ -676,8 +676,9 @@ class _PhotosScreenState extends State<PhotosScreen>
     }
 
     await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => PhotoViewer(
+      nexaPhotoViewerRoute(
+        context,
+        (_) => PhotoViewer(
           photos: images,
           initialIndex: initialIndex,
           api: widget.api,

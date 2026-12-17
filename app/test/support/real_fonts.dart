@@ -49,7 +49,8 @@ Future<bool> loadRealTestFonts() async {
 /// Component themes carry their own [TextStyle]s, so setting `fontFamily` on
 /// the [TextTheme] alone leaves buttons, list tiles and dialogs on the block
 /// test font. This copies each component style with [family] applied.
-ThemeData withTestFontFamily(ThemeData theme, {String family = 'GoogleSansFlex'}) {
+ThemeData withTestFontFamily(ThemeData theme,
+    {String family = 'GoogleSansFlex'}) {
   TextStyle? styled(TextStyle? style) => style?.copyWith(fontFamily: family);
 
   WidgetStateProperty<TextStyle?>? states(

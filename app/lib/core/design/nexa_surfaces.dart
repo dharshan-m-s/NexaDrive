@@ -63,9 +63,8 @@ class NexaSurface extends StatelessWidget {
       // Floating bars are separated by tone and shape; their Material
       // elevation is kept for semantics but the shadow is transparent so no
       // accidental dark outline appears around the bar.
-      shadowColor: level == NexaSurfaceLevel.modal
-          ? scheme.shadow
-          : Colors.transparent,
+      shadowColor:
+          level == NexaSurfaceLevel.modal ? scheme.shadow : Colors.transparent,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: AnimatedContainer(

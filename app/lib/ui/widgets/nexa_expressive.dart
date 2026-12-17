@@ -362,9 +362,8 @@ class NexaSwitchRow extends StatelessWidget {
     final duration = AppMotion.resolve(context, AppMotion.fast);
     final fill = on ? scheme.secondaryContainer : scheme.surfaceContainerLow;
     final content = on ? scheme.onSecondaryContainer : scheme.onSurface;
-    final toggle = enabled && onChanged != null
-        ? () => onChanged!(!value)
-        : null;
+    final toggle =
+        enabled && onChanged != null ? () => onChanged!(!value) : null;
     return Semantics(
       toggled: on,
       enabled: enabled,

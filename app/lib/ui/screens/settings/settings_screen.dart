@@ -388,7 +388,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   color: scheme.onPrimaryContainer.withValues(
                                     alpha: 0.12,
                                   ),
-                                  borderRadius: BorderRadius.circular(AppShape.pill),
+                                  borderRadius:
+                                      BorderRadius.circular(AppShape.pill),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,

@@ -293,6 +293,7 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     }
     return PdfViewPinch(
       controller: controller,
+      padding: AppDimens.space16,
       builders: PdfViewPinchBuilders<DefaultBuilderOptions>(
         options: const DefaultBuilderOptions(),
         documentLoaderBuilder: (_) => const NexaLoadingBlock(),

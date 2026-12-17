@@ -130,14 +130,15 @@ _HeaderLayout _measureHeader(
   final titleHeight = lineHeight(
     title,
     titleStyle ??
-        _pageTitleStyle(context, largeTitle: largeTitle, hasLeading: leading != null),
+        _pageTitleStyle(context,
+            largeTitle: largeTitle, hasLeading: leading != null),
     titleMaxLines,
   );
   var textHeight = titleHeight;
   final sub = subtitle;
   if (sub != null && sub.isNotEmpty) {
-    textHeight += AppDimens.space2 +
-        lineHeight(sub, AppTextStyle.live, subtitleMaxLines);
+    textHeight +=
+        AppDimens.space2 + lineHeight(sub, AppTextStyle.live, subtitleMaxLines);
   }
   // The leading control (back button) sits inline with the title row, so it
   // takes horizontal room but adds no extra vertical band.
@@ -209,14 +210,15 @@ double nexaHeaderContentExtent(
   final titleHeight = lineHeight(
     title,
     titleStyle ??
-        _pageTitleStyle(context, largeTitle: largeTitle, hasLeading: leading != null),
+        _pageTitleStyle(context,
+            largeTitle: largeTitle, hasLeading: leading != null),
     titleMaxLines,
   );
   var textHeight = titleHeight;
   final sub = subtitle;
   if (sub != null && sub.isNotEmpty) {
-    textHeight += AppDimens.space2 +
-        lineHeight(sub, AppTextStyle.live, subtitleMaxLines);
+    textHeight +=
+        AppDimens.space2 + lineHeight(sub, AppTextStyle.live, subtitleMaxLines);
   }
   // The leading control (back button) sits inline with the title row, so it
   // takes horizontal room but adds no extra vertical band.
@@ -601,8 +603,8 @@ class _Header extends StatelessWidget {
                 // Display titles are already large; clamping their own scale
                 // keeps a long word from breaking mid-word at 200% text while
                 // body copy still scales fully.
-                textScaler:
-                    MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.05),
+                textScaler: MediaQuery.textScalerOf(context)
+                    .clamp(maxScaleFactor: 1.05),
                 style: titleStyle,
               ),
               if (subtitle != null) ...[

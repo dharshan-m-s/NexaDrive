@@ -50,8 +50,7 @@ class NexaHero extends StatelessWidget {
     // Light mode is deep grove ink with lime type; dark mode is a luminous
     // chartreuse field with grove ink type. Both are full-colour statements,
     // never a tinted neutral card.
-    final background =
-        dark ? scheme.primary : AppColors.heroLightSurface;
+    final background = dark ? scheme.primary : AppColors.heroLightSurface;
     final onHero = dark ? scheme.onPrimary : AppColors.heroOnLight;
     final accent = dark ? AppColors.heroDarkAccent : scheme.primary;
     final muted = onHero.withValues(alpha: 0.78);
@@ -204,11 +203,11 @@ class NexaHero extends StatelessWidget {
                                             .copyWith(color: onHero),
                                       ),
                                       if (unit != null) ...[
-                                        const SizedBox(
-                                            width: AppDimens.space6),
+                                        const SizedBox(width: AppDimens.space6),
                                         Text(
                                           unit!,
-                                          style: AppTextStyle.statValue.copyWith(
+                                          style:
+                                              AppTextStyle.statValue.copyWith(
                                             fontSize: 26,
                                             height: 28 / 26,
                                             color: muted,
@@ -395,8 +394,8 @@ class _StorageArcPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 10
       ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, start, sweep * fraction.clamp(0.0, 1.0), false,
-        progressPaint);
+    canvas.drawArc(
+        rect, start, sweep * fraction.clamp(0.0, 1.0), false, progressPaint);
   }
 
   @override

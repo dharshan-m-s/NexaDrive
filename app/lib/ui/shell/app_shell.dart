@@ -1408,7 +1408,7 @@ class _AppShellState extends State<AppShell>
                       ),
                     ),
                   ),
-                if (_moreSheetOpen) ... [
+                if (_moreSheetOpen) ...[
                   Positioned.fill(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -1450,7 +1450,6 @@ class _AppShellState extends State<AppShell>
             ),
           ),
         ));
-
   }
 }
 

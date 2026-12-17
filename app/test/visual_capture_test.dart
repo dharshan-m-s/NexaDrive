@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:nexadrive/core/design/app_colors.dart';
+import 'package:nexadrive/core/design/app_dimensions.dart';
 import 'package:nexadrive/core/design/app_theme.dart';
 import 'package:nexadrive/core/models/file_entry.dart';
 import 'package:nexadrive/services/api.dart';
@@ -633,6 +635,54 @@ void main() {
         await tester.tap(find.text('Show filmstrip'));
         await tester.pump(const Duration(milliseconds: 600));
       },
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 1,
+        api: api(),
+        images: ImageRepository(api()),
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-zoom',
+      interact: (tester) async {
+        await tester.tap(find.byTooltip('Photo options'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Zoom in'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Zoom in'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      },
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 1,
+        api: api(),
+        images: ImageRepository(api()),
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-landscape',
+      size: const Size(844, 390),
+    );
+    final failingApi = Api(
+      session(),
+      client: MockClient((request) async => http.Response('', 500)),
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 0,
+        api: failingApi,
+        images: ImageRepository(failingApi),
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-error',
+      asyncSettleMs: 200,
     );
   });
 
@@ -1264,12 +1314,33 @@ void main() {
       size: const Size(320, 720),
       dark: true,
     );
+    await capture(tester, view(), 'audio-player-light');
+    await capture(
+      tester,
+      view(playing: false, position: const Duration(seconds: 48)),
+      'audio-player-light-paused',
+    );
+    await capture(
+      tester,
+      view(),
+      'audio-player-360',
+      size: const Size(360, 800),
+    );
     await capture(
       tester,
       view(),
       'audio-player-large-text',
-      textScale: 1.3,
+      textScale: 1.6,
       dark: true,
+    );
+    await capture(
+      tester,
+      view(),
+      'audio-player-queue-sheet',
+      interact: (tester) async {
+        await tester.tap(find.textContaining('View all'));
+        await tester.pump(const Duration(milliseconds: 500));
+      },
     );
     await capture(
       tester,
@@ -1295,6 +1366,7 @@ void main() {
       bool visible = true,
       bool fullscreen = false,
       bool muted = false,
+      Size size = const Size(390, 844),
     }) =>
         Stack(
           children: [
@@ -1304,13 +1376,40 @@ void main() {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [
+                    colors: const [
                       Color(0xFF163A3A),
                       Color(0xFF0D1F1C),
                       Color(0xFF07100B),
                     ],
                   ),
                 ),
+              ),
+            ),
+            NexaVideoTopBar(
+              title: 'Launch reel.mp4',
+              subtitle: '1 Dec 2026 · 10:00',
+              visible: visible,
+              onBack: () {},
+              trailing: Material(
+                color: AppColors.scrim,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: const SizedBox(
+                  width: AppDimens.touchTarget,
+                  height: AppDimens.touchTarget,
+                  child: Icon(
+                    Icons.more_vert_rounded,
+                    color: Colors.white,
+                    size: AppDimens.iconMedium,
+                  ),
+                ),
+              ),
+            ),
+            Center(
+              child: NexaVideoCenterPlay(
+                visible: !playing,
+                playing: false,
+                onTap: () {},
               ),
             ),
             NexaVideoTransport(
@@ -1334,18 +1433,31 @@ void main() {
           ],
         );
 
-    await capture(tester, transport(), 'video-controls', dark: true);
+    await capture(tester, transport(), 'video-portrait', dark: true);
     await capture(
       tester,
       transport(playing: false, muted: true),
-      'video-controls-paused',
+      'video-portrait-paused',
+      dark: true,
+    );
+    await capture(
+      tester,
+      transport(),
+      'video-landscape',
+      size: const Size(844, 390),
       dark: true,
     );
     await capture(
       tester,
       transport(fullscreen: true),
-      'video-controls-desktop',
+      'video-desktop',
       size: const Size(1280, 800),
+      dark: true,
+    );
+    await capture(
+      tester,
+      transport(playing: false),
+      'video-controls-paused',
       dark: true,
     );
     final clip = FileEntry.fromJson({
@@ -1377,6 +1489,18 @@ void main() {
       PdfViewerScreen(file: pdf, api: api()),
       'pdf-viewer',
     );
+    await capture(
+      tester,
+      PdfViewerScreen(file: pdf, api: api()),
+      'pdf-viewer-dark',
+      dark: true,
+    );
+    await capture(
+      tester,
+      PdfViewerScreen(file: pdf, api: api()),
+      'pdf-viewer-320',
+      size: const Size(320, 720),
+    );
 
     const sample = '''# Team meeting notes
 
@@ -1388,6 +1512,18 @@ void main() {
 
 The backup window moves to 02:00 local time. Owners were asked to confirm the
 new export checklist before Friday so the launch review has final numbers.
+
+## Notes
+
+1. Keep the backup log beside the device for one week.
+2. Check that the backup finishes before the morning stand-up.
+3. Ask the owner to confirm the restore date.
+4. Record the backup result in the shared sheet.
+
+## Follow-up
+
+The next review is on Friday at 15:00. Bring the backup report and the launch
+checklist so the group can close the open items together.
 ''';
     final notes = FileEntry.fromJson({
       'name': 'notes.md',
@@ -1415,8 +1551,32 @@ new export checklist before Friday so the launch review has final numbers.
         await tester.tap(find.byTooltip('Search in file'));
         await tester.pump(const Duration(milliseconds: 400));
         await tester.enterText(find.byType(TextField).first, 'backup');
-        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.tap(find.byTooltip('Next match'));
+        await tester.pump(const Duration(milliseconds: 600));
       },
+    );
+    await capture(
+      tester,
+      TextViewerView(file: notes, text: sample, error: null, onRetry: () {}),
+      'text-viewer-320',
+      size: const Size(320, 720),
+    );
+    await capture(
+      tester,
+      TextViewerView(file: notes, text: sample, error: null, onRetry: () {}),
+      'text-viewer-large-text',
+      textScale: 1.5,
+    );
+    await capture(
+      tester,
+      TextViewerView(
+        file: notes,
+        text: null,
+        error: 'This file is larger than the 8 MB in-app text preview limit.',
+        onRetry: () {},
+      ),
+      'text-viewer-error',
     );
   });
 }
