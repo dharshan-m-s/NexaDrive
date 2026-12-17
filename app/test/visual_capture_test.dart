@@ -20,6 +20,11 @@ import 'package:nexadrive/ui/screens/files/files_screen.dart';
 import 'package:nexadrive/ui/screens/home/home_screen.dart';
 import 'package:nexadrive/ui/screens/home/storage_insights_screen.dart';
 import 'package:nexadrive/ui/screens/login/login_screen.dart';
+import 'package:nexadrive/ui/screens/media/audio_player_screen.dart';
+import 'package:nexadrive/ui/screens/media/video_player_screen.dart';
+import 'package:nexadrive/ui/screens/viewers/pdf_viewer_screen.dart';
+import 'package:nexadrive/ui/screens/viewers/text_viewer_screen.dart';
+import 'package:nexadrive/ui/widgets/nexa_video_transport.dart';
 import 'package:nexadrive/ui/screens/notifications/notifications_screen.dart';
 import 'package:nexadrive/ui/screens/photos/photo_viewer.dart';
 import 'package:nexadrive/ui/screens/photos/photos_screen.dart';
@@ -367,6 +372,7 @@ void main() {
     bool dark = false,
     bool highContrast = false,
     double textScale = 1,
+    int asyncSettleMs = 40,
     Future<void> Function(WidgetTester tester)? interact,
   }) async {
     tester.view.physicalSize = size;
@@ -403,7 +409,7 @@ void main() {
     // Give Image.memory a real async window to decode fixture bytes before
     // the next frame and before the image is captured.
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+      () => Future<void>.delayed(Duration(milliseconds: asyncSettleMs)),
     );
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 60));
@@ -411,7 +417,7 @@ void main() {
     if (interact != null) {
       await interact(tester);
       await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 40)),
+        () => Future<void>.delayed(Duration(milliseconds: asyncSettleMs)),
       );
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 60));
@@ -606,6 +612,25 @@ void main() {
       'photo-viewer-options',
       interact: (tester) async {
         await tester.tap(find.byIcon(Icons.more_vert_rounded));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 1,
+        api: api(),
+        images: ImageRepository(api()),
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-filmstrip',
+      interact: (tester) async {
+        await tester.tap(find.byTooltip('Photo options'));
+        await tester.pump(const Duration(milliseconds: 600));
+        await tester.ensureVisible(find.text('Show filmstrip'));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(find.text('Show filmstrip'));
         await tester.pump(const Duration(milliseconds: 600));
       },
     );
@@ -1156,6 +1181,242 @@ void main() {
       ),
       'settings-high-contrast',
       highContrast: true,
+    );
+  });
+  testWidgets('render audio player', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final queue = [
+      FileEntry.fromJson({
+        'name': 'Midnight Drive - Solar Grove.mp3',
+        'path': 'Music/Night Mix/Midnight Drive - Solar Grove.mp3',
+        'type': 'file',
+        'size': 5242880,
+        'modified_at': '2026-12-10T21:00:00Z',
+      }),
+      FileEntry.fromJson({
+        'name': 'Amber Room - Fern & Field.mp3',
+        'path': 'Music/Night Mix/Amber Room - Fern & Field.mp3',
+        'type': 'file',
+        'size': 4194304,
+        'modified_at': '2026-12-09T20:00:00Z',
+      }),
+      FileEntry.fromJson({
+        'name': 'Paper Lanterns.mp3',
+        'path': 'Music/Night Mix/Paper Lanterns.mp3',
+        'type': 'file',
+        'size': 3670016,
+        'modified_at': '2026-12-08T19:00:00Z',
+      }),
+    ];
+
+    Widget view({
+      bool playing = true,
+      bool preparing = false,
+      String? error,
+      Duration position = const Duration(minutes: 1, seconds: 42),
+      Duration duration = const Duration(minutes: 4, seconds: 5),
+    }) =>
+        AudioPlayerView(
+          entry: queue.first,
+          queue: queue,
+          index: 0,
+          preparing: preparing,
+          error: error,
+          playing: playing,
+          position: position,
+          duration: duration,
+          speed: 1.0,
+          speeds: const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0],
+          onBack: () {},
+          onRetry: () {},
+          onTogglePlay: () async {},
+          onPrevious: null,
+          onNext: () {},
+          onSave: () {},
+          onSpeedSelected: (_) {},
+          onOpenTrack: (_) {},
+          onSeekStart: (_) {},
+          onSeek: (_) {},
+          onSeekEnd: (_) {},
+        );
+
+    await capture(tester, view(), 'audio-player-playing', dark: true);
+    await capture(
+      tester,
+      view(
+        playing: false,
+        position: const Duration(seconds: 48),
+      ),
+      'audio-player-paused',
+      dark: true,
+    );
+    await capture(
+      tester,
+      view(),
+      'audio-player-desktop',
+      size: const Size(1280, 800),
+      dark: true,
+    );
+    await capture(
+      tester,
+      view(),
+      'audio-player-320',
+      size: const Size(320, 720),
+      dark: true,
+    );
+    await capture(
+      tester,
+      view(),
+      'audio-player-large-text',
+      textScale: 1.3,
+      dark: true,
+    );
+    await capture(
+      tester,
+      view(preparing: true, playing: false),
+      'audio-player-loading',
+      dark: true,
+    );
+    await capture(
+      tester,
+      view(
+        playing: false,
+        error: 'This track is no longer on the server.',
+      ),
+      'audio-player-error',
+      dark: true,
+    );
+  });
+
+  testWidgets('render video transport and error', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    Widget transport({
+      bool playing = true,
+      bool visible = true,
+      bool fullscreen = false,
+      bool muted = false,
+    }) =>
+        Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xFF163A3A),
+                      Color(0xFF0D1F1C),
+                      Color(0xFF07100B),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            NexaVideoTransport(
+              position: const Duration(minutes: 1, seconds: 24),
+              duration: const Duration(minutes: 3, seconds: 48),
+              buffered: const Duration(minutes: 2, seconds: 10),
+              playing: playing,
+              muted: muted,
+              fullscreen: fullscreen,
+              visible: visible,
+              speed: 1.0,
+              onTogglePlay: () {},
+              onSeekBy: (_) {},
+              onSeek: (_) {},
+              onSeekStart: () {},
+              onSeekEnd: () {},
+              onToggleMute: () {},
+              onToggleFullscreen: () {},
+              onSpeed: () {},
+            ),
+          ],
+        );
+
+    await capture(tester, transport(), 'video-controls', dark: true);
+    await capture(
+      tester,
+      transport(playing: false, muted: true),
+      'video-controls-paused',
+      dark: true,
+    );
+    await capture(
+      tester,
+      transport(fullscreen: true),
+      'video-controls-desktop',
+      size: const Size(1280, 800),
+      dark: true,
+    );
+    final clip = FileEntry.fromJson({
+      'name': 'Launch reel.mp4',
+      'path': 'Launch reel.mp4',
+      'type': 'file',
+      'size': 24000000,
+      'modified_at': '2026-12-01T10:00:00Z',
+    });
+    await capture(
+      tester,
+      VideoPlayerScreen(file: clip, api: api()),
+      'video-player',
+      dark: true,
+    );
+  });
+
+  testWidgets('render pdf and text viewers', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final pdf = FileEntry.fromJson({
+      'name': 'Project brief.pdf',
+      'path': 'Project brief.pdf',
+      'type': 'file',
+      'size': 1048576,
+      'modified_at': '2026-12-01T10:00:00Z',
+    });
+    await capture(
+      tester,
+      PdfViewerScreen(file: pdf, api: api()),
+      'pdf-viewer',
+    );
+
+    const sample = '''# Team meeting notes
+
+- Review the Q4 roadmap
+- Assign the launch checklist
+- Confirm the backup schedule
+
+## Decisions
+
+The backup window moves to 02:00 local time. Owners were asked to confirm the
+new export checklist before Friday so the launch review has final numbers.
+''';
+    final notes = FileEntry.fromJson({
+      'name': 'notes.md',
+      'path': 'notes.md',
+      'type': 'file',
+      'size': 320,
+      'modified_at': '2026-12-01T10:00:00Z',
+    });
+    await capture(
+      tester,
+      TextViewerView(file: notes, text: sample, error: null, onRetry: () {}),
+      'text-viewer',
+    );
+    await capture(
+      tester,
+      TextViewerView(file: notes, text: sample, error: null, onRetry: () {}),
+      'text-viewer-dark',
+      dark: true,
+    );
+    await capture(
+      tester,
+      TextViewerView(file: notes, text: sample, error: null, onRetry: () {}),
+      'text-viewer-search',
+      interact: (tester) async {
+        await tester.tap(find.byTooltip('Search in file'));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.enterText(find.byType(TextField).first, 'backup');
+        await tester.pump(const Duration(milliseconds: 400));
+      },
     );
   });
 }

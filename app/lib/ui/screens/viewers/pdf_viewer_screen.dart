@@ -121,6 +121,36 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     }
   }
 
+  /// Page count is known only after pdfium opens the document. The controller's
+  /// page notifier drives the label, and each control is a no-op until the
+  /// count resolves.
+  static Future<void> _animate(PdfControllerPinch controller, int page) async {
+    final total = controller.pagesCount;
+    if (total == null || page < 1 || page > total) return;
+    try {
+      await controller.animateToPage(
+        pageNumber: page,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    } catch (_) {
+      // The view is not attached yet; ignore until the next frame.
+    }
+  }
+
+  static Future<void> _fit(PdfControllerPinch controller, int page) async {
+    if (controller.pagesCount == null) return;
+    try {
+      await controller.goTo(
+        destination: controller.calculatePageFitMatrix(pageNumber: page),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    } catch (_) {
+      // The view is not attached yet; ignore until the next frame.
+    }
+  }
+
   Future<void> _deleteLocalPdf() async {
     final path = _localPdfPath;
     _localPdfPath = null;
@@ -192,7 +222,9 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                           ),
                           if (widget.file.size != null)
                             Text(
-                              Format.bytes(widget.file.size),
+                              '${Format.bytes(widget.file.size)} · Pinch to zoom · Drag to pan',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: AppTextStyle.caption.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
@@ -215,34 +247,8 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
               left: 0,
               right: 0,
               bottom: MediaQuery.paddingOf(context).bottom + AppDimens.space12,
-              child: IgnorePointer(
-                child: Center(
-                  child: NexaSurface(
-                    level: NexaSurfaceLevel.floating,
-                    radius: AppDimens.radiusPill,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimens.space12,
-                      vertical: AppDimens.space6,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.touch_app_outlined,
-                          size: AppDimens.iconSmall,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: AppDimens.space6),
-                        Text(
-                          'Pinch to zoom · Drag to pan',
-                          style: AppTextStyle.caption.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              child: Center(
+                child: _PdfPageChrome(controller: _controller!),
               ),
             ),
         ],
@@ -314,6 +320,91 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
           downloader: widget.api.downloadToFile,
         ),
       ),
+    );
+  }
+}
+
+/// Floating page navigation: previous/next page, a tabular page counter and a
+/// fit-width reset. Hidden children stay disabled until the document reports
+/// its page count.
+class _PdfPageChrome extends StatelessWidget {
+  final PdfControllerPinch controller;
+  const _PdfPageChrome({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ValueListenableBuilder<int>(
+      valueListenable: controller.pageListenable,
+      builder: (context, page, _) {
+        final total = controller.pagesCount;
+        final ready = total != null && total > 1;
+        final single = total == 1;
+        return NexaSurface(
+          level: NexaSurfaceLevel.floating,
+          radius: AppDimens.radiusPill,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimens.space4,
+            vertical: AppDimens.space2,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (ready)
+                IconButton(
+                  tooltip: 'Previous page',
+                  onPressed: page > 1
+                      ? () => _PdfViewerScreenState._animate(
+                            controller,
+                            page - 1,
+                          )
+                      : null,
+                  icon: const Icon(Icons.chevron_left_rounded),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.space12,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      total == null ? '…' : '$page / $total',
+                      style: AppTextStyle.numeric.copyWith(
+                        fontSize: 13,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(width: AppDimens.space8),
+                    Icon(
+                      Icons.touch_app_outlined,
+                      size: AppDimens.iconSmall,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+              if (ready)
+                IconButton(
+                  tooltip: 'Next page',
+                  onPressed: page < total
+                      ? () => _PdfViewerScreenState._animate(
+                            controller,
+                            page + 1,
+                          )
+                      : null,
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+              if (!single)
+                IconButton(
+                  tooltip: 'Fit page width',
+                  onPressed: () => _PdfViewerScreenState._fit(controller, page),
+                  icon: const Icon(Icons.fit_screen_rounded),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

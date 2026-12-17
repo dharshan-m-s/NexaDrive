@@ -6,12 +6,14 @@ import 'package:video_player/video_player.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_motion.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/models/file_entry.dart';
 import '../../../core/utils/format.dart';
 import '../../../services/api.dart';
 import '../../../services/download_service.dart';
 import '../../widgets/nexa_components.dart';
+import '../../widgets/nexa_video_transport.dart';
 
 /// Immersive video player with floating, tonal controls.
 ///
@@ -39,8 +41,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   double _speed = 1.0;
   double _volume = 1.0;
-  bool _dragging = false;
-  double _dragFraction = 0;
+  bool _seeking = false;
 
   static const _speeds = <double>[0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -123,7 +124,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     if (!mounted) return;
     _hideTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
-      if (_controller?.value.isPlaying == true && !_dragging) {
+      if (_controller?.value.isPlaying == true && !_seeking) {
         setState(() => _controlsVisible = false);
       }
     });
@@ -164,6 +165,67 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     _scheduleHide(restart: true);
   }
 
+  Future<void> _showSpeedSheet() async {
+    final hostTheme = Theme.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: false,
+      backgroundColor: hostTheme.colorScheme.surfaceContainerHigh,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppShape.sheet),
+        ),
+      ),
+      builder: (sheetContext) => Theme(
+        data: hostTheme,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.space20,
+              AppDimens.space20,
+              AppDimens.space20,
+              AppDimens.space16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Playback speed',
+                  style: AppTextStyle.title3.copyWith(
+                    color: hostTheme.colorScheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: AppDimens.space12),
+                Wrap(
+                  spacing: AppDimens.space8,
+                  runSpacing: AppDimens.space8,
+                  children: [
+                    for (final option in _speeds)
+                      Semantics(
+                        button: true,
+                        selected: (_speed - option).abs() < 0.001,
+                        label: '$option times speed',
+                        child: ChoiceChip(
+                          label: Text(option == 1.0 ? '1×' : '$option×'),
+                          selected: (_speed - option).abs() < 0.001,
+                          onSelected: (_) {
+                            _setSpeed(option);
+                            Navigator.pop(sheetContext);
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Google Photos-style 10-second nudges, clamped to the real duration.
   Future<void> _seekBy(Duration delta) async {
     final controller = _controller;
@@ -173,6 +235,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     if (target > controller.value.duration) target = controller.value.duration;
     await controller.seekTo(target);
     _scheduleHide(restart: true);
+  }
+
+  Future<void> _seekTo(Duration target) async {
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    var clamped = target;
+    if (clamped < Duration.zero) clamped = Duration.zero;
+    if (clamped > controller.value.duration) {
+      clamped = controller.value.duration;
+    }
+    await controller.seekTo(clamped);
   }
 
   Future<void> _toggleFullscreen() async {
@@ -395,11 +468,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           case _VideoTopAction.mute:
                             _setMuted(_volume > 0);
                           case _VideoTopAction.speed1:
-                            _setSpeed(1.0);
-                          case _VideoTopAction.speed1_5:
-                            _setSpeed(1.5);
-                          case _VideoTopAction.speed2:
-                            _setSpeed(2.0);
+                            _showSpeedSheet();
                         }
                       },
                       itemBuilder: (context) => [
@@ -428,38 +497,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           ),
                         ),
                         const PopupMenuDivider(height: AppDimens.space8),
-                        for (final speed in _speeds)
-                          if (speed == 1.0 || speed == 1.5 || speed == 2.0)
-                            PopupMenuItem(
-                              value: switch (speed) {
-                                1.0 => _VideoTopAction.speed1,
-                                1.5 => _VideoTopAction.speed1_5,
-                                _ => _VideoTopAction.speed2,
-                              },
-                              height: 52,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppDimens.space12,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  NexaMenuLabel(
-                                    icon: Icons.speed_rounded,
-                                    label: '${speed}x speed',
-                                  ),
-                                  if ((_speed - speed).abs() < 0.001)
-                                    const Padding(
-                                      padding: EdgeInsets.only(
-                                        left: AppDimens.space8,
-                                      ),
-                                      child: Icon(
-                                        Icons.check_rounded,
-                                        size: AppDimens.iconSmall,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
+                        PopupMenuItem(
+                          value: _VideoTopAction.speed1,
+                          height: 52,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDimens.space12,
+                          ),
+                          child: NexaMenuLabel(
+                            icon: Icons.speed_rounded,
+                            label: 'Playback speed…',
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -472,158 +520,62 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     );
   }
 
-  /// A minimal transport surface: progress and controls float directly over
-  /// the video. Volume and speed live in the top overflow, never in a panel.
+  /// Expressive floating transport: custom painted timeline, 10-second
+  /// nudges, stateful play control, mute, speed and full-screen. The screen
+  /// owns auto-hide; a seek pauses it so controls never vanish mid-drag.
   Widget _videoControls(
     BuildContext context,
     VideoPlayerController controller,
     VideoPlayerValue value,
   ) {
-    final duration = value.duration;
-    final fraction = _dragging
-        ? _dragFraction
-        : duration.inMilliseconds > 0
-            ? (value.position.inMilliseconds / duration.inMilliseconds)
-                .clamp(0.0, 1.0)
-                .toDouble()
-            : 0.0;
-    final shownPosition = _dragging
-        ? Duration(milliseconds: (fraction * duration.inMilliseconds).round())
-        : value.position;
-    final remaining = duration - shownPosition;
-
-    return Positioned(
-      left: AppDimens.space16,
-      right: AppDimens.space16,
-      bottom: MediaQuery.paddingOf(context).bottom + AppDimens.space16,
-      child: AnimatedSlide(
-        offset: _controlsVisible ? Offset.zero : const Offset(0, 0.08),
-        duration: AppMotion.resolve(context, AppMotion.fast),
-        curve: AppMotion.standard,
-        child: AnimatedOpacity(
-          opacity: _controlsVisible ? 1 : 0,
-          duration: AppMotion.resolve(context, AppMotion.fast),
-          curve: AppMotion.standard,
-          child: IgnorePointer(
-            ignoring: !_controlsVisible,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      Format.duration(shownPosition),
-                      style: AppTextStyle.labelMedium.copyWith(
-                        color: Colors.white,
-                        shadows: const [
-                          Shadow(
-                            color: AppColors.scrim,
-                            blurRadius: AppDimens.space6,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      duration == Duration.zero
-                          ? '--:--'
-                          : '−${Format.duration(remaining.isNegative ? Duration.zero : remaining)}',
-                      style: AppTextStyle.labelSmall
-                          .copyWith(color: Colors.white70),
-                    ),
-                  ],
-                ),
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    activeTrackColor: Colors.white,
-                    inactiveTrackColor: Colors.white30,
-                    thumbColor: Colors.white,
-                    overlayColor: Colors.white24,
-                    trackHeight: AppDimens.space2,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: AppDimens.space4,
-                    ),
-                    overlayShape: const RoundSliderOverlayShape(
-                      overlayRadius: AppDimens.space12,
-                    ),
-                  ),
-                  child: Semantics(
-                    label: 'Seek video',
-                    child: Slider(
-                      value: fraction,
-                      onChangeStart: (_) => setState(() => _dragging = true),
-                      onChanged: (v) => setState(() => _dragFraction = v),
-                      onChangeEnd: (v) async {
-                        setState(() => _dragging = false);
-                        final target = Duration(
-                          milliseconds: (v * duration.inMilliseconds).round(),
-                        );
-                        await controller.seekTo(target);
-                        _scheduleHide(restart: true);
-                      },
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    _FloatingIcon(
-                      icon: Icons.replay_10_rounded,
-                      tooltip: 'Back 10 seconds',
-                      onTap: () => _seekBy(const Duration(seconds: -10)),
-                    ),
-                    const SizedBox(width: AppDimens.space12),
-                    _FloatingIcon(
-                      icon: value.isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      tooltip: value.isPlaying ? 'Pause' : 'Play',
-                      onTap: _togglePlay,
-                      large: true,
-                    ),
-                    const SizedBox(width: AppDimens.space12),
-                    _FloatingIcon(
-                      icon: Icons.forward_10_rounded,
-                      tooltip: 'Forward 10 seconds',
-                      onTap: () => _seekBy(const Duration(seconds: 10)),
-                    ),
-                    const Spacer(),
-                    _FloatingIcon(
-                      icon: _fullscreen
-                          ? Icons.fullscreen_exit_rounded
-                          : Icons.fullscreen_rounded,
-                      tooltip: _fullscreen ? 'Exit full screen' : 'Full screen',
-                      onTap: _toggleFullscreen,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    var buffered = Duration.zero;
+    for (final range in value.buffered) {
+      if (range.end > buffered) buffered = range.end;
+    }
+    return NexaVideoTransport(
+      position: value.position,
+      duration: value.duration,
+      buffered: buffered,
+      playing: value.isPlaying,
+      muted: _volume <= 0,
+      fullscreen: _fullscreen,
+      visible: _controlsVisible,
+      speed: _speed,
+      onTogglePlay: _togglePlay,
+      onSeekBy: _seekBy,
+      onSeek: _seekTo,
+      onSeekStart: () {
+        _seeking = true;
+        _hideTimer?.cancel();
+      },
+      onSeekEnd: () {
+        _seeking = false;
+        _scheduleHide(restart: true);
+      },
+      onToggleMute: () => _setMuted(_volume > 0),
+      onToggleFullscreen: _toggleFullscreen,
+      onSpeed: _showSpeedSheet,
     );
   }
 }
 
-enum _VideoTopAction { save, mute, speed1, speed1_5, speed2 }
+enum _VideoTopAction { save, mute, speed1 }
 
 /// Floating, scrim-backed control used by the transparent video chrome.
 class _FloatingIcon extends StatelessWidget {
   final IconData icon;
   final String tooltip;
   final Future<void> Function()? onTap;
-  final bool large;
 
   const _FloatingIcon({
     required this.icon,
     required this.tooltip,
     required this.onTap,
-    this.large = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final size = large ? AppDimens.touchTargetLarge : AppDimens.touchTarget;
+    const size = AppDimens.touchTarget;
     return Semantics(
       button: true,
       label: tooltip,
@@ -643,7 +595,7 @@ class _FloatingIcon extends StatelessWidget {
               child: Icon(
                 icon,
                 color: Colors.white,
-                size: large ? AppDimens.iconTile : AppDimens.iconMedium,
+                size: AppDimens.iconMedium,
               ),
             ),
           ),
