@@ -24,6 +24,35 @@ class _HeaderLayout {
   final bool stackActions;
 }
 
+/// Responsive page-title voice.
+///
+/// Large titles stay expressive, but a leading back control or a narrow
+/// window reduces the size so a long title never wraps to a single orphaned
+/// letter. The same style is used by measurement and paint.
+TextStyle _pageTitleStyle(
+  BuildContext context, {
+  required bool largeTitle,
+  required bool hasLeading,
+}) {
+  if (!largeTitle) return AppTextStyle.title2;
+  final width = MediaQuery.sizeOf(context).width;
+  if (hasLeading) {
+    return AppTextStyle.expressiveTitle.copyWith(
+      fontSize: 26,
+      height: 30 / 26,
+      letterSpacing: -0.4,
+    );
+  }
+  if (width < 380) {
+    return AppTextStyle.expressiveTitle.copyWith(
+      fontSize: 30,
+      height: 34 / 30,
+      letterSpacing: -0.6,
+    );
+  }
+  return AppTextStyle.expressiveTitle;
+}
+
 /// Computes the masthead layout from the real width, title, subtitle, text
 /// scale and trailing actions. Both the fixed sliver extent and the rendered
 /// header use this one result, so the measured height can never drift from
@@ -89,14 +118,14 @@ _HeaderLayout _measureHeader(
   final titleHeight = lineHeight(
     title,
     titleStyle ??
-        (largeTitle ? AppTextStyle.expressiveTitle : AppTextStyle.title2),
+        _pageTitleStyle(context, largeTitle: largeTitle, hasLeading: leading != null),
     titleMaxLines,
   );
   var textHeight = titleHeight;
   final sub = subtitle;
   if (sub != null && sub.isNotEmpty) {
     textHeight += AppDimens.space2 +
-        lineHeight(sub, AppTextStyle.bodySmall, subtitleMaxLines);
+        lineHeight(sub, AppTextStyle.live, subtitleMaxLines);
   }
   // The leading control (back button) sits inline with the title row, so it
   // takes horizontal room but adds no extra vertical band.
@@ -168,14 +197,14 @@ double nexaHeaderContentExtent(
   final titleHeight = lineHeight(
     title,
     titleStyle ??
-        (largeTitle ? AppTextStyle.expressiveTitle : AppTextStyle.title2),
+        _pageTitleStyle(context, largeTitle: largeTitle, hasLeading: leading != null),
     titleMaxLines,
   );
   var textHeight = titleHeight;
   final sub = subtitle;
   if (sub != null && sub.isNotEmpty) {
     textHeight += AppDimens.space2 +
-        lineHeight(sub, AppTextStyle.bodySmall, subtitleMaxLines);
+        lineHeight(sub, AppTextStyle.live, subtitleMaxLines);
   }
   // The leading control (back button) sits inline with the title row, so it
   // takes horizontal room but adds no extra vertical band.
@@ -198,12 +227,12 @@ class NexaPage extends StatelessWidget {
   final bool scrollable;
 
   /// Whether this page should consume the device bottom safe area. The main
-  /// tab pages disable it so their background extends behind the floating pill;
-  /// standalone routes keep the default safe-area behavior.
+  /// tab pages disable it because the shell already reserves the docked
+  /// navigation bar; standalone routes keep the default safe-area behavior.
   final bool bottomSafeArea;
   final Widget? body;
 
-  /// Pages that already render slivers can supply them here. The floating
+  /// Pages that already render slivers can supply them here. The scroll-aware
   /// header is added as the first sliver of the same scroll view, which keeps
   /// its hide/reveal geometry and the content in one coordinated layout.
   final List<Widget> Function(BuildContext context)? sliverBuilder;
@@ -510,9 +539,11 @@ class _Header extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     // The app bar carries hierarchy through type, exactly as the reference
     // does: one large, heavy title, then a quiet live subtitle.
-    final titleStyle =
-        (largeTitle ? AppTextStyle.expressiveTitle : AppTextStyle.title2)
-            .copyWith(color: foreground);
+    final titleStyle = _pageTitleStyle(
+      context,
+      largeTitle: largeTitle,
+      hasLeading: leading != null,
+    ).copyWith(color: foreground);
 
     final trailing = <Widget>[
       if (action != null) action!,
@@ -563,7 +594,7 @@ class _Header extends StatelessWidget {
                   subtitle!,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.bodySmall.copyWith(
+                  style: AppTextStyle.live.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
@@ -639,8 +670,8 @@ class _BottomBar extends StatelessWidget {
         applyBottomInset ? SafeArea(top: false, child: bottomBar) : bottomBar;
     return Container(
       width: double.infinity,
-      // A full-bleed page already lets its bar publish its own pill clearance;
-      // adding another SafeArea here produced a strip below the floating pill.
+      // A full-bleed page already lets its bar publish its own bottom clearance;
+      // adding another SafeArea here produced a strip below the docked bar.
       padding: const EdgeInsets.fromLTRB(
         AppDimens.pageMargin,
         AppDimens.space8,

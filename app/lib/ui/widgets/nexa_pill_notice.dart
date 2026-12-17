@@ -7,12 +7,11 @@ import '../../core/design/app_motion.dart';
 import '../../core/design/app_shadows.dart';
 import '../../core/design/app_typography.dart';
 
-/// A short-lived status surface that lives inside the floating pill's bounds.
+/// A short-lived status surface that floats above the navigation bar.
 ///
-/// Notices are not routes and carry no scrim: they replace the pill's content
-/// for a moment, then return navigation immediately. Horizontal or downward
-/// swipes dismiss early; reduced motion turns the transition into an instant
-/// cross-fade.
+/// Notices are not routes and carry no scrim: they appear for a moment, then
+/// return navigation immediately. Horizontal or downward swipes dismiss early;
+/// reduced motion turns the transition into an instant cross-fade.
 class NexaPillNotice extends StatefulWidget {
   const NexaPillNotice({
     super.key,

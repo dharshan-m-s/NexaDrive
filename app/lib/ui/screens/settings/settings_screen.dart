@@ -300,76 +300,114 @@ class _SettingsScreenState extends State<SettingsScreen> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppShape.card),
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(AppDimens.space20),
-              child: Row(
+            child: Ink(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    scheme.primaryContainer,
+                    Color.lerp(
+                      scheme.primaryContainer,
+                      scheme.surfaceContainerHigh,
+                      0.55,
+                    )!,
+                  ],
+                ),
+              ),
+              child: Stack(
                 children: [
-                  NexaStateShape(
-                    active: true,
-                    color: scheme.onPrimaryContainer,
-                    size: AppDimens.iconTileLarge,
-                    sides: 12,
-                    child: Text(
-                      _initial,
-                      style: AppTextStyle.expressiveRow.copyWith(
-                        fontSize: 20,
-                        color: scheme.primaryContainer,
+                  Positioned(
+                    right: -44,
+                    top: -54,
+                    child: ExcludeSemantics(
+                      child: IgnorePointer(
+                        child: Opacity(
+                          opacity: 0.06,
+                          child: NexaStateShape(
+                            active: true,
+                            color: scheme.onPrimaryContainer,
+                            size: 170,
+                            sides: 12,
+                            child: const SizedBox.shrink(),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppDimens.space16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+                  Padding(
+                    padding: const EdgeInsets.all(AppDimens.space20),
+                    child: Row(
                       children: [
-                        Text(
-                          session.displayName ?? session.username ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.expressiveTitle.copyWith(
-                            fontSize: 24,
-                            color: scheme.onPrimaryContainer,
-                          ),
-                        ),
-                        const SizedBox(height: AppDimens.space2),
-                        Text(
-                          session.username ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.bodyMedium.copyWith(
-                            color: scheme.onPrimaryContainer.withValues(
-                              alpha: 0.86,
+                        NexaStateShape(
+                          active: true,
+                          color: scheme.onPrimaryContainer,
+                          size: AppDimens.iconTileLarge,
+                          sides: 12,
+                          child: Text(
+                            _initial,
+                            style: AppTextStyle.expressiveRow.copyWith(
+                              fontSize: 20,
+                              color: scheme.primaryContainer,
                             ),
                           ),
                         ),
-                        const SizedBox(height: AppDimens.space10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDimens.space10,
-                            vertical: AppDimens.space4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: scheme.onPrimaryContainer.withValues(
-                              alpha: 0.12,
-                            ),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
+                        const SizedBox(width: AppDimens.space16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                isAdmin
-                                    ? Icons.admin_panel_settings_outlined
-                                    : Icons.verified_user_outlined,
-                                size: AppDimens.iconSmall,
-                                color: scheme.onPrimaryContainer,
-                              ),
-                              const SizedBox(width: AppDimens.space4),
                               Text(
-                                isAdmin ? 'Administrator' : 'Member',
-                                style: AppTextStyle.labelSmall.copyWith(
+                                session.displayName ?? session.username ?? '',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyle.expressiveTitle.copyWith(
+                                  fontSize: 24,
                                   color: scheme.onPrimaryContainer,
+                                ),
+                              ),
+                              const SizedBox(height: AppDimens.space2),
+                              Text(
+                                _serverLine(session),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyle.bodyMedium.copyWith(
+                                  color: scheme.onPrimaryContainer.withValues(
+                                    alpha: 0.86,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: AppDimens.space10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppDimens.space10,
+                                  vertical: AppDimens.space4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scheme.onPrimaryContainer.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      isAdmin
+                                          ? Icons.admin_panel_settings_outlined
+                                          : Icons.verified_user_outlined,
+                                      size: AppDimens.iconSmall,
+                                      color: scheme.onPrimaryContainer,
+                                    ),
+                                    const SizedBox(width: AppDimens.space4),
+                                    Text(
+                                      isAdmin ? 'Administrator' : 'Member',
+                                      style: AppTextStyle.labelSmall.copyWith(
+                                        color: scheme.onPrimaryContainer,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
@@ -569,6 +607,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  String _serverLine(Session session) {
+    final host = Uri.tryParse(session.serverUrl ?? '')?.host ?? '';
+    final user = session.username ?? '';
+    if (host.isEmpty) return user;
+    if (user.isEmpty) return host;
+    return '$user · $host';
   }
 
   String _folderAccessLabel() {

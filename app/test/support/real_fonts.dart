@@ -6,11 +6,12 @@ import 'package:flutter/services.dart';
 /// Loads real fonts into the test binding so screenshots render readable
 /// type and icons instead of the block test font.
 ///
-/// The app keeps the platform font at runtime. In the test binding the default
-/// font draws every glyph as a filled block, which hides typography and icon
-/// faults. This loads the Flutter SDK's bundled Roboto and Material Icons when
-/// they exist on disk; returns `false` and leaves the test font in place when
-/// they are not available (for example on a minimal CI image).
+/// The app bundles Google Sans Flex under `assets/fonts/`. In the test binding
+/// the default font draws every glyph as a filled block, which hides
+/// typography and icon faults. This loads the bundled variable font and the
+/// Flutter SDK's Material Icons when they exist on disk; returns `false` and
+/// leaves the test font in place when they are not available (for example on a
+/// minimal CI image).
 Future<bool> loadRealTestFonts() async {
   final fontsDir = _materialFontsDir();
   if (fontsDir == null) return false;
@@ -30,13 +31,15 @@ Future<bool> loadRealTestFonts() async {
     if (added) await loader.load();
   }
 
-  const roboto = [
-    'Roboto-Regular.ttf',
-    'Roboto-Medium.ttf',
-    'Roboto-Bold.ttf',
-    'Roboto-Black.ttf',
-  ];
-  await loadFamily('Roboto', roboto);
+  final bundled = File('assets/fonts/GoogleSansFlex-Variable.ttf');
+  if (bundled.existsSync()) {
+    final loader = FontLoader('GoogleSansFlex');
+    final bytes = await bundled.readAsBytes();
+    loader.addFont(
+      Future<ByteData>.value(ByteData.sublistView(Uint8List.fromList(bytes))),
+    );
+    await loader.load();
+  }
   await loadFamily('MaterialIcons', const ['MaterialIcons-Regular.otf']);
   return true;
 }
@@ -46,7 +49,7 @@ Future<bool> loadRealTestFonts() async {
 /// Component themes carry their own [TextStyle]s, so setting `fontFamily` on
 /// the [TextTheme] alone leaves buttons, list tiles and dialogs on the block
 /// test font. This copies each component style with [family] applied.
-ThemeData withTestFontFamily(ThemeData theme, {String family = 'Roboto'}) {
+ThemeData withTestFontFamily(ThemeData theme, {String family = 'GoogleSansFlex'}) {
   TextStyle? styled(TextStyle? style) => style?.copyWith(fontFamily: family);
 
   WidgetStateProperty<TextStyle?>? states(

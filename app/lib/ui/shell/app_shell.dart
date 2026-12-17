@@ -1320,21 +1320,13 @@ class _AppShellState extends State<AppShell>
           ));
     }
 
-    // Mobile: the page fills the screen behind an independently positioned,
-    // floating tonal pill. The shell exposes bottom clearance through MediaQuery
-    // so scrollable content can reach a position above the pill without painting
-    // a full-width navigation sheet.
+    // Mobile: full-width Material 3 navigation bar docked to the bottom edge.
+    // The body sits above the bar; the transfer strip and notices float just
+    // above it, and the More panel opens as a tonal sheet over the page.
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    // The pill grows with large text, so every bottom overlay offset uses the
-    // same resolved height instead of the fixed 72 dp token.
-    final navHeight = NexaBottomNav.resolveHeight(context);
     final transferStripSpace =
         _transferStripVisible ? _transferStripSpace(AppDimens.space8) : 0.0;
-    final pillInset = AppDimens.space12 * 2 +
-        navHeight +
-        bottomInset +
-        18 +
-        transferStripSpace;
+    final bodyBottomInset = bottomInset + transferStripSpace + AppDimens.space8;
 
     return PopScope(
         canPop: index == 0 && !_moreSheetOpen,
@@ -1344,21 +1336,35 @@ class _AppShellState extends State<AppShell>
             const SingleActivator(LogicalKeyboardKey.escape): _closeMoreMenu,
           },
           child: Scaffold(
-            // This is the app canvas, not a navigation bar: the page fills the
-            // screen and paints behind the independently positioned pill.
             backgroundColor: Theme.of(context).colorScheme.surface,
+            bottomNavigationBar: _shareSheetShowing
+                ? null
+                : ColoredBox(
+                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                    child: SafeArea(
+                      top: false,
+                      child: NexaBottomNav(
+                        currentIndex: index >= 4 ? 4 : index,
+                        onTap: (value) {
+                          if (value == 4) {
+                            _showMoreSheet();
+                          } else {
+                            _goTo(value);
+                          }
+                        },
+                        items: NexaBottomNavItems.primary,
+                      ),
+                    ),
+                  ),
             body: Stack(
               fit: StackFit.expand,
               children: [
                 ExcludeSemantics(
                   excluding: _moreSheetOpen,
                   child: MediaQuery(
-                    // Keep the page at full height so its background/content can
-                    // continue behind the pill. This inset is a scroll-clearance
-                    // hint only; the pill itself remains the only bottom overlay.
                     data: MediaQuery.of(context).copyWith(
                       padding: MediaQuery.paddingOf(context).copyWith(
-                        bottom: pillInset,
+                        bottom: bodyBottomInset,
                       ),
                     ),
                     child: NexaHeaderResetScope(
@@ -1372,19 +1378,36 @@ class _AppShellState extends State<AppShell>
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: AppDimens.space10 +
-                      bottomInset +
-                      navHeight +
-                      AppDimens.space8,
-                  child: ExcludeSemantics(
-                    excluding: _moreSheetOpen,
-                    child: _buildTransferStrip(),
+                if (_transferStripVisible)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: AppDimens.space8,
+                    child: ExcludeSemantics(
+                      excluding: _moreSheetOpen,
+                      child: _buildTransferStrip(),
+                    ),
                   ),
-                ),
-                if (_moreSheetOpen) ...[
+                if (_pillNotice != null && !_moreSheetOpen)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: AppDimens.space16,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppDimens.bottomNavMaxWidth,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDimens.space12,
+                          ),
+                          child: _buildPillNotice(),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_moreSheetOpen) ... [
                   Positioned.fill(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -1399,8 +1422,7 @@ class _AppShellState extends State<AppShell>
                   Positioned(
                     left: 0,
                     right: 0,
-                    bottom:
-                        navHeight + AppDimens.space10 * 2 + bottomInset + 28,
+                    bottom: AppDimens.space16,
                     child: Focus(
                       autofocus: true,
                       onKeyEvent: (node, event) {
@@ -1423,50 +1445,11 @@ class _AppShellState extends State<AppShell>
                     ),
                   ),
                 ],
-                if (!_shareSheetShowing)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    // Keep the pill separate from the system gesture area; the pill's
-                    // own surface, outline, and shadow create its floating appearance.
-                    bottom: AppDimens.space10 + bottomInset,
-                    child: ExcludeSemantics(
-                      excluding: _moreSheetOpen,
-                      child: SafeArea(
-                        top: false,
-                        bottom: false,
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              maxWidth: AppDimens.bottomNavMaxWidth,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppDimens.space12,
-                              ),
-                              child: _pillNotice != null
-                                  ? _buildPillNotice()
-                                  : NexaBottomNav(
-                                      currentIndex: index >= 4 ? 4 : index,
-                                      onTap: (value) {
-                                        if (value == 4) {
-                                          _showMoreSheet();
-                                        } else {
-                                          _goTo(value);
-                                        }
-                                      },
-                                      items: NexaBottomNavItems.primary,
-                                    ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
         ));
+
   }
 }
 

@@ -331,7 +331,7 @@ class _HomeScreenState extends State<HomeScreen> {
           final actions = <Widget>[
             const SizedBox(height: AppDimens.space24),
             const _SectionHeader('Quick actions'),
-            const SizedBox(height: AppDimens.space8),
+            const SizedBox(height: AppDimens.space12),
             _QuickActions(
               onNavigate: widget.onNavigate,
               onFilesIntent: widget.onFilesIntent,
@@ -469,11 +469,11 @@ class _StorageHero extends StatelessWidget {
   return (n.toStringAsFixed(digits), units[i]);
 }
 
-/// Quick actions as one grouped surface of four round expressive actions.
+/// Quick actions as an asymmetric two-row feature grid.
 ///
-/// This is the ii-tools controls row: a state shape, an icon and a short label.
-/// The shape is a circle at rest; the action it starts is signalled by the
-/// tonal family, not by a separate card per action.
+/// The first row leads with the primary upload action on a filled tonal
+/// surface; the second row holds two quieter actions. Width adapts: a narrow
+/// window or large text falls back to a single column so labels never collide.
 class _QuickActions extends StatelessWidget {
   final ValueChanged<int> onNavigate;
   final ValueChanged<FilesIntent>? onFilesIntent;
@@ -491,144 +491,163 @@ class _QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = <_QuickActionData>[
-      _QuickActionData(
-        Icons.cloud_upload_outlined,
-        'Upload files',
-        () => _request(FilesIntent.upload),
-      ),
-      _QuickActionData(
-        Icons.drive_folder_upload_outlined,
-        'Upload folder',
-        () => _request(FilesIntent.uploadFolder),
-        tone: NexaTone.secondary,
-      ),
-      _QuickActionData(
-        Icons.create_new_folder_outlined,
-        'New folder',
-        () => _request(FilesIntent.newFolder),
-        tone: NexaTone.tertiary,
-      ),
-      _QuickActionData(
-        Icons.photo_library_outlined,
-        'Photo library',
-        () => onNavigate(3),
-        tone: NexaTone.secondary,
-      ),
-    ];
+    final upload = _ActionTile(
+      icon: Icons.cloud_upload_rounded,
+      title: 'Upload files',
+      subtitle: 'From this device',
+      tone: NexaTone.primary,
+      featured: true,
+      onTap: () => _request(FilesIntent.upload),
+    );
+    final newFolder = _ActionTile(
+      icon: Icons.create_new_folder_rounded,
+      title: 'New folder',
+      subtitle: 'Organise your cloud',
+      tone: NexaTone.tertiary,
+      onTap: () => _request(FilesIntent.newFolder),
+    );
+    final uploadFolder = _ActionTile(
+      icon: Icons.drive_folder_upload_rounded,
+      title: 'Upload folder',
+      subtitle: 'Keep its structure',
+      tone: NexaTone.secondary,
+      onTap: () => _request(FilesIntent.uploadFolder),
+    );
+    final photos = _ActionTile(
+      icon: Icons.photo_library_rounded,
+      title: 'Photo library',
+      subtitle: 'Browse memories',
+      tone: NexaTone.secondary,
+      onTap: () => onNavigate(3),
+    );
 
-    return NexaSurface(
-      level: NexaSurfaceLevel.grouped,
-      radius: AppShape.group,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDimens.space8,
-        vertical: AppDimens.space12,
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // Four columns need roughly 78 dp per cell at scale 1. A narrow
-          // phone (320–360 dp) or larger text falls back to a 2x2 grid so
-          // every action label stays readable instead of touching its neighbour.
-          final scaled = MediaQuery.textScalerOf(context).scale(1);
-          final minCell = 78.0 * scaled.clamp(1.0, 1.6);
-          final columns = constraints.maxWidth / 4 < minCell ? 2 : 4;
-          final rows = <Widget>[];
-          for (var start = 0; start < items.length; start += columns) {
-            if (start > 0) rows.add(const SizedBox(height: AppDimens.space8));
-            rows.add(
-              Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaled = MediaQuery.textScalerOf(context).scale(1);
+        final stacked = constraints.maxWidth < 244 || scaled > 1.4;
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              upload,
+              const SizedBox(height: AppDimens.space8),
+              newFolder,
+              const SizedBox(height: AppDimens.space8),
+              uploadFolder,
+              const SizedBox(height: AppDimens.space8),
+              photos,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var i = start; i < start + columns; i++)
-                    Expanded(
-                      child: i < items.length
-                          ? _RoundAction(
-                              icon: items[i].icon,
-                              label: items[i].title,
-                              tone: items[i].tone,
-                              onTap: items[i].onTap,
-                            )
-                          : const SizedBox.shrink(),
-                    ),
+                  Expanded(flex: 5, child: upload),
+                  const SizedBox(width: AppDimens.space8),
+                  Expanded(flex: 4, child: newFolder),
                 ],
               ),
-            );
-          }
-          return Column(mainAxisSize: MainAxisSize.min, children: rows);
-        },
-      ),
+            ),
+            const SizedBox(height: AppDimens.space8),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: uploadFolder),
+                  const SizedBox(width: AppDimens.space8),
+                  Expanded(child: photos),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
 
-/// A round tonal action with its label underneath.
-class _RoundAction extends StatelessWidget {
+/// A tonal action tile: a scalloped icon badge, a title and a short cue.
+class _ActionTile extends StatelessWidget {
   final IconData icon;
-  final String label;
+  final String title;
+  final String subtitle;
   final NexaTone tone;
+  final bool featured;
   final VoidCallback onTap;
 
-  const _RoundAction({
+  const _ActionTile({
     required this.icon,
-    required this.label,
+    required this.title,
+    required this.subtitle,
     required this.tone,
     required this.onTap,
+    this.featured = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = nexaToneColors(tone, scheme);
+    final radius = BorderRadius.circular(AppDimens.radiusLarge);
     return Semantics(
       button: true,
-      label: label,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppShape.control),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppDimens.space6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              NexaStateShape(
-                active: false,
-                color: colors.container,
-                size: AppDimens.touchTargetLarge,
-                child: Icon(
-                  icon,
-                  size: AppDimens.iconMedium,
-                  color: colors.content,
+      label: '$title. $subtitle',
+      child: Material(
+        color: colors.container,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(AppDimens.space12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                NexaStateShape(
+                  active: featured,
+                  color: featured ? colors.content : scheme.surface,
+                  size: AppDimens.iconTile,
+                  child: Icon(
+                    icon,
+                    size: AppDimens.iconMedium,
+                    color: featured ? colors.container : colors.content,
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppDimens.space8),
-              Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: AppTextStyle.chipLabel.copyWith(
-                  color: scheme.onSurface,
+                const SizedBox(height: AppDimens.space12),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.expressiveRow.copyWith(
+                    color: featured ? scheme.onPrimaryContainer : colors.content,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: AppDimens.space2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.caption1.copyWith(
+                    color: (featured
+                            ? scheme.onPrimaryContainer
+                            : colors.content)
+                        .withValues(alpha: 0.74),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-class _QuickActionData {
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-  final NexaTone tone;
-
-  const _QuickActionData(
-    this.icon,
-    this.title,
-    this.onTap, {
-    this.tone = NexaTone.primary,
-  });
 }
 
 class _HomeConnectionNotice extends StatelessWidget {

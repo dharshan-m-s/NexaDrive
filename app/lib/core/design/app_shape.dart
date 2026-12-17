@@ -13,10 +13,10 @@ abstract final class AppShape {
   static const double join = 8;
 
   /// Outer radius of a grouped card (ii-tools `Radius.row`).
-  static const double group = 26;
+  static const double group = 28;
 
   /// Radius of a standalone expressive card (ii-tools `Radius.card`).
-  static const double card = 32;
+  static const double card = 36;
 
   /// Radius of a compact control such as a badge or a chip.
   static const double control = 16;

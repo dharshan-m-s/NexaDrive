@@ -5,15 +5,15 @@ import 'package:flutter/physics.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_haptics.dart';
 import '../../core/design/app_motion.dart';
-import '../../core/design/app_shadows.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
-import '../../core/design/nexa_surfaces.dart';
 
-/// The floating navigation pill — NexaDrive's one signature element.
+/// Full-width Material 3 navigation bar for compact windows.
 ///
-/// It keeps its spring-driven travelling selection and floating placement, but
-/// the material is now a Material 3 tonal surface: `surfaceContainerHigh`
-/// chrome, a `secondaryContainer` selection pill and Material state layers.
+/// The old floating pill is gone. The bar is docked to the bottom edge of the
+/// window, uses the `surfaceContainerHigh` tonal role, and marks the active
+/// destination with a spring-driven tonal indicator behind the icon. The
+/// selected icon is the filled variant; the label stays quiet.
 class NexaBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -34,44 +34,35 @@ class NexaBottomNav extends StatelessWidget {
   static double labelTextScale(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(1).clamp(1.0, maxLabelTextScale);
 
-  /// Height the pill needs at the current clamped label scale. The default
-  /// height fits one icon plus one label line; larger design tokens still grow
-  /// the pill instead of clipping. The shell uses this same value for its
-  /// offsets so the pill, transfer strip and More sheet stay stacked correctly.
+  /// Height the bar needs at the current clamped label scale.
   static double resolveHeight(BuildContext context) {
     final scale = labelTextScale(context);
     final content = AppDimens.space8 * 2 +
         AppDimens.iconMedium +
-        AppDimens.space6 +
+        AppDimens.space4 +
         16.0 * scale;
     return math.max(AppDimens.bottomNavHeight, content).ceilToDouble();
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final height = resolveHeight(context);
-    return SizedBox(
-      height: height,
-      // A quiet, token-backed lift sells the pill as a floating object without
-      // turning it into a heavy card. The tonal surface stays opaque.
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-          boxShadow: AppShadows.floatingPill(Theme.of(context).brightness),
-        ),
-        child: NexaSurface(
-          level: NexaSurfaceLevel.floating,
-          radius: AppDimens.radiusPill,
-          padding: EdgeInsets.zero,
-          child: SizedBox(
-            width: double.infinity,
-            height: height,
-            child: _NavRow(
-              items: items,
-              currentIndex: currentIndex,
-              onTap: onTap,
-            ),
-          ),
+    return Material(
+      color: scheme.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        height: height,
+        child: _NavRow(
+          items: items,
+          currentIndex: currentIndex,
+          onTap: onTap,
         ),
       ),
     );
@@ -149,26 +140,20 @@ class _NavRowState extends State<_NavRow> with SingleTickerProviderStateMixin {
         final count = items.length;
         final itemWidth = constraints.maxWidth / count;
         final height = NexaBottomNav.resolveHeight(context);
-        const horizontalInset = 5.0;
-        const verticalInset = 6.0;
-        final indicatorHeight = height - verticalInset * 2;
-        final indicatorWidth =
-            (itemWidth - horizontalInset * 2).clamp(0.0, itemWidth);
+        // The travelling indicator is a scalloped "bloom" shape — the same
+        // state shape used by active badges across NexaDrive. It moves under
+        // the active destination with a near-critical spring.
+        const indicatorWidth = 44.0;
+        const indicatorHeight = 40.0;
+        final indicatorTop = (height - 28 - indicatorHeight) / 2 + 4;
 
         return AnimatedBuilder(
           animation: _selection,
           builder: (context, _) {
             final selectedPosition =
                 _selection.value.clamp(0.0, (count - 1).toDouble());
-            // The indicator is at rest when it is under the selected item and
-            // contracts while travelling, so the shape itself communicates the
-            // move instead of a second decorative animation.
-            final travel =
-                (selectedPosition - widget.currentIndex).abs().clamp(0.0, 1.0);
-            final travellingWidth =
-                indicatorWidth * (1 - 0.16 * travel.toDouble());
             final left = selectedPosition * itemWidth +
-                (itemWidth - travellingWidth) / 2;
+                (itemWidth - indicatorWidth) / 2;
 
             return Stack(
               fit: StackFit.expand,
@@ -176,14 +161,18 @@ class _NavRowState extends State<_NavRow> with SingleTickerProviderStateMixin {
                 if (widget.currentIndex >= 0 && widget.currentIndex < count)
                   Positioned(
                     left: left,
-                    top: (height - indicatorHeight) / 2,
-                    width: travellingWidth,
+                    top: indicatorTop,
+                    width: indicatorWidth,
                     height: indicatorHeight,
-                    child: Material(
-                      color: scheme.primaryContainer,
-                      surfaceTintColor: Colors.transparent,
-                      elevation: 0,
-                      borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: scheme.primaryContainer,
+                        shape: const NexaStateShapeBorder(
+                          sides: 10,
+                          progress: 1,
+                          depth: 0.10,
+                        ),
+                      ),
                       child: const SizedBox.expand(),
                     ),
                   ),
@@ -240,68 +229,56 @@ class _NavItem extends StatelessWidget {
             if (!isSelected) AppHaptics.selection();
             onTap();
           },
-          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-          splashColor: scheme.primary.withValues(alpha: 0.16),
-          highlightColor: scheme.primary.withValues(alpha: 0.10),
-          hoverColor: scheme.primary.withValues(alpha: 0.08),
           child: SizedBox(
             height: height,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.space2,
-                vertical: AppDimens.space8,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedScale(
-                    scale: motion == Duration.zero
-                        ? 1.0
-                        : (isSelected ? 1.06 : 1.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedScale(
+                  scale: motion == Duration.zero
+                      ? 1.0
+                      : (isSelected ? 1.04 : 1.0),
+                  duration: motion,
+                  curve: curves,
+                  child: AnimatedSwitcher(
                     duration: motion,
-                    curve: curves,
-                    child: AnimatedSwitcher(
-                      duration: motion,
-                      switchInCurve:
-                          AppMotion.curveFor(context, AppMotion.enter),
-                      switchOutCurve:
-                          AppMotion.curveFor(context, AppMotion.exit),
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: child,
-                      ),
-                      child: Icon(
-                        isSelected ? item.selectedIcon : item.icon,
-                        key: ValueKey<bool>(isSelected),
-                        size: AppDimens.iconMedium,
-                        color: isSelected ? activeColor : inactiveColor,
-                      ),
+                    switchInCurve:
+                        AppMotion.curveFor(context, AppMotion.enter),
+                    switchOutCurve: AppMotion.curveFor(context, AppMotion.exit),
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: child,
+                    ),
+                    child: Icon(
+                      isSelected ? item.selectedIcon : item.icon,
+                      key: ValueKey<bool>(isSelected),
+                      size: AppDimens.iconMedium,
+                      color: isSelected ? activeColor : inactiveColor,
                     ),
                   ),
-                  const SizedBox(height: AppDimens.space6),
-                  AnimatedDefaultTextStyle(
-                    duration: motion,
-                    curve: AppMotion.curveFor(context, AppMotion.standard),
-                    style: AppTextStyle.resolve(
-                      context,
-                      AppTextStyle.navLabel.copyWith(
-                        color: isSelected ? activeColor : inactiveColor,
-                        fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w500,
-                      ),
-                    ),
-                    child: Text(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textScaler: TextScaler.linear(
-                        NexaBottomNav.labelTextScale(context),
-                      ),
+                ),
+                const SizedBox(height: AppDimens.space4),
+                AnimatedDefaultTextStyle(
+                  duration: motion,
+                  curve: AppMotion.curveFor(context, AppMotion.standard),
+                  style: AppTextStyle.resolve(
+                    context,
+                    AppTextStyle.navLabel.copyWith(
+                      color: isSelected ? scheme.onSurface : inactiveColor,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
-                ],
-              ),
+                  child: Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textScaler: TextScaler.linear(
+                      NexaBottomNav.labelTextScale(context),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),

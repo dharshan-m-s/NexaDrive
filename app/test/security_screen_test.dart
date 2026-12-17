@@ -255,6 +255,8 @@ void main() {
       await _pump(tester, api, api.session);
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('Sign out everywhere'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out everywhere'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out everywhere').last);

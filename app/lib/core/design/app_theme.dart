@@ -5,12 +5,12 @@ import 'app_shape.dart';
 import 'app_typography.dart';
 import 'app_transitions.dart';
 
-/// NexaDrive theme — warm editorial Material 3.
+/// NexaDrive theme — Tidal Ember Material 3 Expressive.
 ///
-/// Material roles drive every component. The roles are tuned to the warm
-/// paper and deep cobalt palette. Surfaces are solid, dividers are hairlines
-/// and shape stays restrained; the floating pill is the only capsule in the
-/// system.
+/// Material roles drive every component. The roles are tuned to the mineral
+/// teal and ember coral palette. Surfaces are tonal, dividers are avoided in
+/// normal contrast, and shape carries hierarchy: grouped rows, feature
+/// surfaces and state shapes each have a distinct role.
 abstract final class AppTheme {
   static ThemeData light({bool highContrast = false}) =>
       _build(Brightness.light, highContrast);
@@ -305,7 +305,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: AppDimens.elevationSubtle,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppShape.control),
+          borderRadius: BorderRadius.circular(AppDimens.radiusPopup),
         ),
         textStyle: AppTextStyle.rowTitle.copyWith(color: onSurface),
         iconColor: onSurfaceVariant,
@@ -324,6 +324,7 @@ abstract final class AppTheme {
         waitDuration: const Duration(milliseconds: 400),
       ),
       pageTransitionsTheme: kNexaPageTransitions,
+      splashFactory: InkSparkle.splashFactory,
     );
   }
 

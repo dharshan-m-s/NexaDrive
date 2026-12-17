@@ -134,8 +134,8 @@ abstract final class AppMotion {
     damping: 27.0,
   );
 
-  /// Spring for the floating pill's travelling selection. Near-critically
-  /// damped so the signature motion stays responsive without a rubbery
+  /// Spring for the navigation bar's travelling selection indicator.
+  /// Near-critically damped so the motion stays responsive without a rubbery
   /// overshoot on every tap.
   static const SpringDescription pillSpring = SpringDescription(
     mass: 1.0,

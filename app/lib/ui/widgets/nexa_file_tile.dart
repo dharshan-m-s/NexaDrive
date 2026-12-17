@@ -110,7 +110,7 @@ class NexaFileTile extends StatelessWidget {
                     children: [
                       Text(
                         entry.name,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.expressiveRow.copyWith(
                           color: selected
@@ -238,19 +238,34 @@ class _FileLeading extends StatelessWidget {
     return content;
   }
 
-  Widget _badge(BuildContext context) => SizedBox(
-        width: AppDimens.iconTile,
-        height: AppDimens.iconTile,
-        child: Center(
-          child: entry.isFolder
-              ? const NexaFileGlyph.folder(size: 38)
-              : NexaFileGlyph(
-                  name: entry.name,
-                  type: entry.type,
-                  size: 38,
-                ),
-        ),
-      );
+  Widget _badge(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return SizedBox(
+      width: AppDimens.iconTile,
+      height: AppDimens.iconTile,
+      child: entry.isFolder
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: (dark
+                        ? AppColors.folderOchreDark
+                        : AppColors.folderOchreLight)
+                    .withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
+              ),
+              child: const Center(
+                child: NexaFileGlyph.folder(size: 34),
+              ),
+            )
+          : Center(
+              child: NexaFileGlyph(
+                name: entry.name,
+                type: entry.type,
+                size: 38,
+              ),
+            ),
+    );
+  }
 }
 
 class _SelectionBadge extends StatelessWidget {

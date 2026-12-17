@@ -1,8 +1,8 @@
-/// NexaDrive dimension tokens — editorial Material 3.
+/// NexaDrive dimension tokens — Tidal Ember Material 3 Expressive.
 ///
-/// Layout uses a 4dp grid with an 8dp section rhythm. Shape is restrained:
-/// content containers use 12–18dp corners, the floating navigation keeps its
-/// signature pill, and touch targets never fall below 48dp.
+/// Layout uses a 4dp grid with an 8dp section rhythm. Shape is expressive but
+/// purposeful: grouped rows join with an 8dp seam inside a 28dp group, feature
+/// surfaces use 36dp corners, and touch targets never fall below 48dp.
 abstract final class AppDimens {
   // -------------------------------------------------------------- spacing
   static const double space1 = 1;
@@ -40,7 +40,7 @@ abstract final class AppDimens {
   static const double listHeightNarrow = 60;
   static const double listHeightLarge = 72;
   static const double listHeightHero = 76;
-  static const double panelRadius = 14;
+  static const double panelRadius = 20;
 
   // ------------------------------------------------------- restrained shape
   /// 4dp — tiny marks and selection dots.
@@ -50,24 +50,24 @@ abstract final class AppDimens {
   static const double radiusSmall = 8;
 
   /// 12dp — document artwork and tight containers.
-  static const double radiusStandard = 12;
+  static const double radiusStandard = 14;
 
   /// 14dp — nested surfaces.
-  static const double radiusInner = 14;
+  static const double radiusInner = 16;
 
   /// 18dp — grouped surfaces and controls.
-  static const double radiusMedium = 18;
+  static const double radiusMedium = 20;
 
   /// 24dp — sheets and hero panels.
-  static const double radiusLarge = 24;
+  static const double radiusLarge = 28;
 
-  static const double radiusTile = 12;
-  static const double radiusCard = 14;
-  static const double radiusHero = 24;
-  static const double radiusPopup = 14;
-  static const double radiusSheet = 28;
-  static const double radiusXLarge = 28;
-  static const double radiusDialog = 24;
+  static const double radiusTile = 16;
+  static const double radiusCard = 28;
+  static const double radiusHero = 36;
+  static const double radiusPopup = 20;
+  static const double radiusSheet = 32;
+  static const double radiusXLarge = 36;
+  static const double radiusDialog = 28;
   static const double radiusPill = 999;
 
   // ---------------------------------------------------------- breakpoints
@@ -79,16 +79,16 @@ abstract final class AppDimens {
   // -------------------------------------------------------------- chrome
   static const double navRailWidth = 248;
 
-  /// The floating pill is compact and thumb-reachable, not a full-width dock.
-  static const double bottomNavHeight = 72;
+  /// Full-width Material 3 navigation bar height on compact windows.
+  static const double bottomNavHeight = 76;
 
   /// Compact transfer strip that floats immediately above the pill.
   static const double transferStripHeight = 56;
-  static const double bottomNavMaxWidth = 400;
-  static const double navBarHeight = 72;
-  static const double navBarHeightLarge = 72;
-  static const double toolbarHeight = 64;
-  static const double toolbarHeightLarge = 88;
+  static const double bottomNavMaxWidth = 560;
+  static const double navBarHeight = 76;
+  static const double navBarHeightLarge = 76;
+  static const double toolbarHeight = 68;
+  static const double toolbarHeightLarge = 96;
   static const double statusBarHeight = 24;
   static const double contextualBarHeight = 60;
   static const double segmentedHeight = 40;

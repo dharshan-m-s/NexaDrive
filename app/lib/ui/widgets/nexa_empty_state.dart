@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_button.dart';
 import 'nexa_expressive.dart';
+import 'nexa_surface.dart';
 
 /// Layered tonal artwork for empty states — no optical glass or heavy shadows.
 class _EmptyIllustration extends StatelessWidget {
@@ -19,20 +21,40 @@ class _EmptyIllustration extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // One confident primary-container shape carries the state. It matches the
-    // active state shape used by the navigation and badges, so empty screens
-    // still read as the same product.
     final base = size < 52 ? 52.0 : size;
     return ExcludeSemantics(
-      child: NexaStateShape(
-        active: true,
-        color: scheme.primaryContainer,
-        size: base + AppDimens.space12,
-        sides: 12,
-        child: Icon(
-          icon,
-          size: base * 0.46,
-          color: scheme.onPrimaryContainer,
+      child: SizedBox(
+        width: base + AppDimens.space24,
+        height: base + AppDimens.space24,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned(
+              right: 0,
+              top: 0,
+              child: Opacity(
+                opacity: 0.5,
+                child: NexaStateShape(
+                  active: true,
+                  color: scheme.secondaryContainer,
+                  size: base * 0.72,
+                  sides: 12,
+                  child: const SizedBox.shrink(),
+                ),
+              ),
+            ),
+            NexaStateShape(
+              active: true,
+              color: scheme.primaryContainer,
+              size: base,
+              sides: 12,
+              child: Icon(
+                icon,
+                size: base * 0.44,
+                color: scheme.onPrimaryContainer,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -40,6 +62,10 @@ class _EmptyIllustration extends StatelessWidget {
 }
 
 /// Standard empty state with illustration, title, hint, and action.
+///
+/// The state is a composed tonal panel rather than a lone icon on a blank
+/// page: a layered scalloped mark, a strong title, a quiet hint and a tonal
+/// action sit on one `surfaceContainerLow` surface.
 class NexaEmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -68,10 +94,12 @@ class NexaEmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    final content = Padding(
+    final content = NexaSurface(
+      level: NexaSurfaceLevel.surface,
+      radius: AppShape.card,
       padding: const EdgeInsets.symmetric(
-        horizontal: AppDimens.space32,
-        vertical: AppDimens.space16,
+        horizontal: AppDimens.space24,
+        vertical: AppDimens.space24,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -81,14 +109,14 @@ class NexaEmptyState extends StatelessWidget {
             size: iconSize,
             accent: scheme.primary,
           ),
-          const SizedBox(height: AppDimens.space12),
+          const SizedBox(height: AppDimens.space16),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
+            style: AppTextStyle.title3.copyWith(color: scheme.onSurface),
           ),
           if (hint != null) ...[
-            const SizedBox(height: AppDimens.space4),
+            const SizedBox(height: AppDimens.space6),
             Text(
               hint!,
               textAlign: TextAlign.center,
@@ -98,7 +126,7 @@ class NexaEmptyState extends StatelessWidget {
             ),
           ],
           if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: AppDimens.space12),
+            const SizedBox(height: AppDimens.space16),
             NexaTextButton(
               onPressed: onAction,
               icon: Icon(actionIcon, size: AppDimens.iconSmall),
@@ -139,9 +167,10 @@ class NexaEmptyStateFullScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: AppDimens.pageMargin),
       children: [
         SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.3,
+          height: MediaQuery.sizeOf(context).height * 0.24,
         ),
         NexaEmptyState(
           icon: icon,

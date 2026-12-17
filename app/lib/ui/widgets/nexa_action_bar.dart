@@ -33,11 +33,11 @@ class NexaRevealBar extends StatelessWidget {
   }
 }
 
-/// Space between a contextual bar and the floating pill.
+/// Space between a contextual bar and the docked navigation bar.
 ///
-/// The shell reports the pill's full footprint through `MediaQuery.padding.bottom`.
-/// The bar itself only needs to clear the pill's top edge; keeping the whole
-/// footprint as internal padding would leave a large empty strip in the bar.
+/// The shell reports the bottom clearance through `MediaQuery.padding.bottom`.
+/// The bar only needs to clear that footprint; keeping the whole footprint as
+/// internal padding would leave a large empty strip in the bar.
 double nexaContextualBarBottomPadding(BuildContext context) =>
     (MediaQuery.paddingOf(context).bottom - AppDimens.space24)
         .clamp(0.0, double.infinity);
@@ -50,7 +50,7 @@ class NexaActionBar extends StatelessWidget {
   final List<NexaActionItem> actions;
   final Color? backgroundColor;
 
-  /// Lifts the bar just above the floating pill on mobile destinations.
+  /// Lifts the bar above the docked navigation bar on mobile destinations.
   final bool aboveFloatingNav;
 
   const NexaActionBar({

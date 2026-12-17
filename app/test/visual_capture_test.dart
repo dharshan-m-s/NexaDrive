@@ -56,17 +56,17 @@ import 'support/real_fonts.dart';
 /// theme, text scale and contrast mode. Set `CAPTURE_UI=1` and pass
 /// `--update-goldens` to also write the PNGs for visual review.
 ///
-/// Real Roboto and Material Icons are loaded from the Flutter SDK when it is
-/// on disk (see `support/real_fonts.dart`), so the PNGs show real type and
-/// icons. When those font files are missing, the test font draws block glyphs;
-/// the capture is still written and the run does not skip. See
+/// The bundled Google Sans Flex variable font and Material Icons are loaded
+/// (see `support/real_fonts.dart`), so the PNGs show real type and icons. When
+/// those font files are missing, the test font draws block glyphs; the capture
+/// is still written and the run does not skip. See
 /// `docs/UI_SCREENSHOT_CAPTURE.md` for the workflow.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['CAPTURE_UI'] == '1';
 
-  // Real Roboto and Material Icons, when the Flutter SDK is on disk, so the
-  // captures show typography and iconography instead of the block test font.
+  // Bundled Google Sans Flex and Material Icons, so the captures show real
+  // typography and iconography instead of the block test font.
   var realFonts = false;
   setUpAll(() async {
     realFonts = await loadRealTestFonts();

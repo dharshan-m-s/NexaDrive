@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nexadrive/core/design/app_colors.dart';
 import 'package:nexadrive/core/design/app_dimensions.dart';
 import 'package:nexadrive/core/design/app_motion.dart';
-import 'package:nexadrive/core/design/app_shadows.dart';
 import 'package:nexadrive/core/design/app_theme.dart';
 import 'package:nexadrive/core/design/app_typography.dart';
 import 'package:nexadrive/core/design/nexa_surfaces.dart';
@@ -150,42 +149,26 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('the tonal pill floats over a full-height page',
+    testWidgets('the navigation bar docks full-width below the page',
         (tester) async {
       await pumpShell(tester);
-      // The pill is not Scaffold chrome: it floats over the body.
       final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-      expect(scaffold.bottomNavigationBar, isNull,
-          reason: 'the pill must float, not dock in the chrome slot');
+      expect(scaffold.bottomNavigationBar, isNotNull,
+          reason: 'the Material 3 bar is docked in the chrome slot');
 
       final width =
           tester.view.physicalSize.width / tester.view.devicePixelRatio;
       final height =
           tester.view.physicalSize.height / tester.view.devicePixelRatio;
-      // The pill is a compact centred capsule; transparent page space
-      // surrounds it so it never reads as a full-width dock.
-      final pill = tester.getRect(find.byType(NexaBottomNav));
-      expect(pill.width, lessThanOrEqualTo(AppDimens.bottomNavMaxWidth));
-      expect(pill.left, closeTo((width - pill.width) / 2, 1.0));
-      expect(pill.right, closeTo(width - pill.left, 1.0));
-      expect(pill.bottom, closeTo(height - AppDimens.space10, 1.0),
-          reason: 'a clear gap lifts the pill above the bottom edge');
-      final capsule = tester.getRect(
-        find
-            .descendant(
-              of: find.byType(NexaBottomNav),
-              matching: find.byType(SizedBox),
-            )
-            .first,
-      );
-      expect(capsule.left, closeTo(pill.left, 1.0),
-          reason: 'the capsule is inset from the screen edge');
-      expect(capsule.right, closeTo(pill.right, 1.0));
-      expect(capsule.height, closeTo(AppDimens.bottomNavHeight, 1.0));
+      final bar = tester.getRect(find.byType(NexaBottomNav));
+      expect(bar.width, closeTo(width, 1.0),
+          reason: 'the bar spans the compact window');
+      expect(bar.left, closeTo(0, 1.0));
+      expect(bar.bottom, closeTo(height, 1.0));
+      expect(bar.height, closeTo(AppDimens.bottomNavHeight, 1.0));
 
-      // The page host fills the available screen behind the independently
-      // positioned pill. Scrollable pages add bottom scroll clearance so their
-      // final items can still be read above the pill.
+      // The page host sits above the docked bar instead of behind a floating
+      // overlay, so no content is hidden by the navigation chrome.
       final page = tester.getRect(
         find
             .descendant(
@@ -194,26 +177,26 @@ void main() {
             )
             .first,
       );
-      expect(page.bottom, closeTo(height, 1.0),
-          reason: 'the page must continue behind the floating pill');
-      expect(page.bottom, greaterThan(capsule.top),
-          reason: 'the pill overlays the page instead of reserving a sheet');
+      expect(page.bottom, lessThanOrEqualTo(bar.top + 1.0),
+          reason: 'the page ends above the docked bar');
     });
 
-    testWidgets('the tonal pill carries a visible token-backed shadow',
-        (tester) async {
+    testWidgets('the navigation bar is flat and tonal', (tester) async {
       await pumpShell(tester);
-      final decorated = tester.widget<DecoratedBox>(
+      final material = tester.widget<Material>(
         find
             .descendant(
               of: find.byType(NexaBottomNav),
-              matching: find.byType(DecoratedBox),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Material &&
+                    widget.color == AppColors.lightScheme.surfaceContainerHigh,
+              ),
             )
             .first,
       );
-      final decoration = decorated.decoration as BoxDecoration;
-      expect(decoration.boxShadow, AppShadows.floatingPill(Brightness.light));
-      expect(decoration.boxShadow, isNot(AppShadows.level2(Brightness.light)));
+      expect(material.elevation, 0);
+      expect(find.byType(BackdropFilter), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -304,21 +287,12 @@ void main() {
 
       final height =
           tester.view.physicalSize.height / tester.view.devicePixelRatio;
-      final pill = tester.getRect(find.byType(NexaBottomNav));
-      // The capsule keeps its own height: the gesture inset is never absorbed
-      // into the pill's surface (which would make it read as bulky).
-      final capsule = tester.getRect(
-        find
-            .descendant(
-              of: find.byType(NexaBottomNav),
-              matching: find.byType(SizedBox),
-            )
-            .first,
-      );
-      expect(capsule.height, closeTo(AppDimens.bottomNavHeight, 1.0));
-      // It floats a clear gap above the safe-area inset instead.
-      expect(pill.bottom, closeTo(height - AppDimens.space10 - inset, 1.0),
-          reason: 'the pill floats above the gesture area');
+      final bar = tester.getRect(find.byType(NexaBottomNav));
+      // The bar keeps its own height above the gesture inset; the inset is
+      // filled by the bar's tonal background, not absorbed into its content.
+      expect(bar.height, closeTo(AppDimens.bottomNavHeight, 1.0));
+      expect(bar.bottom, closeTo(height - inset, 1.0),
+          reason: 'the bar sits above the gesture area');
     });
 
     testWidgets('page content clears the status-bar inset', (tester) async {
@@ -452,9 +426,9 @@ void main() {
       expect(AppDimens.listHeight, greaterThanOrEqualTo(56));
     });
 
-    test('the warm editorial palette owns the Material roles', () {
-      expect(AppColors.seed, AppColors.forestLight);
-      expect(AppColors.lightScheme.primary, AppColors.forestLight);
+    test('the Solar Grove palette owns the Material roles', () {
+      expect(AppColors.seed, AppColors.primaryDark);
+      expect(AppColors.lightScheme.primary, AppColors.primaryLight);
       expect(AppColors.lightScheme.surface, AppColors.canvasLight);
       expect(AppColors.lightScheme.primaryContainer, AppColors.selectionLight);
       expect(AppColors.lightScheme.onSurface, AppColors.inkLight);
@@ -483,9 +457,14 @@ void main() {
         expect(AppColors.tertiaryFor(brightness), scheme.tertiary);
         expect(AppColors.tertiaryContainerFor(brightness),
             scheme.tertiaryContainer);
-        expect(AppColors.warningFor(brightness), scheme.tertiary);
+        expect(
+          AppColors.warningFor(brightness),
+          brightness == Brightness.dark
+              ? AppColors.warningDark
+              : AppColors.warningLight,
+        );
         expect(AppColors.errorFor(brightness), scheme.error);
-        expect(AppColors.infoFor(brightness), scheme.primary);
+        expect(AppColors.infoFor(brightness), scheme.secondary);
         expect(AppColors.backgroundFor(brightness), scheme.surface);
         expect(AppColors.surfaceFor(brightness), scheme.surface);
         expect(AppColors.surfacePressedFor(brightness),
@@ -522,24 +501,27 @@ void main() {
       );
     });
 
-    test('shape scale is restrained and editorial', () {
+    test('shape scale is expressive and purposeful', () {
       expect(AppDimens.radiusExtraSmall, 4);
       expect(AppDimens.radiusSmall, 8);
-      expect(AppDimens.radiusStandard, 12);
-      expect(AppDimens.radiusMedium, 18);
-      expect(AppDimens.radiusLarge, 24);
-      expect(AppDimens.radiusSheet, 28);
+      expect(AppDimens.radiusStandard, 14);
+      expect(AppDimens.radiusMedium, 20);
+      expect(AppDimens.radiusLarge, 28);
+      expect(AppDimens.radiusSheet, 32);
+      expect(AppDimens.radiusHero, 36);
       expect(AppDimens.radiusPill, greaterThanOrEqualTo(999));
     });
 
-    test('typography keeps the editorial hierarchy in Material roles', () {
+    test('typography keeps the expressive hierarchy in Material roles', () {
+      expect(AppTextStyle.fontFamily, 'GoogleSansFlex');
       expect(AppTextStyle.bodyLarge.fontSize, 14.5);
       expect(AppTextStyle.bodyMedium.fontSize, 13);
-      expect(AppTextStyle.labelLarge.fontSize, 14);
+      expect(AppTextStyle.labelLarge.fontSize, 15);
       expect(AppTextStyle.labelSmall.fontSize, 11);
-      expect(AppTextStyle.titleLarge.fontSize, 21);
-      expect(AppTextStyle.display.fontSize, 42);
+      expect(AppTextStyle.titleLarge.fontSize, 22);
+      expect(AppTextStyle.display.fontSize, 44);
       expect(AppTextStyle.sectionHeader.letterSpacing, 1.1);
+      expect(AppTextStyle.expressiveMetric.fontVariations, isNotEmpty);
     });
 
     test('motion uses standard and entering/exiting curves', () {

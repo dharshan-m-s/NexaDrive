@@ -6,14 +6,14 @@ import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_expressive.dart';
 
-/// The dashboard hero: one confident, full-colour card that states how much
+/// The dashboard hero: one confident, full-colour surface that states how much
 /// space the account uses, how full it is and where to look next.
 ///
-/// In light appearance the card is filled with the cobalt primary; in dark
-/// appearance it uses the deep cobalt container, so the surface stays a calm
-/// dark blue instead of a bright slab. All content inside resolves from the
-/// matching `on*` role, so contrast holds in both appearances and in
-/// high-contrast mode without screen-level colours.
+/// Solar Grove composition: a deep grove gradient in both appearances — lime
+/// light in dark mode, dark moss in light mode — with a large condensed
+/// metric, a radial storage arc and a chunky linear capacity bar. All content
+/// resolves from explicit on-hero tokens so contrast holds in both themes and
+/// in high-contrast mode.
 class NexaHero extends StatelessWidget {
   final String label;
   final String value;
@@ -45,10 +45,31 @@ class NexaHero extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final used = fraction.clamp(0.0, 1.0).toDouble();
-    final background = dark ? scheme.primaryContainer : scheme.primary;
-    final onHero = dark ? scheme.onPrimaryContainer : scheme.onPrimary;
-    final muted = onHero.withValues(alpha: 0.86);
-    final quiet = onHero.withValues(alpha: 0.76);
+
+    // Light mode is deep grove ink with lime type; dark mode is a luminous
+    // chartreuse field with grove ink type. Both are full-colour statements,
+    // never a tinted neutral card.
+    final background = dark ? scheme.primary : const Color(0xFF16240E);
+    final onHero = dark ? scheme.onPrimary : const Color(0xFFF1FBCB);
+    final accent = dark ? const Color(0xFF16240E) : scheme.primary;
+    final muted = onHero.withValues(alpha: 0.78);
+    final quiet = onHero.withValues(alpha: 0.68);
+    final gradient = dark
+        ? LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              scheme.primary,
+              Color.lerp(scheme.primary, const Color(0xFFE9F79B), 0.55)!,
+              Color.lerp(scheme.primary, const Color(0xFF9FCB3A), 0.7)!,
+            ],
+            stops: const [0.0, 0.55, 1.0],
+          )
+        : const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF1C2D12), Color(0xFF16240E), Color(0xFF0E1808)],
+          );
 
     return Semantics(
       button: onTap != null,
@@ -64,162 +85,184 @@ class NexaHero extends StatelessWidget {
         ),
         child: InkWell(
           onTap: onTap,
-          splashColor: onHero.withValues(alpha: 0.16),
-          highlightColor: onHero.withValues(alpha: 0.08),
-          child: Stack(
-            children: [
-              // One large scalloped mark clipped by the top-right corner. It is
-              // the same cookie shape as the brand badge and empty states, kept
-              // faint so it frames the metric without competing with it.
-              Positioned(
-                right: -62,
-                top: -74,
-                child: ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: Opacity(
-                      opacity: 0.12,
-                      child: NexaStateShape(
-                        active: true,
-                        color: onHero,
-                        size: 220,
-                        sides: 9,
-                        child: const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              // A second, quieter lobe balances the composition at the lower
-              // right where the detail line ends.
-              Positioned(
-                right: -48,
-                bottom: -54,
-                child: ExcludeSemantics(
-                  child: IgnorePointer(
-                    child: Opacity(
-                      opacity: 0.07,
-                      child: NexaStateShape(
-                        active: true,
-                        color: onHero,
-                        size: 132,
-                        sides: 9,
-                        child: const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(AppDimens.space20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            label.toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyle.expressiveCaption.copyWith(
-                              color: muted,
-                            ),
-                          ),
+          splashColor: accent.withValues(alpha: 0.16),
+          highlightColor: accent.withValues(alpha: 0.08),
+          child: Ink(
+            decoration: BoxDecoration(gradient: gradient),
+            child: Stack(
+              children: [
+                // A large scalloped bloom clipped by the top-right corner. It
+                // echoes the brand badge and empty states without competing
+                // with the metric.
+                Positioned(
+                  right: -74,
+                  top: -92,
+                  child: ExcludeSemantics(
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: 0.12,
+                        child: NexaStateShape(
+                          active: true,
+                          color: accent,
+                          size: 260,
+                          sides: 12,
+                          child: const SizedBox.shrink(),
                         ),
-                        if (onTap != null)
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimens.space20,
+                    AppDimens.space16,
+                    AppDimens.space20,
+                    AppDimens.space16,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppDimens.space10,
-                              vertical: AppDimens.space4,
-                            ),
+                            width: 7,
+                            height: 7,
                             decoration: BoxDecoration(
-                              color: onHero,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  actionLabel,
-                                  style: AppTextStyle.chipLabel.copyWith(
-                                    color: background,
-                                  ),
-                                ),
-                                const SizedBox(width: AppDimens.space4),
-                                Icon(
-                                  Icons.arrow_outward_rounded,
-                                  size: AppDimens.iconSmall,
-                                  color: background,
-                                ),
-                              ],
+                              color: accent,
+                              shape: BoxShape.circle,
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: AppDimens.space10),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            value,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyle.expressiveMetric.copyWith(
-                              color: onHero,
-                            ),
-                          ),
-                        ),
-                        if (unit != null) ...[
-                          const SizedBox(width: AppDimens.space6),
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
+                          const SizedBox(width: AppDimens.space8),
+                          Expanded(
                             child: Text(
-                              unit!,
-                              style: AppTextStyle.title2.copyWith(
-                                color: onHero,
+                              label.toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.expressiveCaption.copyWith(
+                                color: muted,
                               ),
                             ),
                           ),
+                          if (onTap != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppDimens.space12,
+                                vertical: AppDimens.space6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: onHero,
+                                borderRadius:
+                                    BorderRadius.circular(AppShape.pill),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    actionLabel,
+                                    style: AppTextStyle.chipLabel.copyWith(
+                                      color: background,
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppDimens.space4),
+                                  Icon(
+                                    Icons.arrow_outward_rounded,
+                                    size: AppDimens.iconSmall,
+                                    color: background,
+                                  ),
+                                ],
+                              ),
+                            ),
                         ],
-                        if (trailing != null) ...[
-                          const Spacer(),
-                          trailing!,
+                      ),
+                      const SizedBox(height: AppDimens.space16),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.baseline,
+                                    textBaseline: TextBaseline.alphabetic,
+                                    children: [
+                                      Text(
+                                        value,
+                                        style: AppTextStyle.expressiveMetric
+                                            .copyWith(color: onHero),
+                                      ),
+                                      if (unit != null) ...[
+                                        const SizedBox(
+                                            width: AppDimens.space6),
+                                        Text(
+                                          unit!,
+                                          style: AppTextStyle.title2.copyWith(
+                                            color: muted,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                if (secondary != null) ...[
+                                  const SizedBox(height: AppDimens.space2),
+                                  Text(
+                                    secondary!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyle.bodyMedium.copyWith(
+                                      color: muted,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: AppDimens.space12),
+                          _StorageArc(
+                            fraction: used,
+                            color: onHero,
+                            track: onHero.withValues(alpha: 0.18),
+                            labelColor: onHero,
+                          ),
                         ],
-                      ],
-                    ),
-                    if (secondary != null) ...[
-                      const SizedBox(height: AppDimens.space2),
-                      Text(
-                        secondary!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.bodyMedium.copyWith(
-                          color: muted,
-                        ),
+                      ),
+                      const SizedBox(height: AppDimens.space16),
+                      _CapacityBar(
+                        fraction: used,
+                        fill: onHero,
+                        track: onHero.withValues(alpha: 0.16),
+                      ),
+                      const SizedBox(height: AppDimens.space12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              detail,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.bodySmall.copyWith(
+                                color: quiet,
+                              ),
+                            ),
+                          ),
+                          if (trailing != null) ...[
+                            const SizedBox(width: AppDimens.space12),
+                            trailing!,
+                          ],
+                        ],
                       ),
                     ],
-                    const SizedBox(height: AppDimens.space16),
-                    _UsageCapsule(
-                      fraction: used,
-                      color: onHero,
-                      track: onHero.withValues(alpha: 0.22),
-                    ),
-                    const SizedBox(height: AppDimens.space10),
-                    Text(
-                      detail,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.bodySmall.copyWith(
-                        color: quiet,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -227,56 +270,130 @@ class NexaHero extends StatelessWidget {
   }
 }
 
-/// Continuous capsule usage bar. One rounded fill over a quiet rounded track
-/// reads faster than a row of dashes and keeps the hero card calm.
-class _UsageCapsule extends StatelessWidget {
+/// Chunky rounded capacity bar: the at-a-glance fill reading under the metric.
+class _CapacityBar extends StatelessWidget {
+  final double fraction;
+  final Color fill;
+  final Color track;
+
+  const _CapacityBar({
+    required this.fraction,
+    required this.fill,
+    required this.track,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final value = fraction.clamp(0.0, 1.0).toDouble();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppShape.pill),
+      child: SizedBox(
+        height: 10,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ColoredBox(color: track),
+            FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: value,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: fill,
+                  borderRadius: BorderRadius.circular(AppShape.pill),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Radial storage gauge with the percentage in the centre.
+class _StorageArc extends StatelessWidget {
+  final double fraction;
+  final Color color;
+  final Color track;
+  final Color labelColor;
+
+  const _StorageArc({
+    required this.fraction,
+    required this.color,
+    required this.track,
+    required this.labelColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final percent = (fraction * 100).round();
+    return Semantics(
+      label: 'Storage use',
+      value: '$percent%',
+      child: SizedBox(
+        width: 96,
+        height: 96,
+        child: CustomPaint(
+          painter: _StorageArcPainter(
+            fraction: fraction,
+            color: color,
+            track: track,
+          ),
+          child: Center(
+            child: Text(
+              '$percent%',
+              style: AppTextStyle.statValue.copyWith(
+                color: labelColor,
+                fontSize: 23,
+                height: 25 / 23,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StorageArcPainter extends CustomPainter {
   final double fraction;
   final Color color;
   final Color track;
 
-  const _UsageCapsule({
+  const _StorageArcPainter({
     required this.fraction,
     required this.color,
     required this.track,
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: 'Storage use',
-      value: '${(fraction * 100).round()}%',
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(999),
-        child: SizedBox(
-          height: AppDimens.space10,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = fraction > 0
-                  ? math.max(10.0, constraints.maxWidth * fraction)
-                  : 0.0;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  ColoredBox(color: track),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(
-                      width: width.clamp(0.0, constraints.maxWidth),
-                      height: AppDimens.space10,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: color,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 6;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    const start = -math.pi / 2;
+    const sweep = math.pi * 2;
+
+    final trackPaint = Paint()
+      ..color = track
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 10
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, start, sweep, false, trackPaint);
+
+    if (fraction <= 0) return;
+    final progressPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 10
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, start, sweep * fraction.clamp(0.0, 1.0), false,
+        progressPaint);
   }
+
+  @override
+  bool shouldRepaint(covariant _StorageArcPainter oldDelegate) =>
+      oldDelegate.fraction != fraction ||
+      oldDelegate.color != color ||
+      oldDelegate.track != track;
 }

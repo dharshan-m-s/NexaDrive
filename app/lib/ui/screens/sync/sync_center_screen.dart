@@ -735,6 +735,10 @@ class _SectionLabel extends StatelessWidget {
 }
 
 /// The one question the screen exists to answer: is my stuff syncing?
+///
+/// This is the screen's hero: a large tonal surface whose colour, icon and
+/// headline all state the same health condition. Verification is only shown
+/// as healthy when the resolver has a real successful run behind it.
 class _StatusCard extends StatelessWidget {
   final _SyncStatus status;
   final bool showProgress;
@@ -748,74 +752,142 @@ class _StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final brightness = Theme.of(context).brightness;
-    final (Color tint, Color container) = switch (status.tone) {
-      _SyncTone.primary => (scheme.primary, scheme.primaryContainer),
+    final (Color tint, Color container, Color onContainer, String label) =
+        switch (status.tone) {
+      _SyncTone.primary => (
+          scheme.primary,
+          scheme.primaryContainer,
+          scheme.onPrimaryContainer,
+          'Syncing',
+        ),
       _SyncTone.calm => (
           scheme.onSurfaceVariant,
-          scheme.surfaceContainerHighest,
+          scheme.surfaceContainerHigh,
+          scheme.onSurface,
+          'Not active',
         ),
       _SyncTone.warning => (
           AppColors.warningFor(brightness),
           AppColors.warningContainerFor(brightness),
+          AppColors.onWarningContainerFor(brightness),
+          'Needs attention',
         ),
       _SyncTone.success => (
           AppColors.successFor(brightness),
           AppColors.successContainerFor(brightness),
+          AppColors.onSuccessContainerFor(brightness),
+          'Healthy',
         ),
     };
 
-    return NexaSurface(
-      level: NexaSurfaceLevel.grouped,
-      radius: AppShape.card,
-      padding: const EdgeInsets.all(AppDimens.space20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Shape is state: a finished sync is scalloped, an idle one is a
-              // plain circle.
-              NexaStateShape(
-                active: status.tone == _SyncTone.success ||
-                    status.tone == _SyncTone.primary,
-                color: container,
-                size: AppDimens.iconTileLarge,
-                child: Icon(status.icon, color: tint),
-              ),
-              const SizedBox(width: AppDimens.space16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      status.title,
-                      style: AppTextStyle.expressiveRow.copyWith(
-                        fontSize: 20,
-                        color: scheme.onSurface,
-                      ),
+    return Material(
+      color: container,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppShape.card),
+      ),
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [container, Color.lerp(container, scheme.surfaceContainerHigh, 0.55)!],
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -54,
+              top: -64,
+              child: ExcludeSemantics(
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: 0.10,
+                    child: NexaStateShape(
+                      active: true,
+                      color: onContainer,
+                      size: 190,
+                      sides: 12,
+                      child: const SizedBox.shrink(),
                     ),
-                    const SizedBox(height: AppDimens.space4),
-                    Text(
-                      status.body,
-                      style: AppTextStyle.bodyMedium.copyWith(
-                        color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppDimens.space24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      NexaStateShape(
+                        active: status.tone == _SyncTone.success ||
+                            status.tone == _SyncTone.primary,
+                        color: onContainer.withValues(alpha: 0.12),
+                        size: AppDimens.iconTileLarge,
+                        child: Icon(status.icon, color: onContainer),
+                      ),
+                      const SizedBox(width: AppDimens.space16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppDimens.space10,
+                                vertical: AppDimens.space4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: onContainer.withValues(alpha: 0.12),
+                                borderRadius:
+                                    BorderRadius.circular(AppShape.pill),
+                              ),
+                              child: Text(
+                                label.toUpperCase(),
+                                style: AppTextStyle.expressiveCaption.copyWith(
+                                  color: onContainer,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppDimens.space10),
+                            Text(
+                              status.title,
+                              style: AppTextStyle.title2.copyWith(
+                                color: onContainer,
+                              ),
+                            ),
+                            const SizedBox(height: AppDimens.space6),
+                            Text(
+                              status.body,
+                              style: AppTextStyle.bodyMedium.copyWith(
+                                color: onContainer.withValues(alpha: 0.86),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (showProgress) ...[
+                    const SizedBox(height: AppDimens.space20),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(AppShape.pill),
+                      child: LinearProgressIndicator(
+                        minHeight: AppDimens.space6,
+                        backgroundColor: onContainer.withValues(alpha: 0.16),
+                        color: onContainer,
                       ),
                     ),
                   ],
-                ),
+                ],
               ),
-            ],
-          ),
-          if (showProgress) ...[
-            const SizedBox(height: AppDimens.space16),
-            LinearProgressIndicator(
-              minHeight: AppDimens.space4,
-              backgroundColor: scheme.primaryContainer,
-              color: scheme.primary,
             ),
           ],
-        ],
+        ),
       ),
     );
   }

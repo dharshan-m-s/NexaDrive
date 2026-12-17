@@ -144,16 +144,12 @@ void main() {
       }
       await tester.pumpAndSettle();
 
-      // Quick actions are one grouped surface, not a scrollable grid, so the
-      // pill clearance can only appear as the normal section gap.
-      final group = tester.renderObject<RenderBox>(
-        find.byType(NexaSurface).first,
-      );
-      final groupBottom =
-          group.localToGlobal(Offset.zero).dy + group.size.height;
+      // Quick actions are a fixed feature grid, not a scrollable sliver, so
+      // the pill clearance can only appear as the normal section gap.
+      final actionsBottom = tester.getBottomLeft(find.text('Photo library')).dy;
       final recentTop = tester.getTopLeft(find.text('Recent')).dy;
-      expect(recentTop - groupBottom, greaterThanOrEqualTo(24));
-      expect(recentTop - groupBottom, lessThan(60));
+      expect(recentTop - actionsBottom, greaterThanOrEqualTo(24));
+      expect(recentTop - actionsBottom, lessThan(72));
       expect(tester.takeException(), isNull);
     });
   });
