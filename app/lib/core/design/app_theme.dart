@@ -5,12 +5,13 @@ import 'app_shape.dart';
 import 'app_typography.dart';
 import 'app_transitions.dart';
 
-/// NexaDrive theme — Tidal Ember Material 3 Expressive.
+/// NexaDrive theme — Solar Grove Material 3 Expressive.
 ///
-/// Material roles drive every component. The roles are tuned to the mineral
-/// teal and ember coral palette. Surfaces are tonal, dividers are avoided in
-/// normal contrast, and shape carries hierarchy: grouped rows, feature
-/// surfaces and state shapes each have a distinct role.
+/// Material roles drive every component. The roles are tuned to the sunlit
+/// chartreuse and deep grove ink palette with iris violet and apricot support.
+/// Surfaces are tonal, dividers are avoided in normal contrast, and shape
+/// carries hierarchy through the single [AppShape] scale: grouped rows,
+/// feature surfaces and state shapes each have a distinct role.
 abstract final class AppTheme {
   static ThemeData light({bool highContrast = false}) =>
       _build(Brightness.light, highContrast);
@@ -90,7 +91,7 @@ abstract final class AppTheme {
         minTileHeight: AppDimens.listHeight,
         selectedTileColor: scheme.primaryContainer,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
+          borderRadius: BorderRadius.circular(AppShape.control),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -203,7 +204,7 @@ abstract final class AppTheme {
         elevation: AppDimens.elevationSheet,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppDimens.radiusSheet),
+            top: Radius.circular(AppShape.sheet),
           ),
         ),
         showDragHandle: false,
@@ -218,7 +219,7 @@ abstract final class AppTheme {
         ),
         actionTextColor: scheme.inversePrimary,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
+          borderRadius: BorderRadius.circular(AppShape.control),
         ),
         insetPadding: const EdgeInsets.symmetric(
           horizontal: AppDimens.space16,
@@ -305,7 +306,7 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: AppDimens.elevationSubtle,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusPopup),
+          borderRadius: BorderRadius.circular(AppShape.popup),
         ),
         textStyle: AppTextStyle.rowTitle.copyWith(color: onSurface),
         iconColor: onSurfaceVariant,
@@ -316,7 +317,7 @@ abstract final class AppTheme {
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: scheme.inverseSurface,
-          borderRadius: BorderRadius.circular(AppDimens.radiusExtraSmall),
+          borderRadius: BorderRadius.circular(AppShape.extraSmall),
         ),
         textStyle: AppTextStyle.bodySmall.copyWith(
           color: scheme.onInverseSurface,
@@ -330,7 +331,7 @@ abstract final class AppTheme {
 
   static OutlineInputBorder _fieldBorder(Color color, {double width = 1}) =>
       OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
+        borderRadius: BorderRadius.circular(AppShape.control),
         borderSide: BorderSide(color: color, width: width),
       );
 

@@ -38,16 +38,28 @@ TextStyle _pageTitleStyle(
   final width = MediaQuery.sizeOf(context).width;
   if (hasLeading) {
     return AppTextStyle.expressiveTitle.copyWith(
-      fontSize: 26,
-      height: 30 / 26,
-      letterSpacing: -0.4,
+      fontSize: 24,
+      height: 28 / 24,
+      letterSpacing: -0.3,
+      fontVariations: const <FontVariation>[
+        FontVariation('wght', 840),
+        FontVariation('wdth', 128),
+        FontVariation('ROND', 100),
+        FontVariation('opsz', 64),
+      ],
     );
   }
   if (width < 380) {
     return AppTextStyle.expressiveTitle.copyWith(
-      fontSize: 30,
-      height: 34 / 30,
-      letterSpacing: -0.6,
+      fontSize: 28,
+      height: 32 / 28,
+      letterSpacing: -0.5,
+      fontVariations: const <FontVariation>[
+        FontVariation('wght', 840),
+        FontVariation('wdth', 118),
+        FontVariation('ROND', 100),
+        FontVariation('opsz', 64),
+      ],
     );
   }
   return AppTextStyle.expressiveTitle;
@@ -89,9 +101,9 @@ _HeaderLayout _measureHeader(
       ? 0.0
       : trailingCount * (AppDimens.touchTarget + AppDimens.space8);
   // Two or more trailing actions must not squeeze the title into a cramped
-  // column. Below roughly five characters of title room, move the actions to
-  // their own end-aligned row under the title.
-  final minTitleWidth = 140.0 * textScaler.scale(1).clamp(1.0, 1.6).toDouble();
+  // column. The wide page-title face needs roughly 190 dp for a word like
+  // "Transfers"; below that the actions move to their own end-aligned row.
+  final minTitleWidth = 190.0 * textScaler.scale(1).clamp(1.0, 1.6).toDouble();
   final inlineTitleWidth = innerWidth - leadingExtent - iconExtent - trailing;
   final stackActions = trailingCount >= 2 && inlineTitleWidth < minTitleWidth;
   final textWidth = (stackActions
@@ -586,6 +598,11 @@ class _Header extends StatelessWidget {
                 title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
+                // Display titles are already large; clamping their own scale
+                // keeps a long word from breaking mid-word at 200% text while
+                // body copy still scales fully.
+                textScaler:
+                    MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.05),
                 style: titleStyle,
               ),
               if (subtitle != null) ...[

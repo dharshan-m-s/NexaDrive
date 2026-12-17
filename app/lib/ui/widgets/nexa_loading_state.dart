@@ -122,7 +122,7 @@ class NexaSkeletonList extends StatelessWidget {
   final bool showTrailing;
 
   /// Bottom scroll clearance, so the last skeleton row never hides behind the
-  /// floating navigation pill.
+  /// docked navigation bar.
   final EdgeInsetsGeometry padding;
 
   const NexaSkeletonList({

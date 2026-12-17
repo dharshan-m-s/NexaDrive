@@ -278,7 +278,7 @@ class _FolderPickerBodyState extends State<FolderPickerBody> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: scheme.surfaceContainer,
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(AppShape.pill),
                   ),
                 ),
               ),

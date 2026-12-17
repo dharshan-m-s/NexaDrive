@@ -643,7 +643,7 @@ class _SearchGroup extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainer,
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(AppShape.pill),
                       ),
                     ),
                   ),

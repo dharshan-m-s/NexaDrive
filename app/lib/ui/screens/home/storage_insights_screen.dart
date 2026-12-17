@@ -486,7 +486,7 @@ class _SectionHeading extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(AppShape.pill),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(

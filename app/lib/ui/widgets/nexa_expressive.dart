@@ -122,7 +122,16 @@ class NexaIconBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final colors = nexaToneColors(tone, scheme);
+    // The neutral family is the quiet field (ii-tools Tint.SECONDARY =
+    // Layer.field with onSurface content). Only a primary/active badge earns
+    // the bright container and the scalloped shape, so rows stay calm and the
+    // active state stands out.
+    final colors = tone == NexaTone.secondary
+        ? (
+            container: scheme.surfaceContainerHighest,
+            content: scheme.onSurface,
+          )
+        : nexaToneColors(tone, scheme);
     return NexaStateShape(
       active: active,
       color: colors.container,
@@ -349,52 +358,73 @@ class NexaSwitchRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerLow,
-      child: InkWell(
-        onTap: enabled && onChanged != null ? () => onChanged!(!value) : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDimens.space12,
-            vertical: AppDimens.space12,
-          ),
-          child: Row(
-            children: [
-              NexaIconBadge(
-                icon: icon,
-                tone: value ? tone : NexaTone.neutral,
-                active: value,
-                size: AppDimens.space40,
-                iconSize: AppDimens.iconSmall,
-              ),
-              const SizedBox(width: AppDimens.space12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: AppTextStyle.rowTitle.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: AppDimens.space2),
-                      Text(
-                        subtitle!,
-                        style: AppTextStyle.bodySmall.copyWith(
-                          color: scheme.onSurfaceVariant,
+    final on = value && enabled;
+    final duration = AppMotion.resolve(context, AppMotion.fast);
+    final fill = on ? scheme.secondaryContainer : scheme.surfaceContainerLow;
+    final content = on ? scheme.onSecondaryContainer : scheme.onSurface;
+    final toggle = enabled && onChanged != null
+        ? () => onChanged!(!value)
+        : null;
+    return Semantics(
+      toggled: on,
+      enabled: enabled,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: toggle,
+          borderRadius: BorderRadius.circular(AppShape.join),
+          child: AnimatedContainer(
+            duration: duration,
+            curve: AppMotion.curveFor(context, AppMotion.standard),
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(AppShape.join),
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimens.space12,
+              vertical: AppDimens.space12,
+            ),
+            child: Opacity(
+              opacity: enabled ? 1 : 0.55,
+              child: Row(
+                children: [
+                  NexaIconBadge(
+                    icon: icon,
+                    tone: on ? tone : NexaTone.secondary,
+                    active: on,
+                    size: AppDimens.iconTile,
+                    iconSize: AppDimens.iconMedium,
+                  ),
+                  const SizedBox(width: AppDimens.space12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: AppTextStyle.rowTitle.copyWith(color: content),
                         ),
-                      ),
-                    ],
-                  ],
-                ),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: AppDimens.space2),
+                          Text(
+                            subtitle!,
+                            style: AppTextStyle.bodySmall.copyWith(
+                              color: on
+                                  ? content.withValues(alpha: 0.85)
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Switch(
+                    value: value,
+                    onChanged: enabled ? onChanged : null,
+                  ),
+                ],
               ),
-              Switch(
-                value: value,
-                onChanged: enabled ? onChanged : null,
-              ),
-            ],
+            ),
           ),
         ),
       ),

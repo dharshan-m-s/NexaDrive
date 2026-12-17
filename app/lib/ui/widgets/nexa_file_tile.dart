@@ -520,8 +520,7 @@ class NexaFileGridTile extends StatelessWidget {
           ),
           Center(
             child: entry.isFolder
-                ? Icon(
-                    Icons.folder_rounded,
+                ? NexaFileGlyph.folder(
                     size: AppDimens.iconHero,
                     color: tint,
                   )

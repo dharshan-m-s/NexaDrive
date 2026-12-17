@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_dimensions.dart';
 import 'app_motion.dart';
+import 'app_shape.dart';
 import 'app_shadows.dart';
 
 /// Material 3 surface levels.
@@ -59,7 +60,12 @@ class NexaSurface extends StatelessWidget {
       color: fill,
       surfaceTintColor: Colors.transparent,
       elevation: _elevationFor(level),
-      shadowColor: scheme.shadow,
+      // Floating bars are separated by tone and shape; their Material
+      // elevation is kept for semantics but the shadow is transparent so no
+      // accidental dark outline appears around the bar.
+      shadowColor: level == NexaSurfaceLevel.modal
+          ? scheme.shadow
+          : Colors.transparent,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: AnimatedContainer(
@@ -98,12 +104,13 @@ class NexaSurface extends StatelessWidget {
         NexaSurfaceLevel.modal => scheme.surfaceContainerHigh,
       };
 
+  /// Radius comes from the single [AppShape] scale, never a local number.
   static double _radiusFor(NexaSurfaceLevel level) => switch (level) {
         NexaSurfaceLevel.background => 0,
-        NexaSurfaceLevel.surface => AppDimens.radiusCard,
-        NexaSurfaceLevel.grouped => AppDimens.radiusMedium,
-        NexaSurfaceLevel.floating => AppDimens.radiusMedium,
-        NexaSurfaceLevel.modal => AppDimens.radiusSheet,
+        NexaSurfaceLevel.surface => AppShape.group,
+        NexaSurfaceLevel.grouped => AppShape.group,
+        NexaSurfaceLevel.floating => AppShape.medium,
+        NexaSurfaceLevel.modal => AppShape.sheet,
       };
 
   static double _elevationFor(NexaSurfaceLevel level) => switch (level) {

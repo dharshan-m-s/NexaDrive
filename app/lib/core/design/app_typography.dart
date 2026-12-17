@@ -19,85 +19,77 @@ abstract final class AppTextStyle {
   static const String fontFamily = 'GoogleSansFlex';
 
   // ------------------------------------------- Material 3 Expressive voices
-  /// The main page title: wide, rounded, heavy (34–38 sp, wght 820).
+  /// The main page title: the widest voice, rounded and heavy
+  /// (ii-tools `xwide`: wght 840, wdth 151).
   static const TextStyle expressiveTitle = TextStyle(
     fontFamily: fontFamily,
     fontSize: 36,
     height: 40 / 36,
     fontWeight: FontWeight.w800,
-    letterSpacing: -0.9,
+    letterSpacing: -0.72,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 820),
-      FontVariation('wdth', 120),
+      FontVariation('wght', 840),
+      FontVariation('wdth', 140),
       FontVariation('ROND', 100),
-      FontVariation('opsz', 72),
+      FontVariation('opsz', 96),
     ],
   );
 
-  /// The one metric a screen is about: condensed, heavy, tabular.
+  /// The one metric a screen is about: tall, condensed, rounded, tabular
+  /// (ii-tools `digits`: wght 760, wdth 40, tnum).
   static const TextStyle expressiveMetric = TextStyle(
     fontFamily: fontFamily,
     fontSize: 68,
-    height: 70 / 68,
+    height: 65 / 68,
     fontWeight: FontWeight.w800,
-    letterSpacing: -2.0,
+    letterSpacing: -1.4,
     fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
     fontVariations: <FontVariation>[
-      FontVariation('wght', 850),
-      FontVariation('wdth', 78),
-      FontVariation('ROND', 50),
+      FontVariation('wght', 760),
+      FontVariation('wdth', 48),
+      FontVariation('ROND', 100),
       FontVariation('opsz', 144),
     ],
   );
 
-  /// A section heading that carries its own weight (22–26 sp, wght 760).
+  /// A section heading that carries its own weight: wide names voice
+  /// (ii-tools `wide`: wght 720, wdth 125).
   static const TextStyle groupTitle = TextStyle(
     fontFamily: fontFamily,
     fontSize: 24,
-    height: 29 / 24,
+    height: 28 / 24,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.5,
+    letterSpacing: -0.24,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 760),
-      FontVariation('wdth', 104),
-      FontVariation('ROND', 80),
+      FontVariation('wght', 720),
+      FontVariation('wdth', 125),
+      FontVariation('ROND', 100),
       FontVariation('opsz', 48),
     ],
   );
 
-  /// A feature card title (22–28 sp, wght 760).
-  static const TextStyle featureTitle = TextStyle(
-    fontFamily: fontFamily,
-    fontSize: 24,
-    height: 29 / 24,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.5,
-    fontVariations: <FontVariation>[
-      FontVariation('wght', 760),
-      FontVariation('wdth', 104),
-      FontVariation('ROND', 80),
-      FontVariation('opsz', 48),
-    ],
-  );
+  /// A feature card title (wide names voice, 22–28 sp).
+  static const TextStyle featureTitle = groupTitle;
 
-  /// A small bold caption over a value, in capitals (10–12 sp, wght 650).
+  /// A small bold caption over a value, in capitals
+  /// (ii-tools caption: wght 700, wdth 112, tracking 0.05em).
   static const TextStyle expressiveCaption = TextStyle(
     fontFamily: fontFamily,
     fontSize: 11,
     height: 15 / 11,
     fontWeight: FontWeight.w600,
-    letterSpacing: 1.1,
+    letterSpacing: 0.55,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 650),
-      FontVariation('wdth', 104),
+      FontVariation('wght', 700),
+      FontVariation('wdth', 112),
       FontVariation('ROND', 40),
       FontVariation('opsz', 14),
     ],
   );
 
   /// Live state line: a slanted, non-rounded voice for "connected", "2 active
-  /// transfers" and page subtitles. It reads as something happening now, not
-  /// as a label or a number.
+  /// transfers" and page subtitles (ii-tools `live`: wght 620, slnt -10,
+  /// ROND 0). It reads as something happening now, not as a label or number.
   static const TextStyle live = TextStyle(
     fontFamily: fontFamily,
     fontSize: 13.5,
@@ -108,22 +100,22 @@ abstract final class AppTextStyle {
       FontVariation('wght', 620),
       FontVariation('wdth', 100),
       FontVariation('ROND', 0),
-      FontVariation('slnt', -8),
+      FontVariation('slnt', -10),
       FontVariation('opsz', 16),
     ],
   );
 
-  /// The row title of a grouped list (15–17 sp, wght 680).
+  /// The row title of a grouped list (ii-tools `title`: 16 sp, wght 650).
   static const TextStyle expressiveRow = TextStyle(
     fontFamily: fontFamily,
     fontSize: 16,
     height: 21 / 16,
     fontWeight: FontWeight.w600,
-    letterSpacing: -0.1,
+    letterSpacing: 0,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 680),
+      FontVariation('wght', 650),
       FontVariation('wdth', 100),
-      FontVariation('ROND', 40),
+      FontVariation('ROND', 100),
       FontVariation('opsz', 24),
     ],
   );
@@ -135,10 +127,10 @@ abstract final class AppTextStyle {
     fontSize: 44,
     height: 47 / 44,
     fontWeight: FontWeight.w800,
-    letterSpacing: -1.3,
+    letterSpacing: -0.9,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 820),
-      FontVariation('wdth', 122),
+      FontVariation('wght', 840),
+      FontVariation('wdth', 145),
       FontVariation('ROND', 100),
       FontVariation('opsz', 96),
     ],
@@ -146,48 +138,50 @@ abstract final class AppTextStyle {
 
   static const TextStyle largeTitle = display;
 
-  /// Hero heading (36–44 sp, wght 800).
+  /// Hero heading: wide, rounded, heavy.
   static const TextStyle heroTitle = TextStyle(
     fontFamily: fontFamily,
     fontSize: 38,
     height: 42 / 38,
     fontWeight: FontWeight.w800,
-    letterSpacing: -1,
+    letterSpacing: -0.76,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 800),
-      FontVariation('wdth', 112),
+      FontVariation('wght', 840),
+      FontVariation('wdth', 132),
       FontVariation('ROND', 100),
       FontVariation('opsz', 84),
     ],
   );
 
-  /// Storage / metric figures.
+  /// Storage / metric figures: condensed tall digits, tabular.
   static const TextStyle metricValue = TextStyle(
     fontFamily: fontFamily,
     fontSize: 58,
-    height: 60 / 58,
+    height: 56 / 58,
     fontWeight: FontWeight.w800,
-    letterSpacing: -1.8,
+    letterSpacing: -1.2,
     fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
     fontVariations: <FontVariation>[
-      FontVariation('wght', 850),
-      FontVariation('wdth', 78),
-      FontVariation('ROND', 50),
+      FontVariation('wght', 760),
+      FontVariation('wdth', 48),
+      FontVariation('ROND', 100),
       FontVariation('opsz', 144),
     ],
   );
 
+  /// A number that is not the hero (units, percentages beside a bar):
+  /// condensed but lighter than [metricValue] (ii-tools `digitsSoft`).
   static const TextStyle statValue = TextStyle(
     fontFamily: fontFamily,
     fontSize: 30,
-    height: 34 / 30,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.5,
+    height: 32 / 30,
+    fontWeight: FontWeight.w600,
+    letterSpacing: -0.3,
     fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
     fontVariations: <FontVariation>[
-      FontVariation('wght', 760),
-      FontVariation('wdth', 90),
-      FontVariation('ROND', 60),
+      FontVariation('wght', 560),
+      FontVariation('wdth', 40),
+      FontVariation('ROND', 100),
       FontVariation('opsz', 72),
     ],
   );
@@ -210,25 +204,25 @@ abstract final class AppTextStyle {
     fontSize: 32,
     height: 37 / 32,
     fontWeight: FontWeight.w800,
-    letterSpacing: -0.8,
+    letterSpacing: -0.64,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 800),
-      FontVariation('wdth', 110),
-      FontVariation('ROND', 90),
-      FontVariation('opsz', 64),
+      FontVariation('wght', 840),
+      FontVariation('wdth', 132),
+      FontVariation('ROND', 100),
+      FontVariation('opsz', 84),
     ],
   );
 
   static const TextStyle title2 = TextStyle(
     fontFamily: fontFamily,
     fontSize: 26,
-    height: 31 / 26,
+    height: 30 / 26,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.4,
+    letterSpacing: -0.26,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 760),
-      FontVariation('wdth', 106),
-      FontVariation('ROND', 80),
+      FontVariation('wght', 720),
+      FontVariation('wdth', 122),
+      FontVariation('ROND', 100),
       FontVariation('opsz', 48),
     ],
   );
@@ -238,26 +232,27 @@ abstract final class AppTextStyle {
     fontSize: 22,
     height: 27 / 22,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.25,
+    letterSpacing: -0.22,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 740),
-      FontVariation('wdth', 104),
-      FontVariation('ROND', 70),
+      FontVariation('wght', 720),
+      FontVariation('wdth', 120),
+      FontVariation('ROND', 100),
       FontVariation('opsz', 40),
     ],
   );
 
-  /// The strongest text inside a row or section.
+  /// The strongest text inside a row or section: rounded title face
+  /// (ii-tools `title`: wght 650), never heavier than a card's name.
   static const TextStyle headline = TextStyle(
     fontFamily: fontFamily,
     fontSize: 16,
     height: 22 / 16,
     fontWeight: FontWeight.w600,
-    letterSpacing: -0.1,
+    letterSpacing: 0,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 680),
+      FontVariation('wght', 650),
       FontVariation('wdth', 100),
-      FontVariation('ROND', 40),
+      FontVariation('ROND', 100),
       FontVariation('opsz', 24),
     ],
   );
@@ -270,8 +265,8 @@ abstract final class AppTextStyle {
     fontWeight: FontWeight.w600,
     letterSpacing: 1.1,
     fontVariations: <FontVariation>[
-      FontVariation('wght', 650),
-      FontVariation('wdth', 104),
+      FontVariation('wght', 700),
+      FontVariation('wdth', 112),
       FontVariation('ROND', 40),
       FontVariation('opsz', 14),
     ],

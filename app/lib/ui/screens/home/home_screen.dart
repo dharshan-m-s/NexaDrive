@@ -591,13 +591,35 @@ class _ActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     final colors = nexaToneColors(tone, scheme);
-    final radius = BorderRadius.circular(AppDimens.radiusLarge);
+    final radius = BorderRadius.circular(AppShape.group);
+    // One hue family per card: the featured action carries its full container,
+    // while quiet actions on a dark canvas sit on the pane tone with a tonal
+    // badge. Light keeps the soft pastel containers. This prevents a wall of
+    // saturated blocks in dark mode.
+    final quietDark = dark && !featured;
+    final fill = quietDark ? scheme.surfaceContainerHigh : colors.container;
+    final content = quietDark
+        ? scheme.onSurface
+        : featured
+            ? scheme.onPrimaryContainer
+            : colors.content;
+    final badgeColor = featured
+        ? colors.content
+        : quietDark
+            ? colors.container
+            : scheme.surface;
+    final badgeIcon = featured
+        ? colors.container
+        : quietDark
+            ? colors.content
+            : colors.content;
     return Semantics(
       button: true,
       label: '$title. $subtitle',
       child: Material(
-        color: colors.container,
+        color: fill,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         borderRadius: radius,
@@ -612,12 +634,12 @@ class _ActionTile extends StatelessWidget {
               children: [
                 NexaStateShape(
                   active: featured,
-                  color: featured ? colors.content : scheme.surface,
+                  color: badgeColor,
                   size: AppDimens.iconTile,
                   child: Icon(
                     icon,
                     size: AppDimens.iconMedium,
-                    color: featured ? colors.container : colors.content,
+                    color: badgeIcon,
                   ),
                 ),
                 const SizedBox(height: AppDimens.space12),
@@ -625,9 +647,7 @@ class _ActionTile extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.expressiveRow.copyWith(
-                    color: featured ? scheme.onPrimaryContainer : colors.content,
-                  ),
+                  style: AppTextStyle.expressiveRow.copyWith(color: content),
                 ),
                 const SizedBox(height: AppDimens.space2),
                 Text(
@@ -635,10 +655,7 @@ class _ActionTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.caption1.copyWith(
-                    color: (featured
-                            ? scheme.onPrimaryContainer
-                            : colors.content)
-                        .withValues(alpha: 0.74),
+                    color: content.withValues(alpha: 0.74),
                   ),
                 ),
               ],
@@ -895,33 +912,11 @@ class _RecentSection extends StatelessWidget {
         ),
         const SizedBox(height: AppDimens.space8),
         if (storage != null && storage!.fileCount == 0)
-          NexaSurface(
-            level: NexaSurfaceLevel.grouped,
-            radius: AppDimens.radiusCard,
-            padding: const EdgeInsets.all(AppDimens.space20),
-            child: Column(
-              children: [
-                Icon(
-                  Icons.cloud_done_outlined,
-                  size: AppDimens.iconTile,
-                  color: scheme.primary,
-                ),
-                const SizedBox(height: AppDimens.space12),
-                Text(
-                  'Nothing here yet',
-                  style: AppTextStyle.titleMedium.copyWith(
-                    color: scheme.onSurface,
-                  ),
-                ),
-                const SizedBox(height: AppDimens.space4),
-                Text(
-                  'Upload your first files to get started.',
-                  style: AppTextStyle.bodySmall.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
+          const NexaEmptyState(
+            icon: Icons.cloud_done_outlined,
+            title: 'Nothing here yet',
+            hint: 'Upload your first files to get started.',
+            iconSize: AppDimens.iconTile,
           )
         else if (recent.isEmpty)
           NexaEmptyState(

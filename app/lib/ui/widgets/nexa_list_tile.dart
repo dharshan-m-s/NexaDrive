@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_expressive.dart';
 
@@ -111,7 +112,7 @@ class NexaListTile extends StatelessWidget {
           height: AppDimens.iconTileLarge,
           decoration: BoxDecoration(
             color: background,
-            borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
+            borderRadius: BorderRadius.circular(AppShape.control),
           ),
           child: Icon(
             resolvedIcon,

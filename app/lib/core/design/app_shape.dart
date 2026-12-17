@@ -2,30 +2,59 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// Expressive shape vocabulary.
+/// NexaDrive shape vocabulary — the single authoritative shape scale.
 ///
 /// The reference is Material 3 Expressive as used by ii-tools: related rows
-/// join inside one shape, cards carry a larger radius, and a small "state
-/// shape" morphs between a circle and a rounded cookie when something becomes
-/// active. Shape always means something; it is never decoration.
+/// join inside one shape, feature surfaces carry a larger radius, and a small
+/// "state shape" morphs between a circle and a scalloped cookie when something
+/// becomes active. Shape always means something; it is never decoration.
+///
+/// Every radius in the app resolves from here. `AppDimens.radius*` are kept as
+/// aliases over these roles so older widget code still compiles without
+/// introducing a second scale.
 abstract final class AppShape {
-  /// The seam radius a row gets inside a group (ii-tools `Radius.join`).
-  static const double join = 8;
+  /// 4 dp — tiny marks and selection dots.
+  static const double extraSmall = 4;
 
-  /// Outer radius of a grouped card (ii-tools `Radius.row`).
+  /// 8 dp — compact inner marks and the seam radius inside a group
+  /// (ii-tools `Radius.join`).
+  static const double join = 8;
+  static const double small = join;
+
+  /// 14 dp — document artwork and tight containers.
+  static const double standard = 14;
+
+  /// 16 dp — compact controls: badges, chips, thumbnails, grid tiles.
+  static const double control = 16;
+  static const double tile = control;
+
+  /// 20 dp — grouped surfaces, floating controls and popups.
+  static const double medium = 20;
+  static const double popup = medium;
+
+  /// 28 dp — outer radius of a grouped card (ii-tools `Radius.row`).
   static const double group = 28;
 
-  /// Radius of a standalone expressive card (ii-tools `Radius.card`).
+  /// 32 dp — sheets and modal panels.
+  static const double sheet = 32;
+
+  /// 36 dp — standalone expressive feature card (ii-tools `Radius.card`) and
+  /// dialogs, hero panels.
   static const double card = 36;
+  static const double dialog = group;
 
-  /// Radius of a compact control such as a badge or a chip.
-  static const double control = 16;
-
-  /// A capsule.
+  /// 999 dp — a capsule.
   static const double pill = 999;
 
   /// The corner radius used by grouped rows.
   static BorderRadius get joinRadius => BorderRadius.circular(join);
+
+  /// A rounded rectangle at a named role radius.
+  static BorderRadius radius(double value) => BorderRadius.circular(value);
+
+  /// The rounded-rectangle border used by grouped outer surfaces.
+  static RoundedRectangleBorder groupedBorder() =>
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(group));
 }
 
 /// Builds a rounded polygon: a circle when [depth] is 0, a scalloped
@@ -151,19 +180,4 @@ class NexaStateShapeBorder extends ShapeBorder {
     }
     return super.lerpTo(b, t);
   }
-}
-
-/// Draws a scalloped state shape directly, for custom painters and slices.
-Path nexaCookiePath({
-  required Size size,
-  required double radius,
-  int sides = 9,
-  double progress = 1,
-  Offset? center,
-}) {
-  final rect = Rect.fromCircle(
-    center: center ?? Offset(size.width / 2, size.height / 2),
-    radius: radius,
-  );
-  return nexaStateShapePath(rect, sides: sides, depth: 0.16 * progress);
 }

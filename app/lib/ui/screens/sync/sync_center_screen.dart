@@ -856,7 +856,7 @@ class _StatusCard extends StatelessWidget {
                             const SizedBox(height: AppDimens.space10),
                             Text(
                               status.title,
-                              style: AppTextStyle.title2.copyWith(
+                              style: AppTextStyle.featureTitle.copyWith(
                                 color: onContainer,
                               ),
                             ),

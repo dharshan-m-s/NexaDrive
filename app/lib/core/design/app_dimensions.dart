@@ -1,8 +1,12 @@
-/// NexaDrive dimension tokens — Tidal Ember Material 3 Expressive.
+import 'app_shape.dart';
+
+/// NexaDrive dimension tokens — Solar Grove Material 3 Expressive.
 ///
 /// Layout uses a 4dp grid with an 8dp section rhythm. Shape is expressive but
-/// purposeful: grouped rows join with an 8dp seam inside a 28dp group, feature
-/// surfaces use 36dp corners, and touch targets never fall below 48dp.
+/// purposeful and defined in one place: [AppShape]. The `radius*` constants
+/// below are aliases over that scale, kept so existing widget code compiles
+/// without maintaining a second radius vocabulary. Touch targets never fall
+/// below 48dp.
 abstract final class AppDimens {
   // -------------------------------------------------------------- spacing
   static const double space1 = 1;
@@ -42,33 +46,23 @@ abstract final class AppDimens {
   static const double listHeightHero = 76;
   static const double panelRadius = 20;
 
-  // ------------------------------------------------------- restrained shape
-  /// 4dp — tiny marks and selection dots.
-  static const double radiusExtraSmall = 4;
-
-  /// 8dp — compact chips and inner marks.
-  static const double radiusSmall = 8;
-
-  /// 12dp — document artwork and tight containers.
-  static const double radiusStandard = 14;
-
-  /// 14dp — nested surfaces.
-  static const double radiusInner = 16;
-
-  /// 18dp — grouped surfaces and controls.
-  static const double radiusMedium = 20;
-
-  /// 24dp — sheets and hero panels.
-  static const double radiusLarge = 28;
-
-  static const double radiusTile = 16;
-  static const double radiusCard = 28;
-  static const double radiusHero = 36;
-  static const double radiusPopup = 20;
-  static const double radiusSheet = 32;
-  static const double radiusXLarge = 36;
-  static const double radiusDialog = 28;
-  static const double radiusPill = 999;
+  // ------------------------------------------------------- shape aliases
+  // Authoritative values live in [AppShape]. These aliases keep older call
+  // sites compiling; new code should ask [AppShape] for a role directly.
+  static const double radiusExtraSmall = AppShape.extraSmall;
+  static const double radiusSmall = AppShape.small;
+  static const double radiusStandard = AppShape.standard;
+  static const double radiusInner = AppShape.control;
+  static const double radiusMedium = AppShape.medium;
+  static const double radiusLarge = AppShape.group;
+  static const double radiusTile = AppShape.tile;
+  static const double radiusCard = AppShape.group;
+  static const double radiusHero = AppShape.card;
+  static const double radiusPopup = AppShape.popup;
+  static const double radiusSheet = AppShape.sheet;
+  static const double radiusXLarge = AppShape.card;
+  static const double radiusDialog = AppShape.dialog;
+  static const double radiusPill = AppShape.pill;
 
   // ---------------------------------------------------------- breakpoints
   static const double breakpointCompactMax = 600;
@@ -113,8 +107,8 @@ abstract final class AppDimens {
   static const double iconHero = 64;
 
   // ------------------------------------------------------------ elevation
-  /// Elevation is used only for floating navigation and modals. Content is
-  /// separated by tone and hairline dividers instead of shadows.
+  /// Elevation is used only for floating controls and modals. Content is
+  /// separated by tone and shape instead of shadows.
   static const double elevationNone = 0;
   static const double elevationSubtle = 1;
   static const double elevationLevel1 = 1;

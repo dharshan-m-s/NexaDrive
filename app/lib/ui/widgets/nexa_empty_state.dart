@@ -29,17 +29,21 @@ class _EmptyIllustration extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
+            // A quiet tonal disc behind the scalloped mark: grounded at the
+            // lower-left so the two shapes read as one composition instead of
+            // a stray decorative ear.
             Positioned(
-              right: 0,
-              top: 0,
+              left: 0,
+              bottom: base * 0.04,
               child: Opacity(
-                opacity: 0.5,
-                child: NexaStateShape(
-                  active: true,
-                  color: scheme.secondaryContainer,
-                  size: base * 0.72,
-                  sides: 12,
-                  child: const SizedBox.shrink(),
+                opacity: 0.75,
+                child: Container(
+                  width: base * 0.58,
+                  height: base * 0.58,
+                  decoration: BoxDecoration(
+                    color: scheme.secondaryContainer,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
             ),

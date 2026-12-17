@@ -23,7 +23,6 @@ import 'package:nexadrive/ui/screens/trash/trash_screen.dart';
 import 'package:nexadrive/ui/shell/app_shell.dart';
 import 'package:nexadrive/ui/widgets/active_transfer_strip.dart';
 import 'package:nexadrive/ui/widgets/nexa_pill_notice.dart';
-import 'package:nexadrive/ui/widgets/nexa_surface.dart';
 import 'package:nexadrive/ui/widgets/upload_progress_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

@@ -53,7 +53,7 @@ abstract final class AppShadows {
         ),
       ];
 
-  /// The floating navigation pill sits above page content rather than inside a
+  /// A floating contextual bar sits above page content rather than inside a
   /// sheet, so it needs a wider ambient halo plus a tighter contact shadow.
   /// Both layers stay tonal: no colored or glow-like elevation.
   static List<BoxShadow> floatingPill(Brightness brightness) => [

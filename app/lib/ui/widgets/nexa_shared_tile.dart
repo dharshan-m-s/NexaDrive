@@ -109,7 +109,7 @@ class NexaSharedTile extends StatelessWidget {
                       const SizedBox(height: AppDimens.space4),
                       Text(
                         subtitle,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.bodySmall.copyWith(
                           color: scheme.onSurfaceVariant,

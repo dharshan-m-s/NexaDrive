@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
@@ -49,9 +50,10 @@ class NexaHero extends StatelessWidget {
     // Light mode is deep grove ink with lime type; dark mode is a luminous
     // chartreuse field with grove ink type. Both are full-colour statements,
     // never a tinted neutral card.
-    final background = dark ? scheme.primary : const Color(0xFF16240E);
-    final onHero = dark ? scheme.onPrimary : const Color(0xFFF1FBCB);
-    final accent = dark ? const Color(0xFF16240E) : scheme.primary;
+    final background =
+        dark ? scheme.primary : AppColors.heroLightSurface;
+    final onHero = dark ? scheme.onPrimary : AppColors.heroOnLight;
+    final accent = dark ? AppColors.heroDarkAccent : scheme.primary;
     final muted = onHero.withValues(alpha: 0.78);
     final quiet = onHero.withValues(alpha: 0.68);
     final gradient = dark
@@ -60,15 +62,19 @@ class NexaHero extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: [
               scheme.primary,
-              Color.lerp(scheme.primary, const Color(0xFFE9F79B), 0.55)!,
-              Color.lerp(scheme.primary, const Color(0xFF9FCB3A), 0.7)!,
+              Color.lerp(scheme.primary, AppColors.heroDarkMid, 0.55)!,
+              Color.lerp(scheme.primary, AppColors.heroDarkEnd, 0.7)!,
             ],
             stops: const [0.0, 0.55, 1.0],
           )
         : const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF1C2D12), Color(0xFF16240E), Color(0xFF0E1808)],
+            colors: [
+              AppColors.heroLightStart,
+              AppColors.heroLightSurface,
+              AppColors.heroLightEnd,
+            ],
           );
 
     return Semantics(
@@ -202,7 +208,9 @@ class NexaHero extends StatelessWidget {
                                             width: AppDimens.space6),
                                         Text(
                                           unit!,
-                                          style: AppTextStyle.title2.copyWith(
+                                          style: AppTextStyle.statValue.copyWith(
+                                            fontSize: 26,
+                                            height: 28 / 26,
                                             color: muted,
                                           ),
                                         ),

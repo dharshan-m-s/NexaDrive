@@ -66,7 +66,7 @@ class FilesScreen extends StatefulWidget {
   final VoidCallback? onIntentHandled;
   final VoidCallback? onBackAtRoot;
 
-  /// Lets the shell hide the floating navigation while a range is selected.
+  /// Lets the shell hide the docked navigation bar while a range is selected.
   final ValueChanged<bool>? onSelectionChanged;
 
   const FilesScreen({
@@ -2300,7 +2300,7 @@ class _FilesScreenState extends State<FilesScreen>
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainer,
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(AppShape.pill),
                       ),
                     ),
                   ),

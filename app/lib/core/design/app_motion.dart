@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// Durations and curves come from Material's standard/emphasised easing.
 /// Springs are reserved for surfaces the user can grab or redirect (sheets,
-/// the floating navigation pill, press feedback); everything else uses short,
+/// the docked navigation indicator, press feedback); everything else uses short,
 /// interruptible transitions. All timings live here.
 ///
 /// Two independent reduce signals are honoured:

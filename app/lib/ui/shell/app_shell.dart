@@ -40,8 +40,9 @@ import 'navigation.dart';
 
 /// Application shell: brand, navigation context, and the active screen.
 ///
-/// Mobile uses the signature floating Material 3 pill; desktop uses a
-/// navigation rail. On wide screens a transfer status strip surfaces the queue.
+/// Compacts use the docked Material 3 bottom navigation bar with a scalloped
+/// active indicator; wide windows use a grouped navigation rail. On wide
+/// screens a transfer status strip surfaces the queue.
 class AppShell extends StatefulWidget {
   final Session session;
   final SharedPreferences prefs;

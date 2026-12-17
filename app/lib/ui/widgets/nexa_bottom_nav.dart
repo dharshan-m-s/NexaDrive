@@ -140,12 +140,12 @@ class _NavRowState extends State<_NavRow> with SingleTickerProviderStateMixin {
         final count = items.length;
         final itemWidth = constraints.maxWidth / count;
         final height = NexaBottomNav.resolveHeight(context);
-        // The travelling indicator is a scalloped "bloom" shape — the same
-        // state shape used by active badges across NexaDrive. It moves under
-        // the active destination with a near-critical spring.
-        const indicatorWidth = 44.0;
-        const indicatorHeight = 40.0;
-        final indicatorTop = (height - 28 - indicatorHeight) / 2 + 4;
+        // The travelling indicator is a wide scalloped pill — the same state
+        // shape family as active badges, sized to sit behind the icon and read
+        // as a deliberate marker rather than a circular sticker.
+        const indicatorWidth = 64.0;
+        const indicatorHeight = 34.0;
+        final indicatorTop = (height - 28 - indicatorHeight) / 2 + 6;
 
         return AnimatedBuilder(
           animation: _selection,
@@ -168,9 +168,9 @@ class _NavRowState extends State<_NavRow> with SingleTickerProviderStateMixin {
                       decoration: ShapeDecoration(
                         color: scheme.primaryContainer,
                         shape: const NexaStateShapeBorder(
-                          sides: 10,
+                          sides: 12,
                           progress: 1,
-                          depth: 0.10,
+                          depth: 0.12,
                         ),
                       ),
                       child: const SizedBox.expand(),
@@ -265,8 +265,12 @@ class _NavItem extends StatelessWidget {
                     context,
                     AppTextStyle.navLabel.copyWith(
                       color: isSelected ? scheme.onSurface : inactiveColor,
-                      fontWeight:
-                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                      fontVariations: <FontVariation>[
+                        FontVariation('wght', isSelected ? 720 : 560),
+                        const FontVariation('wdth', 100),
+                        const FontVariation('ROND', 40),
+                        const FontVariation('opsz', 14),
+                      ],
                     ),
                   ),
                   child: Text(

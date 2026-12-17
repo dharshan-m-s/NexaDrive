@@ -334,7 +334,7 @@ abstract final class FileKind {
     }
   }
 
-  /// The single tint for a format, tuned for light and dark Tidal Ember surfaces.
+  /// The single tint for a format, tuned for light and dark Solar Grove surfaces.
   static Color formatTint(FileFormat format, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     return switch (format) {

@@ -35,7 +35,7 @@ class NexaGroupedList extends StatelessWidget {
         // a 3 dp joint of the group tone, not a divider line.
         NexaSurface(
           level: NexaSurfaceLevel.grouped,
-          radius: padding == null ? AppShape.group : AppDimens.radiusMedium,
+          radius: AppShape.group,
           padding: padding ?? const EdgeInsets.all(3),
           child: Column(
             children: [
@@ -163,8 +163,7 @@ class NexaPageContainer extends StatelessWidget {
                         height: AppDimens.touchTarget,
                         decoration: BoxDecoration(
                           color: scheme.primaryContainer,
-                          borderRadius:
-                              BorderRadius.circular(AppDimens.radiusMedium),
+                                                    borderRadius: BorderRadius.circular(AppShape.control),
                         ),
                         child: Icon(
                           _pageIcon(title!),

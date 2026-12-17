@@ -112,20 +112,22 @@ abstract final class AppColors {
   static const Color infoContainerDark = secondaryContainerDark;
   static const Color onInfoContainerDark = onSecondaryContainerDark;
 
+  // ---------------------------------------------------------- hero
+  // The dashboard hero is a full-colour statement, not a tinted neutral card.
+  // Light mode uses deep grove ink with lime type; dark mode uses a luminous
+  // chartreuse field with grove ink type.
+  static const Color heroLightSurface = Color(0xFF16240E);
+  static const Color heroLightStart = Color(0xFF1C2D12);
+  static const Color heroLightEnd = Color(0xFF0E1808);
+  static const Color heroOnLight = Color(0xFFF1FBCB);
+  static const Color heroDarkAccent = Color(0xFF16240E);
+  static const Color heroDarkMid = Color(0xFFE9F79B);
+  static const Color heroDarkEnd = Color(0xFF9FCB3A);
+
   // ---------------------------------------------------------- compatibility
-  // Legacy names retained so existing widgets compile; all resolve to the
-  // Solar Grove roles above.
-  static const Color forestLight = primaryLight;
-  static const Color forestDeepLight = onPrimaryContainerLight;
-  static const Color forestSoftLight = primaryDark;
+  // Only names that existing widgets still reference are retained, and every
+  // one resolves to the authoritative Solar Grove role above.
   static const Color forestDark = primaryDark;
-  static const Color forestDeepDark = onPrimaryContainerDark;
-
-  static const Color canvasSecondaryLight = surfaceBaseLight;
-  static const Color canvasSecondaryDark = surfaceBaseDark;
-
-  static const Color _primaryPressedLight = Color(0xFF344A06);
-  static const Color _primaryPressedDark = Color(0xFFE6FF86);
 
   static final ColorScheme lightScheme = ColorScheme.fromSeed(
     seedColor: seed,
@@ -257,40 +259,9 @@ abstract final class AppColors {
   }
 
   // --------------------------------------------------------------- primary
-  static const Color accent = forestLight;
-  static const Color accentDark = forestDark;
+  static const Color accent = primaryLight;
+  static const Color accentDark = primaryDark;
   static const Color primary = primaryLight;
-
-  static const Color accentContainerLight = selectionLight;
-  static const Color accentContainerDark = selectionDark;
-  static const Color onAccentContainerLight = forestDeepLight;
-  static const Color onAccentContainerDark = forestDeepDark;
-
-  static const Color accentPressedLight = _primaryPressedLight;
-  static const Color accentPressedDark = _primaryPressedDark;
-
-  static const Color accentHighEmphasisLight = primaryLight;
-  static const Color accentHighEmphasisDark = primaryDark;
-  static const Color accentSubtleLight = selectionLight;
-  static const Color accentSubtleDark = selectionDark;
-
-  // ------------------------------------------------------------- secondary
-  static const Color secondaryLightColor = secondaryLight;
-  static const Color secondaryDarkColor = secondaryDark;
-  static const Color secondaryContainerLightColor = secondaryContainerLight;
-  static const Color secondaryContainerDarkColor = secondaryContainerDark;
-  static const Color onSecondaryContainerLightColor =
-      onSecondaryContainerLight;
-  static const Color onSecondaryContainerDarkColor = onSecondaryContainerDark;
-
-  // -------------------------------------------------------------- tertiary
-  static const Color tertiaryLightColor = tertiaryLight;
-  static const Color tertiaryDarkColor = tertiaryDark;
-  static const Color tertiaryContainerLightColor = tertiaryContainerLight;
-  static const Color tertiaryContainerDarkColor = tertiaryContainerDark;
-  static const Color onTertiaryContainerLightColor =
-      onTertiaryContainerLight;
-  static const Color onTertiaryContainerDarkColor = onTertiaryContainerDark;
 
   // ------------------------------------------------------------ surfaces
   static const Color backgroundLight = canvasLight;
@@ -303,11 +274,6 @@ abstract final class AppColors {
   static const Color surfaceElevatedDark = surfaceHighDark;
   static const Color surfacePressedLight = surfaceHighestLight;
   static const Color surfacePressedDark = surfaceHighestDark;
-
-  static Color get surfaceGroupedLight => lightScheme.surfaceContainer;
-  static Color get surfaceGroupedDark => darkScheme.surfaceContainer;
-  static Color get surfaceGroupedAltLight => lightScheme.surfaceContainerHigh;
-  static Color get surfaceGroupedAltDark => darkScheme.surfaceContainerHigh;
 
   // ----------------------------------------------------------------- ink
   static const Color textPrimaryLight = inkLight;
@@ -342,25 +308,6 @@ abstract final class AppColors {
   static Color onWarningContainerFor(Brightness b) => b == Brightness.dark
       ? onWarningContainerDark
       : onWarningContainerLight;
-
-  // ------------------------------------------- elevated chrome / selection
-  static const Color glassSurfaceLight = surfaceBaseLight;
-  static const Color glassSurfaceDark = surfaceHighDark;
-  static const Color glassHighlightLight = Color(0x00000000);
-  static const Color glassHighlightDark = Color(0x00000000);
-  static const Color glassBorderLight = Color(0x40B5CEC6);
-  static const Color glassBorderDark = Color(0x4021443D);
-  static const Color glassSelectionLight = selectionLight;
-  static const Color glassSelectionDark = selectionDark;
-
-  static Color glassSurfaceFor(Brightness b) =>
-      b == Brightness.dark ? glassSurfaceDark : glassSurfaceLight;
-  static Color glassHighlightFor(Brightness b) =>
-      b == Brightness.dark ? glassHighlightDark : glassHighlightLight;
-  static Color glassBorderFor(Brightness b) =>
-      b == Brightness.dark ? glassBorderDark : glassBorderLight;
-  static Color glassSelectionFor(Brightness b) =>
-      b == Brightness.dark ? glassSelectionDark : glassSelectionLight;
 
   // ---------------------------------------------------------- analytics
   static const List<Color> analyticsPaletteLight = [
