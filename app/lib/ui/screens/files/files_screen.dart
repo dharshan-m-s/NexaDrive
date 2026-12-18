@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_dimensions.dart';
 import '../../../../core/design/app_haptics.dart';
 import '../../../../core/design/app_motion.dart';
@@ -30,6 +31,7 @@ import '../../widgets/folder_picker.dart';
 import '../../widgets/nexa_action_menu.dart';
 import '../../widgets/nexa_action_bar.dart';
 import '../../widgets/nexa_button.dart';
+import '../../widgets/nexa_expressive.dart';
 import '../../widgets/nexa_file_glyph.dart';
 import '../../widgets/nexa_organic_shape.dart';
 import '../../widgets/nexa_file_tile.dart';
@@ -1564,6 +1566,7 @@ class _FilesScreenState extends State<FilesScreen>
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -1741,6 +1744,10 @@ class _FilesScreenState extends State<FilesScreen>
                 leading: IconButton(
                   tooltip: 'Cancel selection',
                   onPressed: _exitSelection,
+                  style: IconButton.styleFrom(
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    foregroundColor: scheme.onSurface,
+                  ),
                   icon: const Icon(Icons.close_rounded),
                 ),
                 title: Format.count(_selected.length, 'item'),
@@ -2223,26 +2230,48 @@ class _FilesScreenState extends State<FilesScreen>
     final slivers = <Widget>[
       const SliverToBoxAdapter(child: SizedBox(height: AppDimens.space4)),
     ];
-    for (final section in sections) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    final folderTint =
+        dark ? AppColors.folderOchreDark : AppColors.folderOchreLight;
+    for (var sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+      final section = sections[sectionIndex];
+      final folderSection = section.$1 == 'Folders';
+      if (sectionIndex > 0) {
+        // A deliberate pause between the folder and file collections keeps
+        // the two identities from blurring into one long list.
+        slivers.add(
+          const SliverToBoxAdapter(child: SizedBox(height: AppDimens.space8)),
+        );
+      }
       slivers.add(
         SliverPersistentHeader(
           pinned: true,
           delegate: _StickyHeaderDelegate(
             child: Material(
-              color: Theme.of(context).colorScheme.surface,
+              color: scheme.surface,
               child: _GroupHeader(
                 section.$1,
                 count: section.$2.length,
+                folder: folderSection,
               ),
             ),
           ),
         ),
       );
-      // Rows that belong together sit in one continuous surface: a 26 dp
-      // outer shape on the low container tone, transparent rows (so they do
-      // not read as cards inside a card) and a quiet 3 dp inset seam between
-      // rows. Selected rows keep their own rounded fill.
-      final scheme = Theme.of(context).colorScheme;
+      // Rows that belong together sit in one continuous surface: a 28 dp
+      // outer shape, transparent rows and a quiet 3 dp inset seam between
+      // rows. The folder group carries a very light ochre surround so the
+      // two collections separate without adding a second card style.
+      final surfaceTint = folderSection
+          ? folderTint.withValues(alpha: dark ? 0.10 : 0.07)
+          : null;
+      final outerColor = surfaceTint == null
+          ? scheme.surfaceContainer
+          : Color.alphaBlend(surfaceTint, scheme.surfaceContainer);
+      final seamColor = surfaceTint == null
+          ? scheme.surfaceContainerLow
+          : Color.alphaBlend(surfaceTint, scheme.surfaceContainerLow);
       slivers.add(
         SliverPadding(
           padding: const EdgeInsets.symmetric(
@@ -2250,7 +2279,7 @@ class _FilesScreenState extends State<FilesScreen>
           ),
           sliver: DecoratedSliver(
             decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
+              color: outerColor,
               borderRadius: BorderRadius.circular(AppShape.group),
             ),
             sliver: SliverPadding(
@@ -2301,7 +2330,7 @@ class _FilesScreenState extends State<FilesScreen>
                     height: 3,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: scheme.surfaceContainerLow,
+                        color: seamColor,
                         borderRadius: BorderRadius.circular(AppShape.pill),
                       ),
                     ),
@@ -3057,10 +3086,10 @@ class _StickyHeaderDelegate extends SliverPersistentHeaderDelegate {
   const _StickyHeaderDelegate({required this.child});
 
   @override
-  double get minExtent => 52;
+  double get minExtent => 56;
 
   @override
-  double get maxExtent => 52;
+  double get maxExtent => 56;
 
   @override
   Widget build(
@@ -3078,8 +3107,9 @@ class _StickyHeaderDelegate extends SliverPersistentHeaderDelegate {
 class _GroupHeader extends StatelessWidget {
   final String title;
   final int count;
+  final bool folder;
 
-  const _GroupHeader(this.title, {required this.count});
+  const _GroupHeader(this.title, {required this.count, this.folder = false});
 
   @override
   Widget build(BuildContext context) {
@@ -3087,34 +3117,31 @@ class _GroupHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDimens.rowInset,
-        AppDimens.space20,
+        AppDimens.space16,
         AppDimens.rowInset,
         AppDimens.space8,
       ),
       child: Row(
         children: [
+          NexaExpressiveBadge(
+            icon: folder
+                ? Icons.folder_rounded
+                : Icons.insert_drive_file_outlined,
+            tone: folder ? NexaTone.warm : NexaTone.neutral,
+            active: folder,
+            size: 32,
+            iconSize: AppDimens.iconSmall,
+            sides: 10,
+          ),
+          const SizedBox(width: AppDimens.space10),
           Text(
             title,
             style: AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
           ),
           const SizedBox(width: AppDimens.space10),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.space8,
-                vertical: AppDimens.space2,
-              ),
-              child: Text(
-                '$count',
-                style: AppTextStyle.chipLabel.copyWith(
-                  color: scheme.onSecondaryContainer,
-                ),
-              ),
-            ),
+          NexaTonalPill(
+            '$count',
+            tone: folder ? NexaTone.warm : NexaTone.secondary,
           ),
         ],
       ),

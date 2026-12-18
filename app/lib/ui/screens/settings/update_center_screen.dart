@@ -6,12 +6,14 @@ import 'package:flutter/services.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_motion.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../update/app_platform.dart';
 import '../../../update/update_controller.dart';
 import '../../widgets/nexa_button.dart';
+import '../../widgets/nexa_expressive.dart';
+import '../../widgets/nexa_organic_shape.dart';
 import '../../widgets/nexa_page.dart';
-import '../../widgets/nexa_surface.dart';
 
 /// The Update Center, rebuilt from scratch.
 ///
@@ -68,8 +70,12 @@ class _UpdateCenterScreenState extends State<UpdateCenterScreen> {
               ],
               if (controller.manifest != null &&
                   !controller.manifest!.releaseNotes.isEmpty) ...[
-                const SizedBox(height: AppDimens.space24),
+                const SizedBox(height: AppDimens.space16),
                 _ReleaseNotes(controller: controller),
+              ],
+              if (controller.manifest == null) ...[
+                const SizedBox(height: AppDimens.space16),
+                _AboutUpdates(controller: controller),
               ],
               const SizedBox(height: AppDimens.space24),
             ],
@@ -138,19 +144,8 @@ Color _statusForeground(BuildContext context, _StatusTone tone) {
   };
 }
 
-Color _statusContainer(BuildContext context, _StatusTone tone) {
-  final scheme = Theme.of(context).colorScheme;
-  final brightness = Theme.of(context).brightness;
-  return switch (tone) {
-    _StatusTone.primary => scheme.primaryContainer,
-    _StatusTone.success => AppColors.successContainerFor(brightness),
-    _StatusTone.warning => AppColors.warningContainerFor(brightness),
-    _StatusTone.error => scheme.errorContainer,
-  };
-}
-
-/// The hero status card: CURRENT VERSION → LATEST VERSION with a status
-/// ribbon and, while working, an integrated progress bar.
+/// The hero status card: the current update state, expressive version
+/// figures and, while working, an integrated progress bar.
 class _VersionPanel extends StatelessWidget {
   final UpdateController controller;
 
@@ -164,42 +159,83 @@ class _VersionPanel extends StatelessWidget {
     final working = status == UpdateStatus.checking ||
         status == UpdateStatus.downloading ||
         status == UpdateStatus.verifying;
+    final active = switch (status) {
+      UpdateStatus.idle ||
+      UpdateStatus.checking ||
+      UpdateStatus.upToDate =>
+        false,
+      _ => true,
+    };
 
-    return NexaSurface(
-      level: NexaSurfaceLevel.surface,
-      radius: AppDimens.radiusCard,
-      padding: const EdgeInsets.all(AppDimens.space20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Material(
+      color: scheme.surfaceContainer,
+      surfaceTintColor: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppShape.card),
+      ),
+      child: Stack(
         children: [
-          Row(
-            children: [
-              _StatusBadge(icon: icon, tone: tone),
-              const SizedBox(width: AppDimens.space12),
-              Expanded(
-                child: Text(
-                  headline,
-                  style: AppTextStyle.titleMedium.copyWith(
-                    color: scheme.onSurface,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          Positioned(
+            right: -56,
+            bottom: -68,
+            child: NexaDecorativeShape(
+              kind: NexaOrganicKind.deepFlower,
+              color: scheme.primaryContainer,
+              size: 184,
+              opacity: 0.36,
+              sides: 10,
+            ),
           ),
-          const SizedBox(height: AppDimens.space16),
-          _VersionLine(controller: controller, status: status),
-          AnimatedSize(
-            duration: AppMotion.resolve(context, AppMotion.fast),
-            curve: AppMotion.curveFor(context, AppMotion.standard),
-            alignment: Alignment.topCenter,
-            child: working || status == UpdateStatus.paused
-                ? _ProgressBar(
-                    controller: controller,
-                    color: _statusForeground(context, tone),
-                  )
-                : const SizedBox.shrink(),
+          Padding(
+            padding: const EdgeInsets.all(AppDimens.space20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _StatusBadge(icon: icon, tone: tone, active: active),
+                    const SizedBox(width: AppDimens.space12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'UPDATE STATUS',
+                            style: AppTextStyle.expressiveCaption.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: AppDimens.space4),
+                          Text(
+                            headline,
+                            style: AppTextStyle.title3.copyWith(
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppDimens.space16),
+                _VersionLine(controller: controller, status: status),
+                AnimatedSize(
+                  duration: AppMotion.resolve(context, AppMotion.fast),
+                  curve: AppMotion.curveFor(context, AppMotion.standard),
+                  alignment: Alignment.topCenter,
+                  child: working || status == UpdateStatus.paused
+                      ? _ProgressBar(
+                          controller: controller,
+                          color: _statusForeground(context, tone),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -297,22 +333,32 @@ class _VersionPanel extends StatelessWidget {
 class _StatusBadge extends StatelessWidget {
   final IconData icon;
   final _StatusTone tone;
+  final bool active;
 
   const _StatusBadge({
     required this.icon,
     required this.tone,
+    required this.active,
   });
 
   @override
   Widget build(BuildContext context) {
     // Deliberately static: the progress indicator already communicates work,
     // so the icon never animates continuously or defeats reduced motion.
+    final nexaTone = switch (tone) {
+      _StatusTone.primary => NexaTone.primary,
+      _StatusTone.success => NexaTone.primary,
+      _StatusTone.warning => NexaTone.warm,
+      _StatusTone.error => NexaTone.error,
+    };
     return ExcludeSemantics(
-      child: CircleAvatar(
-        radius: AppDimens.space24,
-        backgroundColor: _statusContainer(context, tone),
-        foregroundColor: _statusForeground(context, tone),
-        child: Icon(icon, size: AppDimens.iconMedium),
+      child: NexaExpressiveBadge(
+        icon: icon,
+        tone: nexaTone,
+        active: active,
+        size: AppDimens.iconTileLarge,
+        iconSize: AppDimens.iconMedium,
+        sides: 10,
       ),
     );
   }
@@ -328,7 +374,6 @@ class _VersionLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final current = controller.currentVersion?.toString() ?? '—';
     final latest = controller.manifestVersionLabel;
     final showLatest = latest != null &&
@@ -339,27 +384,31 @@ class _VersionLine extends StatelessWidget {
             status == UpdateStatus.verifying ||
             status == UpdateStatus.readyToInstall ||
             status == UpdateStatus.installingHandoff ||
+            status == UpdateStatus.needsUserAction ||
             status == UpdateStatus.cancelled ||
-            status == UpdateStatus.failed);
+            status == UpdateStatus.failed ||
+            status == UpdateStatus.upToDate ||
+            status == UpdateStatus.completed);
+    final highlightLatest =
+        status != UpdateStatus.upToDate && status != UpdateStatus.completed;
 
     // A Wrap, not a Row: on a very narrow window (or a test's 1em-wide
     // glyph fallback font) the figures flow onto a second line instead of
-    // overflowing. Spacing matches the previous inline arrow rhythm.
+    // overflowing.
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.end,
-      spacing: AppDimens.space16,
+      spacing: AppDimens.space12,
       runSpacing: AppDimens.space12,
       children: [
         _VersionFigure(
           label: 'CURRENT',
           value: current,
-          color: scheme.onSurfaceVariant,
         ),
         if (showLatest)
           _VersionFigure(
             label: 'LATEST',
             value: latest,
-            color: scheme.onSurface,
+            highlight: highlightLatest,
           ),
       ],
     );
@@ -369,32 +418,52 @@ class _VersionLine extends StatelessWidget {
 class _VersionFigure extends StatelessWidget {
   final String label;
   final String value;
-  final Color color;
+  final bool highlight;
 
   const _VersionFigure({
     required this.label,
     required this.value,
-    required this.color,
+    this.highlight = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: AppTextStyle.labelSmall.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+    final scheme = Theme.of(context).colorScheme;
+    final accent = nexaToneColors(NexaTone.primary, scheme);
+    final fill = highlight ? accent.container : scheme.surfaceContainerLow;
+    final ink = highlight ? accent.content : scheme.onSurface;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.space16,
+        vertical: AppDimens.space12,
+      ),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(AppShape.control),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: AppTextStyle.expressiveCaption.copyWith(
+              color: highlight
+                  ? accent.content.withValues(alpha: 0.82)
+                  : scheme.onSurfaceVariant,
+            ),
           ),
-        ),
-        const SizedBox(height: AppDimens.space2),
-        Text(
-          'v$value',
-          style: AppTextStyle.display.copyWith(color: color),
-        ),
-      ],
+          const SizedBox(height: AppDimens.space2),
+          Text(
+            'v$value',
+            style: AppTextStyle.metricValue.copyWith(
+              fontSize: 42,
+              height: 44 / 42,
+              color: ink,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -769,23 +838,6 @@ class _ActionArea extends StatelessWidget {
             ),
           );
         }
-      case UpdateStatus.idle:
-      case UpdateStatus.upToDate:
-      case UpdateStatus.completed:
-      case UpdateStatus.offline:
-        actions.add(const SizedBox(height: AppDimens.space10));
-        actions.add(
-          Center(
-            child: Text(
-              controller.latestKnownLabel != null
-                  ? 'Last checked: ${controller.lastCheckLabel}'
-                  : 'Latest known version is shown automatically.',
-              style: NexaTypography.caption.copyWith(
-                color: AppColors.labelTertiaryFor(Theme.of(context).brightness),
-              ),
-            ),
-          ),
-        );
       default:
         break;
     }
@@ -860,37 +912,44 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    final (color, icon) = switch (tone) {
+    final scheme = Theme.of(context).colorScheme;
+    final (NexaTone nexaTone, IconData icon) = switch (tone) {
       _NoticeTone.info => (
-          AppColors.infoFor(brightness),
+          NexaTone.secondary,
           Icons.info_outline_rounded,
         ),
       _NoticeTone.warning => (
-          AppColors.warningFor(brightness),
+          NexaTone.warm,
           Icons.warning_amber_rounded,
         ),
       _NoticeTone.error => (
-          AppColors.errorFor(brightness),
+          NexaTone.error,
           Icons.error_outline_rounded,
         ),
     };
     return Container(
-      padding: const EdgeInsets.all(AppDimens.space16),
+      padding: const EdgeInsets.all(AppDimens.space12),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(AppDimens.radiusTile),
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppShape.control),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: AppDimens.iconMedium),
+          NexaExpressiveBadge(
+            icon: icon,
+            tone: nexaTone,
+            active: tone != _NoticeTone.info,
+            size: AppDimens.iconTile,
+            iconSize: 20,
+            sides: 10,
+          ),
           const SizedBox(width: AppDimens.space12),
           Expanded(
             child: Text(
               text,
-              style: NexaTypography.rowSubtitle.copyWith(
-                color: AppColors.labelPrimaryFor(brightness),
+              style: AppTextStyle.bodyMedium.copyWith(
+                color: scheme.onSurface,
                 height: 1.4,
               ),
             ),
@@ -901,7 +960,114 @@ class _Notice extends StatelessWidget {
   }
 }
 
-/// Release details as a clean definition list.
+/// Honest supporting information shown before the first release check.
+class _AboutUpdates extends StatelessWidget {
+  final UpdateController controller;
+
+  const _AboutUpdates({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final hasLastCheck = controller.lastCheck != null;
+    return NexaGroupedSurface(
+      header: 'Update checks',
+      children: [
+        const _InfoRow(
+          icon: Icons.verified_rounded,
+          tone: NexaTone.primary,
+          active: true,
+          title: 'Verified downloads',
+          description:
+              'Every update is checked for size and SHA-256 before it can '
+              'install.',
+        ),
+        const _InfoRow(
+          icon: Icons.autorenew_rounded,
+          title: 'Automatic checks',
+          description: 'NexaDrive checks once a day when the app opens.',
+        ),
+        const _InfoRow(
+          icon: Icons.public_rounded,
+          title: 'Release source',
+          description: 'Updates are fetched from GitHub Releases.',
+        ),
+        if (hasLastCheck)
+          _InfoRow(
+            icon: Icons.schedule_rounded,
+            title: 'Last checked',
+            description: controller.lastCheckLabel,
+          ),
+      ],
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String description;
+  final NexaTone tone;
+  final bool active;
+
+  const _InfoRow({
+    required this.icon,
+    required this.title,
+    required this.description,
+    this.tone = NexaTone.neutral,
+    this.active = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.space16,
+        vertical: AppDimens.space12,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NexaExpressiveBadge(
+            icon: icon,
+            tone: tone,
+            active: active,
+            size: AppDimens.iconTile,
+            iconSize: 20,
+            sides: 10,
+          ),
+          const SizedBox(width: AppDimens.space12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: AppTextStyle.expressiveRow.copyWith(
+                    color: scheme.onSurface,
+                    fontSize: 15,
+                    height: 20 / 15,
+                  ),
+                ),
+                const SizedBox(height: AppDimens.space2),
+                Text(
+                  description,
+                  style: AppTextStyle.bodySmall.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Release details as joined definition rows.
 class _ReleaseDetails extends StatelessWidget {
   final UpdateController controller;
 
@@ -909,45 +1075,51 @@ class _ReleaseDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final scheme = Theme.of(context).colorScheme;
     final manifest = controller.manifest!;
     final size = controller.selectedArtifact?.size;
     final date = manifest.releaseDate.toLocal();
-
-    return _Section(
-      header: 'RELEASE DETAILS',
-      children: [
-        _DefinitionRow(label: 'Version', value: manifest.version.toString()),
+    final rows = <Widget>[
+      _DefinitionRow(label: 'Version', value: manifest.version.toString()),
+      _DefinitionRow(
+        label: 'Channel',
+        value: manifest.prerelease ? 'Pre-release' : 'Stable release',
+      ),
+      _DefinitionRow(label: 'Published', value: _dateLabel(date)),
+      if (size != null)
+        _DefinitionRow(label: 'Download size', value: _bytes(size)),
+      if (manifest.minimumSupportedVersion != null)
         _DefinitionRow(
-          label: 'Channel',
-          value: manifest.prerelease ? 'Pre-release' : 'Stable release',
+          label: 'Minimum supported',
+          value: manifest.minimumSupportedVersion!.toString(),
         ),
-        _DefinitionRow(label: 'Published', value: _dateLabel(date)),
-        if (size != null)
-          _DefinitionRow(label: 'Download size', value: _bytes(size)),
-        if (manifest.minimumSupportedVersion != null)
-          _DefinitionRow(
-            label: 'Minimum supported',
-            value: manifest.minimumSupportedVersion!.toString(),
+      if (manifest.minimumServerVersion != null)
+        _DefinitionRow(
+          label: 'Minimum server',
+          value: manifest.minimumServerVersion!.toString(),
+          valueColor:
+              controller.serverIncompatibleWithManifest ? scheme.error : null,
+        ),
+      if (controller.lastCheck != null)
+        _DefinitionRow(
+          label: 'Last checked',
+          value: controller.lastCheckLabel,
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NexaGroupedSurface(
+          header: 'Release details',
+          children: rows,
+        ),
+        if (controller.serverIncompatibleWithManifest) ...[
+          const SizedBox(height: AppDimens.space12),
+          const _Notice(
+            tone: _NoticeTone.error,
+            text: 'The connected server is older than this release requires. '
+                'Update the server first, then install this version of the app.',
           ),
-        if (manifest.minimumServerVersion != null) ...[
-          _DefinitionRow(
-            label: 'Minimum server',
-            value: manifest.minimumServerVersion!.toString(),
-            valueColor: controller.serverIncompatibleWithManifest
-                ? AppColors.errorFor(brightness)
-                : null,
-          ),
-          if (controller.serverIncompatibleWithManifest)
-            const Padding(
-              padding: EdgeInsets.only(top: AppDimens.space8),
-              child: _Notice(
-                tone: _NoticeTone.error,
-                text: 'The connected server is older than this release '
-                    'requires. Update the server first, then install this '
-                    'version of the app.',
-              ),
-            ),
         ],
       ],
     );
@@ -962,92 +1134,67 @@ class _ReleaseNotes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final scheme = Theme.of(context).colorScheme;
     final sections = controller.manifest!.releaseNotes.sections;
 
-    return _Section(
-      header: 'WHAT\u2019S NEW',
+    return NexaGroupedSurface(
+      header: 'What\u2019s new',
       children: [
-        for (final entry in sections.entries) ...[
-          Padding(
-            padding: const EdgeInsets.only(
-              top: AppDimens.space8,
-              bottom: AppDimens.space6,
-            ),
-            child: Text(
-              entry.key,
-              style: NexaTypography.listHeader.copyWith(
-                color: AppColors.accentTextFor(brightness),
-                letterSpacing: 0.6,
-              ),
-            ),
-          ),
-          for (final item in entry.value)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppDimens.space4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+        Padding(
+          padding: const EdgeInsets.all(AppDimens.space16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final entry in sections.entries) ...[
+                Padding(
+                  padding: const EdgeInsets.only(
+                    top: AppDimens.space8,
+                    bottom: AppDimens.space6,
+                  ),
+                  child: Text(
+                    entry.key,
+                    style: AppTextStyle.expressiveCaption.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+                for (final item in entry.value)
                   Padding(
-                    padding: const EdgeInsets.only(top: 7),
-                    child: Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.accentFor(brightness)
-                            .withValues(alpha: 0.55),
-                      ),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: AppDimens.space4,
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 7),
+                          child: Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: scheme.primary.withValues(alpha: 0.7),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppDimens.space12),
+                        Expanded(
+                          child: Text(
+                            item,
+                            style: AppTextStyle.bodyMedium.copyWith(
+                              color: scheme.onSurface,
+                              height: 1.45,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: AppDimens.space12),
-                  Expanded(
-                    child: Text(
-                      item,
-                      style: NexaTypography.rowSubtitle.copyWith(
-                        color: AppColors.labelPrimaryFor(brightness),
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ],
-    );
-  }
-}
-
-/// A titled content block used by details and notes. The header is a plain
-/// micro-label — deliberately not a link, never underlined.
-class _Section extends StatelessWidget {
-  final String header;
-  final List<Widget> children;
-
-  const _Section({required this.header, required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    return NexaSurface(
-      level: NexaSurfaceLevel.surface,
-      radius: AppDimens.radiusCard,
-      padding: const EdgeInsets.all(AppDimens.space16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            header,
-            style: NexaTypography.listHeader.copyWith(
-              color: AppColors.labelTertiaryFor(brightness),
-              letterSpacing: 0.8,
-            ),
+              ],
+            ],
           ),
-          const SizedBox(height: AppDimens.space12),
-          ...children,
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -1067,27 +1214,33 @@ class _DefinitionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppDimens.space6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.space16,
+        vertical: AppDimens.space12,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 150,
+          Expanded(
+            flex: 5,
             child: Text(
               label,
-              style: NexaTypography.caption.copyWith(
-                color: AppColors.labelSecondaryFor(brightness),
+              style: AppTextStyle.bodyMedium.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ),
+          const SizedBox(width: AppDimens.space12),
           Expanded(
+            flex: 6,
             child: Text(
               value,
-              style: NexaTypography.rowSubtitle.copyWith(
-                color: valueColor ?? AppColors.labelPrimaryFor(brightness),
-                fontWeight: FontWeight.w500,
+              style: AppTextStyle.expressiveRow.copyWith(
+                color: valueColor ?? scheme.onSurface,
+                fontSize: 14,
+                height: 19 / 14,
               ),
               textAlign: TextAlign.right,
             ),

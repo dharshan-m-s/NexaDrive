@@ -345,39 +345,43 @@ class _TransfersScreenState extends State<TransfersScreen> {
           AppDimens.space24,
         ),
         children: [
-          NexaStatusHero(
-            icon: Icons.cloud_upload_outlined,
-            tone: NexaTone.tertiary,
-            contrasting: true,
-            statusLabel: 'Queue empty',
-            title: 'Nothing to transfer',
-            description:
-                'Uploads you start while offline are saved safely on this '
-                'device and resume when a connection is available.',
-            facts: const [
-              NexaStatusFact(
+          _TransfersHero(
+            onBrowse: () => Navigator.of(context).maybePop(),
+          ),
+          const SizedBox(height: AppDimens.space12),
+          const NexaGroupedSurface(
+            header: 'Offline queue',
+            children: [
+              _QueueSupportRow(
                 icon: Icons.offline_pin_outlined,
-                label: 'Offline queue',
-                value: 'Saved here',
-              ),
-              NexaStatusFact(
-                icon: Icons.autorenew_rounded,
-                label: 'Auto resume',
-                value: 'When online',
-              ),
-              NexaStatusFact(
-                icon: Icons.cleaning_services_outlined,
-                label: 'Cleanup',
-                value: 'After upload',
+                title: 'Saved on this device',
+                description:
+                    'Uploads you start offline wait here safely until they can '
+                    'be sent.',
               ),
             ],
-            primaryAction: NexaActionButton(
-              variant: NexaActionVariant.primary,
-              fullWidth: true,
-              icon: Icons.folder_open_rounded,
-              label: 'Browse files',
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
+          ),
+          const SizedBox(height: AppDimens.space12),
+          const NexaGroupedSurface(
+            header: 'Automatic',
+            children: [
+              _QueueSupportRow(
+                icon: Icons.autorenew_rounded,
+                tone: NexaTone.primary,
+                active: true,
+                title: 'Resume when online',
+                description:
+                    'Transfers continue by themselves when a connection '
+                    'returns.',
+              ),
+              _QueueSupportRow(
+                icon: Icons.cleaning_services_outlined,
+                title: 'Clear after upload',
+                description:
+                    'Completed transfers leave the queue after they reach your '
+                    'cloud.',
+              ),
+            ],
           ),
         ],
       );
@@ -432,6 +436,229 @@ class _TransfersScreenState extends State<TransfersScreen> {
           group(failed),
         ],
       ],
+    );
+  }
+}
+
+/// Compact blue upload hero for an empty queue. The supporting queue facts
+/// live in the grouped surfaces beneath it instead of stretching this panel.
+class _TransfersHero extends StatelessWidget {
+  final VoidCallback onBrowse;
+
+  const _TransfersHero({required this.onBrowse});
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final panel = nexaPanelColors(NexaTone.tertiary, brightness);
+    final ink = panel.content;
+    final quiet = ink.withValues(alpha: 0.84);
+    return Material(
+      color: panel.container,
+      surfaceTintColor: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppShape.card),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -52,
+            bottom: -66,
+            child: NexaDecorativeShape(
+              kind: NexaOrganicKind.deepFlower,
+              color: ink,
+              size: 190,
+              opacity: 0.10,
+              sides: 10,
+            ),
+          ),
+          Positioned(
+            left: -44,
+            top: -58,
+            child: NexaDecorativeShape(
+              kind: NexaOrganicKind.softScallop,
+              color: ink,
+              size: 150,
+              opacity: 0.08,
+              sides: 11,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppDimens.space20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final illustration = NexaOrganicShape(
+                      kind: NexaOrganicKind.deepFlower,
+                      color: ink.withValues(alpha: 0.16),
+                      size: 64,
+                      sides: 10,
+                      child: Icon(
+                        Icons.cloud_upload_outlined,
+                        size: 30,
+                        color: ink,
+                      ),
+                    );
+                    final statusPill = Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppDimens.space10,
+                        vertical: AppDimens.space4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ink.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(AppShape.pill),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: ink,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: AppDimens.space6),
+                          Text(
+                            'Queue empty',
+                            style: AppTextStyle.chipLabel.copyWith(color: ink),
+                          ),
+                        ],
+                      ),
+                    );
+                    final title = Text(
+                      'Nothing to transfer',
+                      style: AppTextStyle.title2.copyWith(color: ink),
+                    );
+                    // Narrow phones keep the full title width so a long word
+                    // never breaks mid-word inside the hero.
+                    if (constraints.maxWidth < 280) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              illustration,
+                              const SizedBox(width: AppDimens.space12),
+                              statusPill,
+                            ],
+                          ),
+                          const SizedBox(height: AppDimens.space8),
+                          title,
+                        ],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        illustration,
+                        const SizedBox(width: AppDimens.space12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              statusPill,
+                              const SizedBox(height: AppDimens.space8),
+                              title,
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: AppDimens.space12),
+                Text(
+                  'Files you upload from this device will appear here while '
+                  'they are sent to your cloud.',
+                  style: AppTextStyle.bodyMedium.copyWith(color: quiet),
+                ),
+                const SizedBox(height: AppDimens.space16),
+                NexaActionButton(
+                  variant: NexaActionVariant.primary,
+                  fullWidth: true,
+                  icon: Icons.folder_open_rounded,
+                  label: 'Browse files',
+                  backgroundColor: ink,
+                  foregroundColor: panel.container,
+                  onPressed: onBrowse,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One calm supporting row beneath the transfer hero.
+class _QueueSupportRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String description;
+  final NexaTone tone;
+  final bool active;
+
+  const _QueueSupportRow({
+    required this.icon,
+    required this.title,
+    required this.description,
+    this.tone = NexaTone.neutral,
+    this.active = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.space16,
+        vertical: AppDimens.space12,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NexaExpressiveBadge(
+            icon: icon,
+            tone: tone,
+            active: active,
+            size: AppDimens.iconTile,
+            iconSize: 20,
+          ),
+          const SizedBox(width: AppDimens.space12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: AppTextStyle.expressiveRow.copyWith(
+                    color: scheme.onSurface,
+                    fontSize: 15,
+                    height: 20 / 15,
+                  ),
+                ),
+                const SizedBox(height: AppDimens.space2),
+                Text(
+                  description,
+                  style: AppTextStyle.bodySmall.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

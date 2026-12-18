@@ -74,18 +74,10 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
                         title: 'No audit entries',
                         hint: 'Security events will be listed here.',
                       )
-                    : NexaGroupedList(
-                        children: [
+                    : _AuditHistory(
+                        entries: [
                           for (final entry in _entries)
-                            _AuditRow(
-                              action: entry['action']?.toString() ?? '',
-                              path: entry['path']?.toString() ?? '',
-                              target: entry['target']?.toString() ?? '',
-                              username: entry['actor']?.toString() ??
-                                  entry['username']?.toString(),
-                              outcome: entry['outcome']?.toString(),
-                              createdAt: entry['created_at']?.toString(),
-                            ),
+                            _AuditEntry.fromJson(entry),
                         ],
                       ),
           ),
@@ -101,69 +93,278 @@ class _AuditLogScreenState extends State<AuditLogScreen> {
           : 'content';
 }
 
-/// A single audit entry rendered as a standard Material 3 list row.
-class _AuditRow extends StatelessWidget {
+/// One server audit entry, parsed once and grouped by its real timestamp.
+class _AuditEntry {
   final String action;
   final String path;
   final String target;
-  final String? username;
+  final String? actor;
   final String? outcome;
-  final String? createdAt;
+  final DateTime? createdAt;
 
-  const _AuditRow({
+  const _AuditEntry({
     required this.action,
     required this.path,
     required this.target,
-    required this.username,
+    required this.actor,
     required this.outcome,
     required this.createdAt,
   });
 
+  factory _AuditEntry.fromJson(Map<String, dynamic> json) => _AuditEntry(
+        action: json['action']?.toString() ?? '',
+        path: json['path']?.toString() ?? '',
+        target: json['target']?.toString() ?? '',
+        actor: json['actor']?.toString() ?? json['username']?.toString(),
+        outcome: json['outcome']?.toString(),
+        createdAt: DateTime.tryParse(json['created_at']?.toString() ?? ''),
+      );
+
+  bool get failed {
+    final value = outcome?.toLowerCase();
+    return value == 'denied' || value == 'failed';
+  }
+
+  String get who {
+    final value = actor?.trim() ?? '';
+    return value.isEmpty ? 'Unknown actor' : value;
+  }
+
+  String get when =>
+      createdAt == null ? 'Time unavailable' : Format.shortDateTime(createdAt);
+
+  String get subject => target.isNotEmpty ? target : path;
+
+  String get label {
+    final name = auditActionLabel(action);
+    return subject.isEmpty ? name : '$name · $subject';
+  }
+}
+
+/// Events are grouped under the real calendar date of their timestamp.
+class _AuditHistory extends StatelessWidget {
+  final List<_AuditEntry> entries;
+
+  const _AuditHistory({required this.entries});
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final subject = target.isNotEmpty ? target : path;
-    final label = subject.isEmpty
-        ? auditActionLabel(action)
-        : '${auditActionLabel(action)} · $subject';
-    final who = (username == null || username!.isEmpty) ? 'unknown' : username!;
-    final failed = outcome == 'denied' || outcome == 'failed';
+    final groups = <String, List<_AuditEntry>>{};
+    for (final entry in entries) {
+      final key = entry.createdAt == null
+          ? 'Unknown date'
+          : _dayLabel(entry.createdAt!);
+      groups.putIfAbsent(key, () => []).add(entry);
+    }
 
-    return NexaGroupTile(
-      showChevron: false,
-      onTap: null,
-      leading: NexaStateShape(
-        active: false,
-        color: failed ? scheme.errorContainer : scheme.secondaryContainer,
-        size: AppDimens.iconTile,
-        child: Text(
-          _initialOf(who),
-          style: AppTextStyle.expressiveRow.copyWith(
-            color:
-                failed ? scheme.onErrorContainer : scheme.onSecondaryContainer,
-            fontWeight: FontWeight.w700,
-          ),
+    final children = <Widget>[];
+    for (final group in groups.entries) {
+      if (children.isNotEmpty) {
+        children.add(const SizedBox(height: AppDimens.space8));
+      }
+      children.add(
+        NexaGroupedSurface(
+          header: group.key,
+          children: [
+            for (final entry in group.value) _AuditRow(entry: entry),
+          ],
         ),
-      ),
-      title: label,
-      subtitle:
-          '$who · ${Format.shortDateTime(DateTime.tryParse(createdAt ?? ''))}',
-      trailing: failed
-          ? NexaChip.tonal(
-              label: outcome == 'denied' ? 'Denied' : 'Failed',
-              tintColor: scheme.errorContainer,
-              tintForeground: scheme.onErrorContainer,
-            )
-          : null,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
     );
   }
 
-  static String _initialOf(String name) {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return '?';
-    return String.fromCharCode(trimmed.runes.first).toUpperCase();
+  static String _dayLabel(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 }
+
+/// One audit event: semantic icon badge, readable title, actor/time metadata
+/// and a status pill only when the outcome needs one.
+class _AuditRow extends StatelessWidget {
+  final _AuditEntry entry;
+
+  const _AuditRow({required this.entry});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final category = _categoryOf(entry.action, entry.failed);
+    final tone = switch (category) {
+      _AuditCategory.failed => NexaTone.error,
+      _AuditCategory.destructive => NexaTone.error,
+      _AuditCategory.account => NexaTone.secondary,
+      _AuditCategory.regular => NexaTone.primary,
+    };
+    final active = category != _AuditCategory.regular;
+    final titleColor = category == _AuditCategory.destructive && !entry.failed
+        ? scheme.error
+        : scheme.onSurface;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.space16,
+        vertical: AppDimens.space12,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NexaExpressiveBadge(
+            icon: _iconFor(entry.action, failed: entry.failed),
+            tone: tone,
+            active: active,
+            size: AppDimens.iconTile,
+            iconSize: 22,
+            sides: 10,
+            semanticLabel: category == _AuditCategory.failed
+                ? 'Failed event'
+                : category == _AuditCategory.destructive
+                    ? 'Destructive event'
+                    : category == _AuditCategory.account
+                        ? 'Account event'
+                        : 'Successful event',
+          ),
+          const SizedBox(width: AppDimens.space12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  entry.label,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.expressiveRow.copyWith(color: titleColor),
+                ),
+                const SizedBox(height: AppDimens.space4),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.person_outline_rounded,
+                        size: 14,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: AppDimens.space4),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: entry.who,
+                              style: AppTextStyle.bodySmall.copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            TextSpan(
+                              text: '  ·  ${entry.when}',
+                              style: AppTextStyle.bodySmall.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (entry.failed) ...[
+            const SizedBox(width: AppDimens.space8),
+            NexaTonalPill(
+              entry.outcome?.toLowerCase() == 'denied' ? 'Denied' : 'Failed',
+              tone: NexaTone.error,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static _AuditCategory _categoryOf(String action, bool failed) {
+    if (failed) return _AuditCategory.failed;
+    final token = action.trim().toLowerCase();
+    if (_destructiveActions.contains(token)) {
+      return _AuditCategory.destructive;
+    }
+    if (_accountActions.contains(token)) return _AuditCategory.account;
+    return _AuditCategory.regular;
+  }
+
+  static IconData _iconFor(String action, {required bool failed}) {
+    final token = action.trim().toLowerCase();
+    if (failed && !_knownActions.contains(token)) {
+      return Icons.gpp_maybe_outlined;
+    }
+    return switch (token) {
+      'login' => Icons.login_rounded,
+      'logout' || 'sign_out_everywhere' => Icons.logout_rounded,
+      'create_user' => Icons.person_add_alt_1_rounded,
+      'update_user' => Icons.manage_accounts_outlined,
+      'delete_user' => Icons.person_remove_alt_1_rounded,
+      'create_folder' => Icons.create_new_folder_outlined,
+      'upload' => Icons.upload_rounded,
+      'restore' => Icons.restore_rounded,
+      'permanent_delete' => Icons.delete_forever_rounded,
+      'delete_share' || 'shared_delete' => Icons.link_off_rounded,
+      'sync_delete' => Icons.folder_delete_outlined,
+      'file_delete' => Icons.delete_outline_rounded,
+      _ => failed ? Icons.gpp_maybe_outlined : Icons.history_rounded,
+    };
+  }
+
+  static const Set<String> _destructiveActions = {
+    'permanent_delete',
+    'delete_user',
+    'delete_share',
+    'shared_delete',
+    'sync_delete',
+    'file_delete',
+  };
+
+  static const Set<String> _accountActions = {
+    'login',
+    'logout',
+    'sign_out_everywhere',
+    'create_user',
+    'update_user',
+  };
+
+  static const Set<String> _knownActions = {
+    ..._destructiveActions,
+    ..._accountActions,
+    'create_folder',
+    'upload',
+    'restore',
+  };
+}
+
+enum _AuditCategory { failed, destructive, account, regular }
 
 /// Turns a server audit token (`file_delete`, `create_user`) into a readable
 /// row title instead of showing the raw event name.

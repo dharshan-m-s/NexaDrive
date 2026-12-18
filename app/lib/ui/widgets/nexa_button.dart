@@ -342,7 +342,9 @@ class NexaDashedBorderPainter extends CustomPainter {
   bool shouldRepaint(covariant NexaDashedBorderPainter oldDelegate) =>
       oldDelegate.color != color ||
       oldDelegate.radius != radius ||
-      oldDelegate.strokeWidth != strokeWidth;
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.dashLength != dashLength ||
+      oldDelegate.gapLength != gapLength;
 }
 
 /// Primary filled button — most prominent action (blue pill, 56 dp).

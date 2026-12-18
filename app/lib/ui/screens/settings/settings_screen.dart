@@ -476,6 +476,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               NexaSettingsRow(
                 icon: Icons.storage_rounded,
                 tone: NexaTone.primary,
+                emphasized: true,
                 title: 'Storage & cache',
                 description: 'Measured disk usage and cleanup',
                 onTap: () {
@@ -496,6 +497,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               NexaSettingsRow(
                 icon: Icons.security_rounded,
                 tone: NexaTone.secondary,
+                emphasized: true,
                 title: 'Security',
                 description: 'Sessions and sign-in devices',
                 onTap: () {
@@ -528,7 +530,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               NexaSettingsRow(
                 icon: Icons.sync_rounded,
-                tone: NexaTone.secondary,
+                tone: NexaTone.primary,
+                emphasized: true,
                 title: 'Sync center',
                 description: 'Keep a local folder in step with the cloud',
                 onTap: widget.onOpenSync,
@@ -550,6 +553,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               NexaSettingsRow(
                 icon: Icons.notifications_outlined,
                 tone: NexaTone.warm,
+                emphasized: true,
                 title: 'Notifications',
                 description: 'Backup and account alerts',
                 onTap: widget.onOpenNotifications,

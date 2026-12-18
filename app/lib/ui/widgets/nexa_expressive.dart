@@ -1328,6 +1328,7 @@ class NexaSettingsRow extends StatelessWidget {
     this.onSwitchChanged,
     this.onTap,
     this.selected = false,
+    this.emphasized = false,
     this.enabled = true,
     this.showChevron = true,
   });
@@ -1341,6 +1342,10 @@ class NexaSettingsRow extends StatelessWidget {
   final ValueChanged<bool>? onSwitchChanged;
   final VoidCallback? onTap;
   final bool selected;
+
+  /// Gives the badge the scalloped state shape without tinting the whole row.
+  /// Use it only for the few rows that carry a key category or state.
+  final bool emphasized;
   final bool enabled;
   final bool showChevron;
 
@@ -1364,7 +1369,7 @@ class NexaSettingsRow extends StatelessWidget {
         NexaExpressiveBadge(
           icon: icon,
           tone: selected ? tone : (enabled ? tone : NexaTone.neutral),
-          active: selected,
+          active: selected || emphasized,
           size: AppDimens.iconTile,
           iconSize: AppDimens.iconMedium,
         ),
@@ -1527,11 +1532,9 @@ class NexaGroupedSurface extends StatelessWidget {
             child: Text(
               header!.toUpperCase(),
               style: AppTextStyle.expressiveCaption.copyWith(
-                color: tone == null
-                    ? scheme.onSurfaceVariant
-                    : nexaToneColors(tone!, scheme)
-                        .content
-                        .withValues(alpha: 0.8),
+                // Section headings sit on the page canvas, not on the tonal
+                // surface, so they always take the neutral secondary ink.
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ),

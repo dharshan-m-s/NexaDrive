@@ -547,8 +547,15 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                   'files on later runs. Phone files are never deleted.',
             ),
           ],
-          const SizedBox(height: AppDimens.space24),
-          _SectionLabel(Platform.isAndroid ? 'Phone folders' : 'Synced folder'),
+          const SizedBox(height: AppDimens.space20),
+          _SectionLabel(
+            Platform.isAndroid ? 'Phone folders' : 'Synced folder',
+            icon: Icons.folder_outlined,
+            tone: NexaTone.primary,
+            active: Platform.isAndroid
+                ? _androidFolders.isNotEmpty
+                : _folderPath != null,
+          ),
           const SizedBox(height: AppDimens.space8),
           if (Platform.isAndroid)
             _AndroidFoldersCard(
@@ -562,7 +569,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
               onChoose: _chooseFolder,
               onClear: _clearFolder,
             ),
-          const SizedBox(height: AppDimens.space24),
+          const SizedBox(height: AppDimens.space16),
           SizedBox(
             height: AppDimens.touchTargetLarge,
             child: FilledButton.icon(
@@ -583,7 +590,16 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
             ),
           ),
           if (_lastResult != null) ...[
-            const SizedBox(height: AppDimens.space16),
+            const SizedBox(height: AppDimens.space24),
+            _SectionLabel(
+              'Sync activity',
+              icon: Icons.history_rounded,
+              tone: _lastResult!.error != null || _lastResult!.errors > 0
+                  ? NexaTone.warm
+                  : NexaTone.primary,
+              active: _lastResult!.error != null || _lastResult!.errors > 0,
+            ),
+            const SizedBox(height: AppDimens.space8),
             _LastRunCard(result: _lastResult!, onRetry: _runSync),
           ],
           if (Platform.isAndroid && _lastFolders.isNotEmpty) ...[
@@ -591,13 +607,11 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
             _FolderResultsCard(folders: _lastFolders),
           ],
           const SizedBox(height: AppDimens.space28),
-          const _SectionLabel('Linked devices'),
-          const SizedBox(height: AppDimens.space4),
-          Text(
-            'Devices that have synced with this account.',
-            style: AppTextStyle.bodySmall.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+          const _SectionLabel(
+            'Linked devices',
+            icon: Icons.devices_rounded,
+            tone: NexaTone.secondary,
+            description: 'Devices that have synced with this account.',
           ),
           const SizedBox(height: AppDimens.space12),
           if (_deviceLoadError != null)
@@ -619,16 +633,17 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
               onAction: _init,
             )
           else
-            for (final device in _devices)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppDimens.space8),
-                child: _DeviceRow(
-                  device: device,
-                  isThisDevice: device['id'] == _thisDeviceId,
-                  onRename: () => _renameDevice(device),
-                  onRevoke: () => _revokeDevice(device),
-                ),
-              ),
+            NexaGroupedSurface(
+              children: [
+                for (final device in _devices)
+                  _DeviceRow(
+                    device: device,
+                    isThisDevice: device['id'] == _thisDeviceId,
+                    onRename: () => _renameDevice(device),
+                    onRevoke: () => _revokeDevice(device),
+                  ),
+              ],
+            ),
         ],
       ),
     );
@@ -758,15 +773,55 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
 
 class _SectionLabel extends StatelessWidget {
   final String text;
-  const _SectionLabel(this.text);
+  final IconData? icon;
+  final NexaTone tone;
+  final bool active;
+  final String? description;
+
+  const _SectionLabel(
+    this.text, {
+    this.icon,
+    this.tone = NexaTone.secondary,
+    this.active = false,
+    this.description,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Text(
+    final scheme = Theme.of(context).colorScheme;
+    final title = Text(
       text,
-      style: AppTextStyle.groupTitle.copyWith(
-        color: Theme.of(context).colorScheme.onSurface,
-      ),
+      style: AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
+    );
+    if (icon == null) return title;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            NexaExpressiveBadge(
+              icon: icon,
+              tone: tone,
+              active: active,
+              size: 36,
+              iconSize: 20,
+              sides: 10,
+            ),
+            const SizedBox(width: AppDimens.space10),
+            Expanded(child: title),
+          ],
+        ),
+        if (description != null) ...[
+          const SizedBox(height: AppDimens.space4),
+          Text(
+            description!,
+            style: AppTextStyle.bodySmall.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -849,7 +904,7 @@ class _AndroidFoldersCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return NexaSurface(
-      level: NexaSurfaceLevel.surface,
+      level: NexaSurfaceLevel.grouped,
       padding: const EdgeInsets.all(AppDimens.space16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -865,7 +920,13 @@ class _AndroidFoldersCard extends StatelessWidget {
             for (final folder in folders) ...[
               Row(
                 children: [
-                  NexaFileGlyph.folder(size: AppDimens.iconLarge),
+                  const NexaExpressiveBadge(
+                    icon: Icons.folder_rounded,
+                    tone: NexaTone.primary,
+                    size: AppDimens.iconTile,
+                    iconSize: 22,
+                    sides: 10,
+                  ),
                   const SizedBox(width: AppDimens.space12),
                   Expanded(
                     child: Column(
@@ -931,19 +992,23 @@ class _FolderCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final hasFolder = folder != null;
     return NexaSurface(
-      level: NexaSurfaceLevel.surface,
+      level: NexaSurfaceLevel.grouped,
       padding: const EdgeInsets.all(AppDimens.space16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              NexaIconBadge(
+              NexaExpressiveBadge(
                 icon: hasFolder
                     ? Icons.folder_rounded
                     : Icons.folder_open_rounded,
                 tone: hasFolder ? NexaTone.primary : NexaTone.neutral,
                 active: hasFolder,
+                size: AppDimens.iconTileLarge,
+                iconSize: AppDimens.iconLarge,
+                sides: 10,
               ),
               const SizedBox(width: AppDimens.space12),
               Expanded(
@@ -967,7 +1032,7 @@ class _FolderCard extends StatelessWidget {
                           ? 'NexaDrive watches this folder for changes.'
                           : 'Pick a folder on this device to keep in step '
                               'with the cloud.',
-                      maxLines: 2,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.bodySmall.copyWith(
                         color: scheme.onSurfaceVariant,
@@ -978,14 +1043,13 @@ class _FolderCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppDimens.space12),
-          FilledButton.tonalIcon(
+          const SizedBox(height: AppDimens.space16),
+          NexaActionButton(
+            variant: NexaActionVariant.primary,
+            fullWidth: true,
             onPressed: onChoose,
-            icon: const Icon(
-              Icons.folder_open_rounded,
-              size: AppDimens.iconSmall,
-            ),
-            label: Text(hasFolder ? 'Change folder' : 'Choose folder'),
+            icon: Icons.folder_open_rounded,
+            label: hasFolder ? 'Change folder' : 'Choose folder',
           ),
           if (hasFolder) ...[
             const SizedBox(height: AppDimens.space4),
@@ -1012,64 +1076,97 @@ class _LastRunCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final brightness = Theme.of(context).brightness;
     final failed = result.error != null || result.errors > 0;
     final detail = _lastRunDetail(result);
-    return NexaSurface(
-      level: NexaSurfaceLevel.surface,
-      padding: const EdgeInsets.all(AppDimens.space16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (failed) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.error_outline_rounded,
-                    size: AppDimens.iconMedium,
-                    color: AppColors.warningFor(brightness)),
-                const SizedBox(width: AppDimens.space8),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Last run needs a retry',
-                        style: AppTextStyle.titleMedium
-                            .copyWith(color: scheme.onSurface),
-                      ),
-                      const SizedBox(height: AppDimens.space4),
-                      Text(
-                        detail,
-                        style: AppTextStyle.bodySmall.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+    return NexaGroupedSurface(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(AppDimens.space16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  NexaExpressiveBadge(
+                    icon: failed
+                        ? Icons.error_outline_rounded
+                        : Icons.history_rounded,
+                    tone: failed ? NexaTone.warm : NexaTone.primary,
+                    active: failed,
+                    size: AppDimens.iconTile,
+                    iconSize: 22,
+                    sides: 10,
                   ),
+                  const SizedBox(width: AppDimens.space12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          failed ? 'Last run needs a retry' : 'Last run',
+                          style: AppTextStyle.expressiveRow.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        if (failed) ...[
+                          const SizedBox(height: AppDimens.space2),
+                          Text(
+                            detail,
+                            style: AppTextStyle.bodySmall.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (failed) ...[
+                const SizedBox(height: AppDimens.space8),
+                NexaTextButton(
+                  onPressed: onRetry,
+                  icon: const Icon(
+                    Icons.refresh_rounded,
+                    size: AppDimens.iconSmall,
+                  ),
+                  child: const Text('Retry'),
                 ),
               ],
-            ),
-            NexaTextButton(
-              onPressed: onRetry,
-              icon:
-                  const Icon(Icons.refresh_rounded, size: AppDimens.iconSmall),
-              child: const Text('Retry'),
-            ),
-            const Divider(height: AppDimens.space20),
-          ],
-          Text(
-            'Last run',
-            style: AppTextStyle.titleMedium.copyWith(color: scheme.onSurface),
+            ],
           ),
-          const SizedBox(height: AppDimens.space8),
-          _Row(label: 'Uploaded', value: result.uploaded),
-          _Row(label: 'Downloaded', value: result.downloaded),
-          _Row(label: 'Deleted', value: result.deleted),
-          _Row(label: 'Conflicts', value: result.conflicts, warn: true),
-          _Row(label: 'Errors', value: result.errors, warn: true),
-        ],
-      ),
+        ),
+        _RunStatRow(
+          icon: Icons.upload_rounded,
+          label: 'Uploaded',
+          value: result.uploaded,
+        ),
+        _RunStatRow(
+          icon: Icons.download_rounded,
+          label: 'Downloaded',
+          value: result.downloaded,
+        ),
+        _RunStatRow(
+          icon: Icons.delete_outline_rounded,
+          label: 'Deleted',
+          value: result.deleted,
+        ),
+        _RunStatRow(
+          icon: Icons.call_split_rounded,
+          label: 'Conflicts',
+          value: result.conflicts,
+          warn: true,
+        ),
+        _RunStatRow(
+          icon: Icons.error_outline_rounded,
+          label: 'Errors',
+          value: result.errors,
+          warn: true,
+        ),
+      ],
     );
   }
 }
@@ -1119,42 +1216,65 @@ class _FolderResultsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final brightness = Theme.of(context).brightness;
-    return NexaSurface(
-      level: NexaSurfaceLevel.surface,
-      padding: const EdgeInsets.all(AppDimens.space16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Folder results',
-            style: AppTextStyle.titleMedium.copyWith(color: scheme.onSurface),
+    return NexaGroupedSurface(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(AppDimens.space16),
+          child: Row(
+            children: [
+              NexaExpressiveBadge(
+                icon: Icons.folder_copy_outlined,
+                tone: NexaTone.primary,
+                size: AppDimens.iconTile,
+                iconSize: 22,
+                sides: 10,
+              ),
+              const SizedBox(width: AppDimens.space12),
+              Expanded(
+                child: Text(
+                  'Folder results',
+                  style: AppTextStyle.expressiveRow.copyWith(
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: AppDimens.space8),
-          for (final folder in folders) ...[
-            Row(
+        ),
+        for (final folder in folders)
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimens.space16,
+              vertical: AppDimens.space12,
+            ),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  folder.complete
-                      ? Icons.check_circle_outline_rounded
+                NexaExpressiveBadge(
+                  icon: folder.complete
+                      ? Icons.check_rounded
                       : Icons.error_outline_rounded,
-                  size: AppDimens.iconMedium,
-                  color: folder.complete
-                      ? AppColors.successFor(brightness)
-                      : AppColors.warningFor(brightness),
+                  tone: folder.complete ? NexaTone.primary : NexaTone.warm,
+                  active: !folder.complete,
+                  size: AppDimens.iconTile,
+                  iconSize: 22,
+                  sides: 10,
                 ),
-                const SizedBox(width: AppDimens.space8),
+                const SizedBox(width: AppDimens.space12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         folder.name,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.titleSmall
-                            .copyWith(color: scheme.onSurface),
+                        style: AppTextStyle.expressiveRow.copyWith(
+                          color: scheme.onSurface,
+                        ),
                       ),
+                      const SizedBox(height: AppDimens.space2),
                       Text(
                         '${statusLabel(folder)} • '
                         '${folder.complete ? '${folder.validFiles} files: '
@@ -1187,11 +1307,8 @@ class _FolderResultsCard extends StatelessWidget {
                 ),
               ],
             ),
-            if (folder != folders.last)
-              const Divider(height: AppDimens.space20),
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 
@@ -1209,11 +1326,17 @@ class _FolderResultsCard extends StatelessWidget {
   }
 }
 
-class _Row extends StatelessWidget {
+class _RunStatRow extends StatelessWidget {
   final String label;
   final int value;
+  final IconData icon;
   final bool warn;
-  const _Row({required this.label, required this.value, this.warn = false});
+  const _RunStatRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.warn = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1221,36 +1344,38 @@ class _Row extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     final warning = warn && value > 0;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppDimens.space4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.space16,
+        vertical: AppDimens.space10,
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: AppTextStyle.bodyMedium.copyWith(
-              color: scheme.onSurfaceVariant,
+          NexaExpressiveBadge(
+            icon: icon,
+            tone: warning ? NexaTone.warm : NexaTone.neutral,
+            active: warning,
+            size: 32,
+            iconSize: 16,
+            sides: 10,
+          ),
+          const SizedBox(width: AppDimens.space12),
+          Expanded(
+            child: Text(
+              label,
+              style: AppTextStyle.bodyMedium.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (warning) ...[
-                Icon(
-                  Icons.warning_amber_rounded,
-                  size: AppDimens.iconSmall,
-                  color: AppColors.warningFor(brightness),
-                ),
-                const SizedBox(width: AppDimens.space4),
-              ],
-              Text(
-                '$value',
-                style: AppTextStyle.titleSmall.copyWith(
-                  color: warning
-                      ? AppColors.warningFor(brightness)
-                      : scheme.onSurface,
-                ),
-              ),
-            ],
+          Text(
+            '$value',
+            style: AppTextStyle.numeric.copyWith(
+              fontSize: 16,
+              height: 20 / 16,
+              fontWeight: FontWeight.w700,
+              color:
+                  warning ? AppColors.warningFor(brightness) : scheme.onSurface,
+            ),
           ),
         ],
       ),
@@ -1353,8 +1478,6 @@ class _ConflictCardState extends State<_ConflictCard> {
 
   Widget _content(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final brightness = Theme.of(context).brightness;
-    final warning = AppColors.warningFor(brightness);
 
     if (_loading) {
       return NexaSurface(
@@ -1440,37 +1563,49 @@ class _ConflictCardState extends State<_ConflictCard> {
       );
     }
 
-    return NexaSurface(
-      level: NexaSurfaceLevel.surface,
-      padding: const EdgeInsets.all(AppDimens.space16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return NexaGroupedSurface(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(AppDimens.space16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.folder_open_outlined,
-                  size: AppDimens.iconMedium, color: warning),
-              const SizedBox(width: AppDimens.space8),
-              Text(
-                'Needs your decision',
-                style:
-                    AppTextStyle.titleMedium.copyWith(color: scheme.onSurface),
+              const NexaExpressiveBadge(
+                icon: Icons.call_split_rounded,
+                tone: NexaTone.warm,
+                active: true,
+                size: AppDimens.iconTile,
+                iconSize: 22,
+                sides: 10,
+              ),
+              const SizedBox(width: AppDimens.space12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Needs your decision',
+                      style: AppTextStyle.title3.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: AppDimens.space2),
+                    Text(
+                      'Both versions changed. Keep the one you want.',
+                      style: AppTextStyle.bodySmall.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: AppDimens.space4),
-          Text(
-            'Both versions changed. Keep the one you want.',
-            style:
-                AppTextStyle.bodySmall.copyWith(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: AppDimens.space12),
-          for (final item in _items) ...[
-            _ConflictRow(item: item, onResolve: _resolve),
-            if (item != _items.last) const Divider(height: AppDimens.space20),
-          ],
-        ],
-      ),
+        ),
+        for (final item in _items)
+          _ConflictRow(item: item, onResolve: _resolve),
+      ],
     );
   }
 }
@@ -1496,74 +1631,94 @@ class _ConflictRow extends StatelessWidget {
     final copyName = _fileName(item['conflictPath'] ?? '');
     final copyLabel = copyName.isEmpty ? 'the cloud copy' : '“$copyName”';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          label: 'Conflict in $name. Both versions changed. '
-              'Keep the one you want.',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name,
-                style:
-                    AppTextStyle.titleSmall.copyWith(color: scheme.onSurface),
-              ),
-              const SizedBox(height: AppDimens.space2),
-              Text(
-                path.isEmpty ? 'Location unavailable' : path,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.bodySmall.copyWith(
-                  color: scheme.onSurfaceVariant,
+    return Padding(
+      padding: const EdgeInsets.all(AppDimens.space16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            label: 'Conflict in $name. Both versions changed. '
+                'Keep the one you want.',
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const NexaExpressiveBadge(
+                  icon: Icons.call_split_rounded,
+                  tone: NexaTone.warm,
+                  active: true,
+                  size: 36,
+                  iconSize: 18,
+                  sides: 10,
                 ),
+                const SizedBox(width: AppDimens.space12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: AppTextStyle.expressiveRow.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: AppDimens.space2),
+                      Text(
+                        path.isEmpty ? 'Location unavailable' : path,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.bodySmall.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppDimens.space8),
+          Text(
+            'Keep mine uploads your copy; keep cloud replaces it here; '
+            'keep both also keeps $copyLabel on this device.',
+            style:
+                AppTextStyle.bodySmall.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppDimens.space8),
+          Wrap(
+            spacing: AppDimens.space8,
+            runSpacing: AppDimens.space4,
+            children: [
+              FilledButton.tonal(
+                onPressed: path.isEmpty
+                    ? null
+                    : () => onResolve(
+                          path,
+                          (m, p) => m.resolveConflictKeepLocal(p),
+                        ),
+                child: const Text('Keep mine'),
+              ),
+              OutlinedButton(
+                onPressed: path.isEmpty
+                    ? null
+                    : () => onResolve(
+                          path,
+                          (m, p) => m.resolveConflictKeepRemote(p),
+                        ),
+                child: const Text('Keep cloud'),
+              ),
+              TextButton(
+                onPressed: path.isEmpty
+                    ? null
+                    : () => onResolve(
+                          path,
+                          (m, p) => m.resolveConflictKeepBoth(p),
+                        ),
+                child: const Text('Keep both'),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: AppDimens.space8),
-        Text(
-          'Keep mine uploads your copy; keep cloud replaces it here; '
-          'keep both also keeps $copyLabel on this device.',
-          style:
-              AppTextStyle.bodySmall.copyWith(color: scheme.onSurfaceVariant),
-        ),
-        const SizedBox(height: AppDimens.space8),
-        Wrap(
-          spacing: AppDimens.space8,
-          runSpacing: AppDimens.space4,
-          children: [
-            FilledButton.tonal(
-              onPressed: path.isEmpty
-                  ? null
-                  : () => onResolve(
-                        path,
-                        (m, p) => m.resolveConflictKeepLocal(p),
-                      ),
-              child: const Text('Keep mine'),
-            ),
-            OutlinedButton(
-              onPressed: path.isEmpty
-                  ? null
-                  : () => onResolve(
-                        path,
-                        (m, p) => m.resolveConflictKeepRemote(p),
-                      ),
-              child: const Text('Keep cloud'),
-            ),
-            TextButton(
-              onPressed: path.isEmpty
-                  ? null
-                  : () => onResolve(
-                        path,
-                        (m, p) => m.resolveConflictKeepBoth(p),
-                      ),
-              child: const Text('Keep both'),
-            ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1605,80 +1760,87 @@ class _DeviceRow extends StatelessWidget {
         DateTime.tryParse(device['last_seen_at']?.toString() ?? '');
     final name = device['name']?.toString() ?? 'Device';
 
-    return NexaSurface(
-      level: NexaSurfaceLevel.surface,
-      child: ListTile(
-        minTileHeight: AppDimens.listHeight,
-        leading: CircleAvatar(
-          backgroundColor: scheme.secondaryContainer,
-          foregroundColor: scheme.onSecondaryContainer,
-          child: Icon(icon, size: AppDimens.iconMedium),
-        ),
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    AppTextStyle.titleMedium.copyWith(color: scheme.onSurface),
-              ),
-            ),
-            if (isThisDevice) ...[
-              const SizedBox(width: AppDimens.space8),
-              Badge(
-                backgroundColor: scheme.primaryContainer,
-                label: Text(
-                  'This device',
-                  style: AppTextStyle.labelSmall.copyWith(
-                    color: scheme.onPrimaryContainer,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.space16,
+        AppDimens.space12,
+        AppDimens.space8,
+        AppDimens.space12,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          NexaExpressiveBadge(
+            icon: icon,
+            tone: isThisDevice ? NexaTone.primary : NexaTone.secondary,
+            active: isThisDevice,
+            size: AppDimens.iconTileLarge,
+            iconSize: AppDimens.iconMedium,
+            sides: 10,
+          ),
+          const SizedBox(width: AppDimens.space12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.expressiveRow.copyWith(
+                    color: scheme.onSurface,
                   ),
                 ),
-              ),
-            ],
-          ],
-        ),
-        subtitle: Semantics(
-          label: 'Platform: $platformLabel',
-          child: Text(
-            lastSeen == null
-                ? platformLabel
-                : '$platformLabel · last seen ${Format.relTime(lastSeen)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.bodySmall.copyWith(
-              color: scheme.onSurfaceVariant,
+                if (isThisDevice) ...[
+                  const SizedBox(height: AppDimens.space4),
+                  const NexaTonalPill('This device', tone: NexaTone.primary),
+                ],
+                const SizedBox(height: AppDimens.space4),
+                Semantics(
+                  label: 'Platform: $platformLabel',
+                  child: Text(
+                    lastSeen == null
+                        ? platformLabel
+                        : '$platformLabel · last seen ${Format.relTime(lastSeen)}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.bodySmall.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-        trailing: NexaActionMenuButton<String>(
-          tooltip: 'Device options',
-          sheetTitle: name,
-          sheetSubtitle: 'Device options',
-          icon: Icons.more_vert_rounded,
-          groups: const [
-            [
-              NexaMenuEntry(
-                value: 'rename',
-                icon: Icons.edit_outlined,
-                label: 'Rename',
-              ),
+          NexaActionMenuButton<String>(
+            tooltip: 'Device options',
+            sheetTitle: name,
+            sheetSubtitle: 'Device actions',
+            icon: Icons.more_vert_rounded,
+            groups: const [
+              [
+                NexaMenuEntry(
+                  value: 'rename',
+                  icon: Icons.edit_outlined,
+                  label: 'Rename',
+                ),
+              ],
+              [
+                NexaMenuEntry(
+                  value: 'unlink',
+                  icon: Icons.link_off_rounded,
+                  label: 'Unlink device',
+                  destructive: true,
+                ),
+              ],
             ],
-            [
-              NexaMenuEntry(
-                value: 'unlink',
-                icon: Icons.link_off_rounded,
-                label: 'Unlink device',
-                destructive: true,
-              ),
-            ],
-          ],
-          onSelected: (value) {
-            if (value == 'rename') onRename();
-            if (value == 'unlink') onRevoke();
-          },
-        ),
+            onSelected: (value) {
+              if (value == 'rename') onRename();
+              if (value == 'unlink') onRevoke();
+            },
+          ),
+        ],
       ),
     );
   }
@@ -1699,18 +1861,12 @@ class _Notice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: AppDimens.iconTile,
-            height: AppDimens.iconTile,
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-            ),
-            child: Icon(
-              icon,
-              size: AppDimens.iconSmall,
-              color: scheme.onSecondaryContainer,
-            ),
+          NexaExpressiveBadge(
+            icon: icon,
+            tone: NexaTone.secondary,
+            size: AppDimens.iconTile,
+            iconSize: 20,
+            sides: 10,
           ),
           const SizedBox(width: AppDimens.space12),
           Expanded(
@@ -1767,18 +1923,12 @@ class _ActionNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: AppDimens.iconTile,
-            height: AppDimens.iconTile,
-            decoration: BoxDecoration(
-              color: scheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-            ),
-            child: Icon(
-              icon,
-              size: AppDimens.iconSmall,
-              color: scheme.onSecondaryContainer,
-            ),
+          NexaExpressiveBadge(
+            icon: icon,
+            tone: NexaTone.secondary,
+            size: AppDimens.iconTile,
+            iconSize: 20,
+            sides: 10,
           ),
           const SizedBox(width: AppDimens.space12),
           Expanded(

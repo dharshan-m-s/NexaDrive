@@ -44,6 +44,7 @@ import 'package:nexadrive/ui/screens/trash/trash_screen.dart';
 import 'package:nexadrive/update/app_platform.dart';
 import 'package:nexadrive/update/update_controller.dart';
 import 'package:nexadrive/update/update_downloader.dart';
+import 'package:nexadrive/update/update_manifest.dart';
 import 'package:nexadrive/update/update_source.dart';
 import 'package:nexadrive/ui/widgets/nexa_list_tile.dart';
 import 'package:nexadrive/ui/widgets/nexa_sheet.dart';
@@ -717,7 +718,22 @@ void main() {
   testWidgets('render transfers, sync and settings', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await capture(tester, const TransfersScreen(), 'transfers');
+    await capture(
+      tester,
+      const TransfersScreen(),
+      'transfers-dark',
+      dark: true,
+    );
     await capture(tester, SyncCenterScreen(api: api()), 'sync-center');
+    await capture(
+      tester,
+      SyncCenterScreen(api: api()),
+      'sync-center-lower',
+      interact: (tester) async {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -420));
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
     await capture(
       tester,
       SyncCenterScreen(api: api()),
@@ -737,6 +753,18 @@ void main() {
     );
     await capture(tester, settings, 'settings');
     await capture(tester, settings, 'settings-dark', dark: true);
+    await capture(
+      tester,
+      settings,
+      'settings-lower',
+      interact: (tester) async {
+        await tester.drag(
+          find.byType(SingleChildScrollView).first,
+          const Offset(0, -520),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
     await capture(
       tester,
       settings,
@@ -766,6 +794,18 @@ void main() {
     );
     await capture(tester, UsersScreen(api: api()), 'admin-users');
     await capture(tester, AuditLogScreen(api: api()), 'audit-log');
+    await capture(
+      tester,
+      AuditLogScreen(api: api()),
+      'audit-log-dark',
+      dark: true,
+    );
+    await capture(
+      tester,
+      AuditLogScreen(api: api()),
+      'audit-log-320',
+      size: const Size(320, 720),
+    );
     await capture(tester, LoginScreen(session: session()), 'login');
     await capture(
       tester,
@@ -960,6 +1000,57 @@ void main() {
       tester,
       UpdateCenterScreen(controller: controller),
       'update-center',
+    );
+    controller.status = UpdateStatus.updateAvailable;
+    controller.manifest = UpdateManifest.fromJson(const {
+      'version': '1.4.0',
+      'tag': 'v1.4.0',
+      'releaseDate': '2026-12-10T12:00:00Z',
+      'prerelease': false,
+      'minimumSupportedVersion': '1.0.0',
+      'releaseNotes': {
+        'New features': ['Faster background sync'],
+        'Fixes': ['Uploads retry automatically when the network drops'],
+      },
+      'artifacts': {
+        'linux': {
+          'x64': {
+            'appimage': {
+              'url': 'https://example.com/releases/nexadrive_1.4.0.appimage',
+              'sha256':
+                  'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+              'size': 52428800,
+            },
+          },
+        },
+      },
+    });
+    controller.selectedArtifact =
+        controller.manifest?.artifacts['linux']?['x64']?['appimage'];
+    controller.preferences.lastCheckAt = DateTime.utc(2026, 12, 15, 10);
+    await capture(
+      tester,
+      UpdateCenterScreen(controller: controller),
+      'update-center-available',
+    );
+    await capture(
+      tester,
+      UpdateCenterScreen(controller: controller),
+      'update-center-available-dark',
+      dark: true,
+    );
+    controller.status = UpdateStatus.offline;
+    await capture(
+      tester,
+      UpdateCenterScreen(controller: controller),
+      'update-center-offline',
+    );
+    final narrowController = await updateController();
+    await capture(
+      tester,
+      UpdateCenterScreen(controller: narrowController),
+      'update-center-320',
+      size: const Size(320, 720),
     );
     await capture(
       tester,

@@ -11,6 +11,7 @@ import '../../core/utils/file_kind.dart';
 import '../../core/utils/format.dart';
 import 'nexa_expressive.dart';
 import 'nexa_file_glyph.dart';
+import 'nexa_organic_shape.dart';
 import 'nexa_thumb_type_badge.dart';
 
 /// Continuous file row and media-library grid item.
@@ -110,7 +111,7 @@ class NexaFileTile extends StatelessWidget {
                     children: [
                       Text(
                         entry.name,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.expressiveRow.copyWith(
                           color: selected
@@ -189,6 +190,10 @@ class _FileLeading extends StatelessWidget {
 
   const _FileLeading({required this.entry, this.thumbnail});
 
+  /// Every list row shares one leading box, so folder, preview and document
+  /// rows line up at the same height and text baseline.
+  static const double _leadingSize = AppDimens.touchTarget;
+
   @override
   Widget build(BuildContext context) {
     Widget artwork;
@@ -197,14 +202,13 @@ class _FileLeading extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
         child: Image.memory(
           thumbnail!,
-          width: AppDimens.iconTile,
-          height: AppDimens.iconTile,
+          width: _leadingSize,
+          height: _leadingSize,
           fit: BoxFit.cover,
           filterQuality: FilterQuality.medium,
           gaplessPlayback: true,
           cacheWidth:
-              (AppDimens.iconTile * MediaQuery.devicePixelRatioOf(context))
-                  .round(),
+              (_leadingSize * MediaQuery.devicePixelRatioOf(context)).round(),
           errorBuilder: (_, __, ___) => _badge(context),
         ),
       );
@@ -221,8 +225,8 @@ class _FileLeading extends StatelessWidget {
     );
     if (thumbnail != null) {
       return SizedBox(
-        width: AppDimens.iconTile,
-        height: AppDimens.iconTile,
+        width: _leadingSize,
+        height: _leadingSize,
         child: Stack(
           children: [
             Positioned.fill(child: content),
@@ -241,27 +245,29 @@ class _FileLeading extends StatelessWidget {
   Widget _badge(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
+    final folderTint =
+        dark ? AppColors.folderOchreDark : AppColors.folderOchreLight;
     return SizedBox(
-      width: AppDimens.iconTile,
-      height: AppDimens.iconTile,
+      width: _leadingSize,
+      height: _leadingSize,
       child: entry.isFolder
-          ? DecoratedBox(
-              decoration: BoxDecoration(
-                color: (dark
-                        ? AppColors.folderOchreDark
-                        : AppColors.folderOchreLight)
-                    .withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
-              ),
-              child: const Center(
-                child: NexaFileGlyph.folder(size: 34),
+          ? NexaOrganicShape(
+              // Folders are the one list identity that gets an organic field;
+              // documents stay quiet so rows stay calm.
+              kind: NexaOrganicKind.softScallop,
+              color: folderTint.withValues(alpha: dark ? 0.20 : 0.16),
+              size: _leadingSize,
+              sides: 10,
+              child: NexaFileGlyph.folder(
+                size: 28,
+                color: folderTint,
               ),
             )
           : Center(
               child: NexaFileGlyph(
                 name: entry.name,
                 type: entry.type,
-                size: 38,
+                size: 40,
               ),
             ),
     );
