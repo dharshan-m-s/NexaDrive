@@ -58,6 +58,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   String? _seekFeedback;
   bool _seekFeedbackLeft = false;
 
+  /// Monotonic guard for initialisation and retry. A stale attempt (a retry
+  /// started, or the screen disposed) must never attach a listener, show
+  /// controls, or replace a newer controller.
+  int _initGeneration = 0;
+
   static const _speeds = <double>[0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
   @override
@@ -68,39 +73,75 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
 
   @override
   void dispose() {
+    // Invalidate any in-flight initialisation before releasing the controller
+    // so a late completion cannot attach a listener after teardown.
+    _initGeneration++;
     _hideTimer?.cancel();
     _feedbackTimer?.cancel();
     _focusNode.dispose();
-    _controller?.removeListener(_onListen);
-    _controller?.dispose();
+    final controller = _controller;
+    _controller = null;
+    unawaited(_disposeController(controller));
     _restoreSystemChrome();
     super.dispose();
   }
 
+  /// Removes the listener and releases a controller without letting a platform
+  /// teardown error escape (some platforms throw from a failed init's dispose).
+  Future<void> _disposeController(VideoPlayerController? controller) async {
+    if (controller == null) return;
+    controller.removeListener(_onListen);
+    try {
+      await controller.dispose();
+    } catch (_) {
+      // Already released or unsupported platform backend.
+    }
+  }
+
   Future<void> _init() async {
+    final generation = ++_initGeneration;
+
+    // Retrying must release the previous controller (including one whose
+    // initialisation failed) before a new attempt starts.
+    final previous = _controller;
+    _controller = null;
+    // Release without awaiting: a controller whose init failed can hang on
+    // dispose, and a retry must never wait for the old platform handle.
+    unawaited(_disposeController(previous));
+    if (!mounted || generation != _initGeneration) return;
     setState(() {
       _initializing = true;
       _error = null;
     });
+
+    VideoPlayerController? controller;
     try {
-      final controller = VideoPlayerController.networkUrl(
+      controller = VideoPlayerController.networkUrl(
         widget.api.fileDownloadUri(widget.file.path),
         httpHeaders: widget.api.authHeaders,
       );
-      _controller = controller;
       await controller.initialize();
+      if (!mounted || generation != _initGeneration) {
+        unawaited(_disposeController(controller));
+        return;
+      }
       await controller.setVolume(_volume);
       await controller.setPlaybackSpeed(_speed);
       await controller.play();
-      if (!mounted) {
-        await controller.dispose();
+      if (!mounted || generation != _initGeneration) {
+        unawaited(_disposeController(controller));
         return;
       }
+      _controller = controller;
       controller.addListener(_onListen);
       setState(() => _initializing = false);
       _scheduleHide();
     } catch (e) {
-      if (!mounted) return;
+      // A failed controller is never left behind for a later retry to leak.
+      // Disposal is not awaited because a failed platform handle can stall
+      // teardown; the error state must appear immediately.
+      unawaited(_disposeController(controller));
+      if (!mounted || generation != _initGeneration) return;
       setState(() {
         _error = _friendly(e);
         _initializing = false;

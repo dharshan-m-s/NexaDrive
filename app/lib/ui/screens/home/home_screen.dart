@@ -346,7 +346,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 NexaStagger(
                   children: [...overview, ...actions],
                 ),
-                const SizedBox(height: AppDimens.space24),
+                const SizedBox(height: AppDimens.space16),
                 ...activity,
                 ...withLeadingGap,
                 const SizedBox(height: AppDimens.space32),
@@ -366,7 +366,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     NexaStagger(children: [...overview, ...actions]),
-                    const SizedBox(height: AppDimens.space24),
+                    const SizedBox(height: AppDimens.space16),
                     ...activity,
                   ],
                 ),
@@ -491,50 +491,56 @@ class _QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final upload = _ActionTile(
+    final upload = NexaFeatureCard(
+      variant: NexaFeatureCardVariant.panel,
+      contrasting: true,
+      tone: NexaTone.tertiary,
       icon: Icons.cloud_upload_rounded,
       title: 'Upload files',
-      subtitle: 'From this device',
-      tone: NexaTone.primary,
-      featured: true,
+      description: 'Send photos, documents and more from this device.',
+      status: 'Upload',
       onTap: () => _request(FilesIntent.upload),
     );
-    final newFolder = _ActionTile(
+    final newFolder = NexaFeatureCard(
+      variant: NexaFeatureCardVariant.compact,
+      tone: NexaTone.primary,
       icon: Icons.create_new_folder_rounded,
       title: 'New folder',
-      subtitle: 'Organise your cloud',
-      tone: NexaTone.tertiary,
+      description: 'Organise your cloud',
       onTap: () => _request(FilesIntent.newFolder),
     );
-    final uploadFolder = _ActionTile(
+    final uploadFolder = NexaFeatureCard(
+      variant: NexaFeatureCardVariant.compact,
+      tone: NexaTone.warm,
       icon: Icons.drive_folder_upload_rounded,
       title: 'Upload folder',
-      subtitle: 'Keep its structure',
-      tone: NexaTone.secondary,
+      description: 'Keep its structure',
       onTap: () => _request(FilesIntent.uploadFolder),
     );
-    final photos = _ActionTile(
+    final photos = NexaFeatureCard(
+      variant: NexaFeatureCardVariant.horizontal,
+      contrasting: true,
+      tone: NexaTone.secondary,
       icon: Icons.photo_library_rounded,
       title: 'Photo library',
-      subtitle: 'Browse memories',
-      tone: NexaTone.secondary,
+      description: 'Browse memories',
       onTap: () => onNavigate(3),
     );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final scaled = MediaQuery.textScalerOf(context).scale(1);
-        final stacked = constraints.maxWidth < 244 || scaled > 1.4;
-        if (stacked) {
+        final narrow = constraints.maxWidth < 300 || scaled > 1.4;
+        if (narrow) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               upload,
-              const SizedBox(height: AppDimens.space8),
+              const SizedBox(height: AppDimens.space12),
               newFolder,
-              const SizedBox(height: AppDimens.space8),
+              const SizedBox(height: AppDimens.space12),
               uploadFolder,
-              const SizedBox(height: AppDimens.space8),
+              const SizedBox(height: AppDimens.space12),
               photos,
             ],
           );
@@ -542,127 +548,23 @@ class _QuickActions extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            upload,
+            const SizedBox(height: AppDimens.space12),
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(flex: 5, child: upload),
-                  const SizedBox(width: AppDimens.space8),
-                  Expanded(flex: 4, child: newFolder),
+                  Expanded(flex: 5, child: newFolder),
+                  const SizedBox(width: AppDimens.space12),
+                  Expanded(flex: 4, child: uploadFolder),
                 ],
               ),
             ),
-            const SizedBox(height: AppDimens.space8),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: uploadFolder),
-                  const SizedBox(width: AppDimens.space8),
-                  Expanded(child: photos),
-                ],
-              ),
-            ),
+            const SizedBox(height: AppDimens.space12),
+            photos,
           ],
         );
       },
-    );
-  }
-}
-
-/// A tonal action tile: a scalloped icon badge, a title and a short cue.
-class _ActionTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final NexaTone tone;
-  final bool featured;
-  final VoidCallback onTap;
-
-  const _ActionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.tone,
-    required this.onTap,
-    this.featured = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = scheme.brightness == Brightness.dark;
-    final colors = nexaToneColors(tone, scheme);
-    final radius = BorderRadius.circular(AppShape.group);
-    // One hue family per card: the featured action carries its full container,
-    // while quiet actions on a dark canvas sit on the pane tone with a tonal
-    // badge. Light keeps the soft pastel containers. This prevents a wall of
-    // saturated blocks in dark mode.
-    final quietDark = dark && !featured;
-    final fill = quietDark ? scheme.surfaceContainerHigh : colors.container;
-    final content = quietDark
-        ? scheme.onSurface
-        : featured
-            ? scheme.onPrimaryContainer
-            : colors.content;
-    final badgeColor = featured
-        ? colors.content
-        : quietDark
-            ? colors.container
-            : scheme.surface;
-    final badgeIcon = featured
-        ? colors.container
-        : quietDark
-            ? colors.content
-            : colors.content;
-    return Semantics(
-      button: true,
-      label: '$title. $subtitle',
-      child: Material(
-        color: fill,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(AppDimens.space12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                NexaStateShape(
-                  active: featured,
-                  color: badgeColor,
-                  size: AppDimens.iconTile,
-                  child: Icon(
-                    icon,
-                    size: AppDimens.iconMedium,
-                    color: badgeIcon,
-                  ),
-                ),
-                const SizedBox(height: AppDimens.space12),
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.expressiveRow.copyWith(color: content),
-                ),
-                const SizedBox(height: AppDimens.space2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.caption1.copyWith(
-                    color: content.withValues(alpha: 0.74),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

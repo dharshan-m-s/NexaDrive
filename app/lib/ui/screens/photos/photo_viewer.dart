@@ -1780,16 +1780,13 @@ class _ChromeIconState extends State<_ChromeIcon> {
               color: _hovering
                   ? scheme.surfaceContainerHighest
                   : scheme.surfaceContainerHigh.withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(AppShape.control),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.10),
-              ),
+              shape: BoxShape.circle,
             ),
             child: Material(
               color: Colors.transparent,
               child: InkWell(
                 onTap: widget.onTap,
-                borderRadius: BorderRadius.circular(AppShape.control),
+                customBorder: const CircleBorder(),
                 hoverColor: Colors.white.withValues(alpha: 0.08),
                 child: Icon(
                   widget.icon,

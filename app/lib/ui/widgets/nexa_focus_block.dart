@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
-import 'nexa_surface.dart';
+import 'nexa_organic_shape.dart';
 
-/// Material 3 quick-action block on a tonal grouped surface.
+/// Material 3 quick-action block.
+///
+/// Evolved from a generic rectangular icon well into an expressive feature
+/// block: a scalloped organic icon badge, a clear title and supporting line,
+/// on a neutral grouped surface.
 class NexaFocusBlock extends StatelessWidget {
   final IconData icon;
   final Color? tint;
@@ -29,78 +34,99 @@ class NexaFocusBlock extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final accent = tint ?? scheme.primary;
     final horizontal = layout == NexaFocusBlockLayout.horizontal;
+    final badgeSize = horizontal ? 48.0 : 56.0;
 
-    final content = Column(
+    final badge = NexaOrganicShape(
+      kind: NexaOrganicKind.softScallop,
+      color: accent.withValues(
+        alpha: scheme.brightness == Brightness.dark ? 0.22 : 0.14,
+      ),
+      size: badgeSize,
+      sides: 10,
+      child: Icon(
+        icon,
+        size: horizontal ? AppDimens.iconMedium : 26,
+        color: accent,
+      ),
+    );
+
+    final text = Column(
       crossAxisAlignment:
           horizontal ? CrossAxisAlignment.start : CrossAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width:
-              horizontal ? AppDimens.iconTileLarge : AppDimens.touchTargetLarge,
-          height:
-              horizontal ? AppDimens.iconTileLarge : AppDimens.touchTargetLarge,
-          decoration: BoxDecoration(
-            color: scheme.primaryContainer,
-            borderRadius: BorderRadius.circular(AppDimens.radiusMedium),
-          ),
-          child: Icon(
-            icon,
-            size: horizontal ? AppDimens.iconSmall : AppDimens.iconMedium,
-            color: accent,
-          ),
-        ),
-        const SizedBox(height: AppDimens.space12),
         Text(
           title,
           textAlign: horizontal ? TextAlign.start : TextAlign.center,
-          style: AppTextStyle.titleMedium.copyWith(color: scheme.onSurface),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyle.expressiveRow.copyWith(color: scheme.onSurface),
         ),
         if (subtitle != null) ...[
-          const SizedBox(height: AppDimens.space4),
+          const SizedBox(height: 2),
           Text(
             subtitle!,
             textAlign: horizontal ? TextAlign.start : TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: AppTextStyle.bodySmall.copyWith(
               color: scheme.onSurfaceVariant,
             ),
           ),
         ],
-        if (showChevron && horizontal) ...[
-          const SizedBox(height: AppDimens.space8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: [
-              Text(
-                'Open',
-                style: AppTextStyle.labelMedium.copyWith(color: scheme.primary),
-              ),
-              const SizedBox(width: AppDimens.space4),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: AppDimens.iconSmall,
-                color: scheme.primary,
-              ),
-            ],
-          ),
-        ],
       ],
     );
 
-    return NexaSurface(
-      level: NexaSurfaceLevel.grouped,
-      radius: AppDimens.radiusMedium,
-      padding: const EdgeInsets.all(AppDimens.space16),
-      onTap: onTap,
-      child: horizontal
-          ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                content,
-                if (showChevron) const Spacer(),
-              ],
-            )
-          : content,
+    final content = horizontal
+        ? Row(
+            children: [
+              badge,
+              const SizedBox(width: AppDimens.space12),
+              Expanded(child: text),
+              if (showChevron && onTap != null)
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: AppDimens.iconMedium,
+                  color: scheme.onSurfaceVariant,
+                ),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  badge,
+                  const Spacer(),
+                  if (showChevron && onTap != null)
+                    Icon(
+                      Icons.arrow_outward_rounded,
+                      size: AppDimens.iconSmall,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppDimens.space12),
+              text,
+            ],
+          );
+
+    return Material(
+      color: scheme.surfaceContainer,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppShape.group),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppDimens.space16),
+          child: content,
+        ),
+      ),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/design/app_dimensions.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/utils/format.dart';
 import '../../../services/upload_item.dart';
@@ -335,10 +336,50 @@ class _TransfersScreenState extends State<TransfersScreen> {
 
   Widget _buildBody(List<UploadItem> items) {
     if (items.isEmpty) {
-      return const NexaEmptyState(
-        icon: Icons.cloud_upload_outlined,
-        title: 'No transfers',
-        hint: 'Uploads you start while offline will be queued here.',
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppDimens.pageMargin,
+          AppDimens.space8,
+          AppDimens.pageMargin,
+          AppDimens.space24,
+        ),
+        children: [
+          NexaStatusHero(
+            icon: Icons.cloud_upload_outlined,
+            tone: NexaTone.tertiary,
+            contrasting: true,
+            statusLabel: 'Queue empty',
+            title: 'Nothing to transfer',
+            description:
+                'Uploads you start while offline are saved safely on this '
+                'device and resume when a connection is available.',
+            facts: const [
+              NexaStatusFact(
+                icon: Icons.offline_pin_outlined,
+                label: 'Offline queue',
+                value: 'Saved here',
+              ),
+              NexaStatusFact(
+                icon: Icons.autorenew_rounded,
+                label: 'Auto resume',
+                value: 'When online',
+              ),
+              NexaStatusFact(
+                icon: Icons.cleaning_services_outlined,
+                label: 'Cleanup',
+                value: 'After upload',
+              ),
+            ],
+            primaryAction: NexaActionButton(
+              variant: NexaActionVariant.primary,
+              fullWidth: true,
+              icon: Icons.folder_open_rounded,
+              label: 'Browse files',
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+          ),
+        ],
       );
     }
     final active = items
@@ -355,19 +396,16 @@ class _TransfersScreenState extends State<TransfersScreen> {
         .toList();
 
     // One grouped surface with rounded joints, not a divided table.
-    Widget group(List<UploadItem> entries) => NexaCardGroup(
+    Widget group(List<UploadItem> entries) => NexaGroupedSurface(
           children: [
             for (final entry in entries)
-              Material(
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
-                child: _TransferRow(
-                  item: entry,
-                  selecting: _selecting,
-                  selected: _selected.contains(entry.id),
-                  onSelect: _toggleSelected,
-                  onToggle: _toggle,
-                  onRemove: _remove,
-                ),
+              _TransferRow(
+                item: entry,
+                selecting: _selecting,
+                selected: _selected.contains(entry.id),
+                onSelect: _toggleSelected,
+                onToggle: _toggle,
+                onRemove: _remove,
               ),
           ],
         );
@@ -532,7 +570,7 @@ class _TransferRow extends StatelessWidget {
                         ),
                       ),
                     )
-                  : NexaIconBadge(
+                  : NexaExpressiveBadge(
                       // Shape is state: a queued transfer is a plain circle, a
                       // paused or finished one is active.
                       icon: completed
@@ -546,8 +584,10 @@ class _TransferRow extends StatelessWidget {
                           ? NexaTone.error
                           : completed
                               ? NexaTone.primary
-                              : NexaTone.secondary,
-                      active: completed || failed,
+                              : NexaTone.tertiary,
+                      active: completed || failed || uploading,
+                      size: AppDimens.iconTile,
+                      iconSize: AppDimens.iconMedium,
                     ),
           title: Text(
             item.name,
@@ -575,14 +615,43 @@ class _TransferRow extends StatelessWidget {
               right: AppDimens.pageMargin,
               bottom: AppDimens.space12,
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-              child: LinearProgressIndicator(
-                value: item.progress,
-                minHeight: AppDimens.space4,
-                backgroundColor: scheme.primaryContainer,
-                color: scheme.primary,
-              ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppShape.pill),
+                    child: SizedBox(
+                      height: 10,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ColoredBox(color: scheme.surfaceContainerHighest),
+                          FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: item.progress.clamp(0.0, 1.0),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: paused
+                                    ? scheme.onSurfaceVariant
+                                    : scheme.primary,
+                                borderRadius:
+                                    BorderRadius.circular(AppShape.pill),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppDimens.space8),
+                Text(
+                  '${(item.progress.clamp(0.0, 1.0) * 100).round()}%',
+                  style: AppTextStyle.chipLabel.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
       ],

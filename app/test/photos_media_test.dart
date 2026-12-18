@@ -8,7 +8,6 @@ import 'package:nexadrive/services/session.dart';
 import 'package:nexadrive/ui/screens/media/video_player_screen.dart';
 import 'package:nexadrive/ui/screens/photos/photo_viewer.dart';
 import 'package:nexadrive/ui/screens/photos/photos_screen.dart';
-import 'package:nexadrive/ui/screens/viewers/pdf_viewer_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,13 +39,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('the gallery includes videos and PDFs from the file tree',
+  testWidgets('the gallery includes videos and leaves PDFs in Files',
       (tester) async {
     await pumpPhotos(tester);
 
     expect(find.text('No media yet'), findsNothing);
-    expect(find.text('VIDEO'), findsOneWidget);
-    expect(find.text('PDF'), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    expect(find.text('VIDEO'), findsNothing);
+    expect(find.text('PDF'), findsNothing);
     expect(find.byTooltip('Gallery options'), findsOneWidget);
     expect(find.byTooltip('Change grid density'), findsNothing);
     // Grid cells are cover-cropped, so they must not be Hero sources: a flight
@@ -60,44 +60,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('videos and PDFs use the existing viewers', (tester) async {
+  testWidgets('videos use the existing viewer', (tester) async {
     await pumpPhotos(tester);
 
-    await tester.tap(find.text('VIDEO'));
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
     await tester.pumpAndSettle();
     expect(find.byType(VideoPlayerScreen), findsOneWidget);
-    expect(find.byType(PhotoViewer), findsNothing);
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('PDF'));
-    await tester.pumpAndSettle();
-    expect(find.byType(PdfViewerScreen), findsOneWidget);
     expect(find.byType(PhotoViewer), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('select all asks for confirmation before deleting',
+  testWidgets('deleting the selected gallery item asks for confirmation',
       (tester) async {
     await pumpPhotos(tester);
 
-    await tester.longPress(find.text('VIDEO'));
+    await tester.longPress(find.byIcon(Icons.play_arrow_rounded));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Select all'));
-    await tester.pumpAndSettle();
-    expect(find.text('2 items'), findsWidgets);
+    expect(find.text('1 item'), findsWidgets);
 
     await tester.tap(find.byTooltip('Move selected items to Trash'));
     await tester.pumpAndSettle();
     expect(find.text('Move to Trash'), findsOneWidget);
-    expect(find.text('Move 2 items to trash?'), findsOneWidget);
+    expect(find.text('Move 1 item to trash?'), findsOneWidget);
 
     // Cancelling keeps every file and performs no destructive request.
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(api.deletedPaths, isNull);
-    expect(find.text('VIDEO'), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
 
     await tester.tap(find.byTooltip('Move selected items to Trash'));
     await tester.pumpAndSettle();
@@ -105,8 +95,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.deletedPaths, isNotNull);
-    expect(api.deletedPaths,
-        containsAll(<String>['Videos/Drive.mp4', 'Docs/Guide.pdf']));
+    expect(api.deletedPaths, containsAll(<String>['Videos/Drive.mp4']));
+    expect(api.deletedPaths, isNot(contains('Docs/Guide.pdf')));
     expect(tester.takeException(), isNull);
   });
 }

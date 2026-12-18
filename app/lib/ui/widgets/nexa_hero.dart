@@ -5,16 +5,14 @@ import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
-import 'nexa_expressive.dart';
+import 'nexa_organic_shape.dart';
 
-/// The dashboard hero: one confident, full-colour surface that states how much
-/// space the account uses, how full it is and where to look next.
+/// The dashboard storage hero: one confident neutral surface that states how
+/// much space the account uses, how full it is and where to look next.
 ///
-/// Solar Grove composition: a deep grove gradient in both appearances — lime
-/// light in dark mode, dark moss in light mode — with a large condensed
-/// metric, a radial storage arc and a chunky linear capacity bar. All content
-/// resolves from explicit on-hero tokens so contrast holds in both themes and
-/// in high-contrast mode.
+/// The hero is a charcoal tonal panel (a warm neutral panel in light mode),
+/// not a full-colour gradient. Lime is reserved for the usage ring and the
+/// active status, so the metric and the dial carry the composition.
 class NexaHero extends StatelessWidget {
   final String label;
   final String value;
@@ -44,37 +42,24 @@ class NexaHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = scheme.brightness == Brightness.dark;
     final used = fraction.clamp(0.0, 1.0).toDouble();
+    final percent = (used * 100).round();
 
-    // Light mode is deep grove ink with lime type; dark mode is a luminous
-    // chartreuse field with grove ink type. Both are full-colour statements,
-    // never a tinted neutral card.
-    final background = dark ? scheme.primary : AppColors.heroLightSurface;
-    final onHero = dark ? scheme.onPrimary : AppColors.heroOnLight;
-    final accent = dark ? AppColors.heroDarkAccent : scheme.primary;
-    final muted = onHero.withValues(alpha: 0.78);
+    final background = dark ? const Color(0xFF2E2E33) : const Color(0xFFF0EBE4);
+    final onHero = dark ? AppColors.inkDark : AppColors.inkLight;
     final quiet = onHero.withValues(alpha: 0.68);
-    final gradient = dark
-        ? LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              scheme.primary,
-              Color.lerp(scheme.primary, AppColors.heroDarkMid, 0.55)!,
-              Color.lerp(scheme.primary, AppColors.heroDarkEnd, 0.7)!,
-            ],
-            stops: const [0.0, 0.55, 1.0],
-          )
-        : const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppColors.heroLightStart,
-              AppColors.heroLightSurface,
-              AppColors.heroLightEnd,
-            ],
-          );
+    final accent = AppColors.primaryFor(scheme.brightness);
+    final gradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Color.lerp(background, onHero, dark ? 0.06 : 0.02)!,
+        background,
+        Color.lerp(background, Colors.black, dark ? 0.16 : 0.05)!,
+      ],
+      stops: const [0.0, 0.55, 1.0],
+    );
 
     return Semantics(
       button: onTap != null,
@@ -90,31 +75,34 @@ class NexaHero extends StatelessWidget {
         ),
         child: InkWell(
           onTap: onTap,
-          splashColor: accent.withValues(alpha: 0.16),
-          highlightColor: accent.withValues(alpha: 0.08),
+          splashColor: accent.withValues(alpha: 0.14),
+          highlightColor: accent.withValues(alpha: 0.06),
           child: Ink(
             decoration: BoxDecoration(gradient: gradient),
             child: Stack(
               children: [
-                // A large scalloped bloom clipped by the top-right corner. It
-                // echoes the brand badge and empty states without competing
-                // with the metric.
                 Positioned(
                   right: -74,
-                  top: -92,
-                  child: ExcludeSemantics(
-                    child: IgnorePointer(
-                      child: Opacity(
-                        opacity: 0.12,
-                        child: NexaStateShape(
-                          active: true,
-                          color: accent,
-                          size: 260,
-                          sides: 12,
-                          child: const SizedBox.shrink(),
-                        ),
-                      ),
-                    ),
+                  top: -84,
+                  child: NexaDecorativeShape(
+                    kind: dark
+                        ? NexaOrganicKind.deepFlower
+                        : NexaOrganicKind.softScallop,
+                    color: accent,
+                    size: 250,
+                    opacity: dark ? 0.16 : 0.20,
+                    sides: 11,
+                  ),
+                ),
+                Positioned(
+                  left: -80,
+                  bottom: -110,
+                  child: NexaDecorativeShape(
+                    kind: NexaOrganicKind.blob,
+                    color: accent,
+                    size: 200,
+                    opacity: dark ? 0.07 : 0.10,
+                    phase: 0.8,
                   ),
                 ),
                 Padding(
@@ -131,8 +119,8 @@ class NexaHero extends StatelessWidget {
                       Row(
                         children: [
                           Container(
-                            width: 7,
-                            height: 7,
+                            width: 8,
+                            height: 8,
                             decoration: BoxDecoration(
                               color: accent,
                               shape: BoxShape.circle,
@@ -145,39 +133,29 @@ class NexaHero extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyle.expressiveCaption.copyWith(
-                                color: muted,
+                                color: quiet,
                               ),
                             ),
                           ),
-                          if (onTap != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppDimens.space12,
-                                vertical: AppDimens.space6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: onHero,
-                                borderRadius:
-                                    BorderRadius.circular(AppShape.pill),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    actionLabel,
-                                    style: AppTextStyle.chipLabel.copyWith(
-                                      color: background,
-                                    ),
-                                  ),
-                                  const SizedBox(width: AppDimens.space4),
-                                  Icon(
-                                    Icons.arrow_outward_rounded,
-                                    size: AppDimens.iconSmall,
-                                    color: background,
-                                  ),
-                                ],
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppDimens.space10,
+                              vertical: AppDimens.space4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: accent,
+                              borderRadius:
+                                  BorderRadius.circular(AppShape.pill),
+                            ),
+                            child: Text(
+                              '$percent% used',
+                              style: AppTextStyle.chipLabel.copyWith(
+                                color: AppColors.onLimePanelFor(
+                                  scheme.brightness,
+                                ),
                               ),
                             ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: AppDimens.space16),
@@ -210,7 +188,7 @@ class NexaHero extends StatelessWidget {
                                               AppTextStyle.statValue.copyWith(
                                             fontSize: 26,
                                             height: 28 / 26,
-                                            color: muted,
+                                            color: quiet,
                                           ),
                                         ),
                                       ],
@@ -223,8 +201,8 @@ class NexaHero extends StatelessWidget {
                                     secondary!,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: AppTextStyle.bodyMedium.copyWith(
-                                      color: muted,
+                                    style: AppTextStyle.live.copyWith(
+                                      color: quiet,
                                     ),
                                   ),
                                 ],
@@ -234,17 +212,11 @@ class NexaHero extends StatelessWidget {
                           const SizedBox(width: AppDimens.space12),
                           _StorageArc(
                             fraction: used,
-                            color: onHero,
-                            track: onHero.withValues(alpha: 0.18),
+                            color: accent,
+                            track: onHero.withValues(alpha: 0.12),
                             labelColor: onHero,
                           ),
                         ],
-                      ),
-                      const SizedBox(height: AppDimens.space16),
-                      _CapacityBar(
-                        fraction: used,
-                        fill: onHero,
-                        track: onHero.withValues(alpha: 0.16),
                       ),
                       const SizedBox(height: AppDimens.space12),
                       Row(
@@ -259,6 +231,37 @@ class NexaHero extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (onTap != null) ...[
+                            const SizedBox(width: AppDimens.space12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppDimens.space12,
+                                vertical: AppDimens.space6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: onHero.withValues(alpha: 0.12),
+                                borderRadius:
+                                    BorderRadius.circular(AppShape.pill),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    actionLabel,
+                                    style: AppTextStyle.chipLabel.copyWith(
+                                      color: onHero,
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppDimens.space4),
+                                  Icon(
+                                    Icons.arrow_outward_rounded,
+                                    size: AppDimens.iconSmall,
+                                    color: onHero,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           if (trailing != null) ...[
                             const SizedBox(width: AppDimens.space12),
                             trailing!,
@@ -271,46 +274,6 @@ class NexaHero extends StatelessWidget {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Chunky rounded capacity bar: the at-a-glance fill reading under the metric.
-class _CapacityBar extends StatelessWidget {
-  final double fraction;
-  final Color fill;
-  final Color track;
-
-  const _CapacityBar({
-    required this.fraction,
-    required this.fill,
-    required this.track,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final value = fraction.clamp(0.0, 1.0).toDouble();
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppShape.pill),
-      child: SizedBox(
-        height: 10,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ColoredBox(color: track),
-            FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: value,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: fill,
-                  borderRadius: BorderRadius.circular(AppShape.pill),
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -338,8 +301,8 @@ class _StorageArc extends StatelessWidget {
       label: 'Storage use',
       value: '$percent%',
       child: SizedBox(
-        width: 96,
-        height: 96,
+        width: 104,
+        height: 104,
         child: CustomPaint(
           painter: _StorageArcPainter(
             fraction: fraction,
@@ -347,13 +310,24 @@ class _StorageArc extends StatelessWidget {
             track: track,
           ),
           child: Center(
-            child: Text(
-              '$percent%',
-              style: AppTextStyle.statValue.copyWith(
-                color: labelColor,
-                fontSize: 23,
-                height: 25 / 23,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$percent',
+                  style: AppTextStyle.statValue.copyWith(
+                    color: labelColor,
+                    fontSize: 26,
+                    height: 27 / 26,
+                  ),
+                ),
+                Text(
+                  '%',
+                  style: AppTextStyle.expressiveCaption.copyWith(
+                    color: labelColor.withValues(alpha: 0.72),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -376,7 +350,7 @@ class _StorageArcPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = math.min(size.width, size.height) / 2 - 6;
+    final radius = math.min(size.width, size.height) / 2 - 7;
     final rect = Rect.fromCircle(center: center, radius: radius);
     const start = -math.pi / 2;
     const sweep = math.pi * 2;
@@ -384,7 +358,7 @@ class _StorageArcPainter extends CustomPainter {
     final trackPaint = Paint()
       ..color = track
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
+      ..strokeWidth = 12
       ..strokeCap = StrokeCap.round;
     canvas.drawArc(rect, start, sweep, false, trackPaint);
 
@@ -392,10 +366,15 @@ class _StorageArcPainter extends CustomPainter {
     final progressPaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 10
+      ..strokeWidth = 12
       ..strokeCap = StrokeCap.round;
     canvas.drawArc(
-        rect, start, sweep * fraction.clamp(0.0, 1.0), false, progressPaint);
+      rect,
+      start,
+      sweep * fraction.clamp(0.0, 1.0),
+      false,
+      progressPaint,
+    );
   }
 
   @override

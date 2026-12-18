@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_motion.dart';
 import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import '../../core/design/nexa_surfaces.dart';
+import 'nexa_organic_shape.dart';
 
 /// Which tonal family tints a badge or a tile.
 ///
-/// The same four families are used everywhere, so "primary means active",
-/// "error means destructive" and "tertiary means attention" stay learnable.
-enum NexaTone { primary, secondary, tertiary, error, neutral }
+/// The same families are used everywhere: primary/lime is the active and
+/// brand identity, secondary/lavender supports settings, tertiary/blue powers
+/// upload and connection actions, warm marks attention, error is destructive.
+enum NexaTone { primary, secondary, tertiary, error, warm, neutral }
 
 /// The container/content pair for a tone, from the Material roles.
 ({Color container, Color content}) nexaToneColors(
@@ -34,9 +37,54 @@ enum NexaTone { primary, secondary, tertiary, error, neutral }
           container: scheme.errorContainer,
           content: scheme.onErrorContainer,
         ),
+      NexaTone.warm => (
+          container: AppColors.warmPanelFor(scheme.brightness),
+          content: AppColors.onWarmPanelFor(scheme.brightness),
+        ),
       NexaTone.neutral => (
           container: scheme.surfaceContainerHighest,
           content: scheme.onSurfaceVariant,
+        ),
+    };
+
+/// A contrasting feature-panel pair: the expressive, higher-saturation panels
+/// used for the one statement card on a screen (lavender, blue, lime, warm).
+///
+/// These panels carry their own ink pair so contrast holds in both themes and
+/// in high-contrast mode.
+({Color container, Color content}) nexaPanelColors(
+  NexaTone tone,
+  Brightness brightness,
+) =>
+    switch (tone) {
+      NexaTone.primary => (
+          container: AppColors.limePanelFor(brightness),
+          content: AppColors.onLimePanelFor(brightness),
+        ),
+      NexaTone.secondary => (
+          container: AppColors.lavenderPanelFor(brightness),
+          content: AppColors.onLavenderPanelFor(brightness),
+        ),
+      NexaTone.tertiary => (
+          container: AppColors.blueFor(brightness),
+          content: AppColors.onBlue,
+        ),
+      NexaTone.warm => (
+          container: AppColors.warmPanelFor(brightness),
+          content: AppColors.onWarmPanelFor(brightness),
+        ),
+      NexaTone.error => brightness == Brightness.dark
+          ? (
+              container: AppColors.errorContainerDark,
+              content: AppColors.onErrorContainerDark,
+            )
+          : (
+              container: AppColors.errorContainerLight,
+              content: AppColors.onErrorContainerLight,
+            ),
+      NexaTone.neutral => (
+          container: AppColors.scheme(brightness).surfaceContainer,
+          content: AppColors.scheme(brightness).onSurface,
         ),
     };
 
@@ -597,6 +645,925 @@ class NexaMenuLabel extends StatelessWidget {
             ),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Expressive icon badge with semantic accent family and state shape.
+///
+/// Idle badges are circles; active badges morph to a soft scallop. The large
+/// decorative form is used for status illustrations and feature icons.
+class NexaExpressiveBadge extends StatelessWidget {
+  const NexaExpressiveBadge({
+    super.key,
+    this.icon,
+    this.child,
+    this.tone = NexaTone.secondary,
+    this.active = false,
+    this.large = false,
+    this.size,
+    this.iconSize,
+    this.sides = 12,
+    this.panel = false,
+    this.semanticLabel,
+  });
+
+  final IconData? icon;
+  final Widget? child;
+  final NexaTone tone;
+  final bool active;
+  final bool large;
+  final double? size;
+  final double? iconSize;
+  final int sides;
+  final bool panel;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final brightness = scheme.brightness;
+    final ({Color container, Color content}) colors;
+    if (panel) {
+      colors = nexaPanelColors(tone, brightness);
+    } else if (tone == NexaTone.secondary && !active && !large) {
+      colors = (
+        container: scheme.surfaceContainerHighest,
+        content: scheme.onSurface,
+      );
+    } else if (tone == NexaTone.primary && !active && !large) {
+      colors = (
+        container: scheme.primaryContainer,
+        content: scheme.onPrimaryContainer,
+      );
+    } else {
+      colors = nexaToneColors(tone, scheme);
+    }
+    final resolvedSize =
+        size ?? (large ? AppDimens.iconHero : AppDimens.iconTileLarge);
+    final resolvedIcon = iconSize ?? (large ? 32 : AppDimens.iconMedium);
+    return NexaStateShape(
+      active: active || large,
+      color: colors.container,
+      size: resolvedSize,
+      sides: sides,
+      semanticLabel: semanticLabel,
+      child: child ??
+          (icon == null
+              ? const SizedBox.shrink()
+              : Icon(icon, size: resolvedIcon, color: colors.content)),
+    );
+  }
+}
+
+/// Feature card variants. Each variant is a deliberate composition, never a
+/// list tile inside a rounded rectangle.
+enum NexaFeatureCardVariant { large, compact, horizontal, panel, split }
+
+/// A feature card that carries a large expressive icon, a contextual status,
+/// a title and supporting description, with an optional action.
+class NexaFeatureCard extends StatelessWidget {
+  const NexaFeatureCard({
+    super.key,
+    required this.title,
+    this.description,
+    this.icon,
+    this.illustration,
+    this.tone = NexaTone.secondary,
+    this.contrasting = false,
+    this.status,
+    this.action,
+    this.onTap,
+    this.selected = false,
+    this.variant = NexaFeatureCardVariant.large,
+    this.metric,
+    this.metricLabel,
+    this.semanticLabel,
+  });
+
+  final String title;
+  final String? description;
+  final IconData? icon;
+  final Widget? illustration;
+  final NexaTone tone;
+  final bool contrasting;
+  final String? status;
+  final Widget? action;
+  final VoidCallback? onTap;
+  final bool selected;
+  final NexaFeatureCardVariant variant;
+  final String? metric;
+  final String? metricLabel;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final brightness = scheme.brightness;
+    final panel = nexaPanelColors(tone, brightness);
+    final fill = selected
+        ? scheme.primaryContainer
+        : contrasting
+            ? panel.container
+            : scheme.surfaceContainer;
+    final ink = selected
+        ? scheme.onPrimaryContainer
+        : contrasting
+            ? panel.content
+            : scheme.onSurface;
+    final quiet = ink.withValues(alpha: 0.78);
+    final accent = nexaToneColors(tone, scheme);
+
+    final iconSize = switch (variant) {
+      NexaFeatureCardVariant.large => 64.0,
+      NexaFeatureCardVariant.panel => 84.0,
+      NexaFeatureCardVariant.split => 56.0,
+      _ => 48.0,
+    };
+
+    Widget glyph(double size) {
+      if (illustration != null) return illustration!;
+      final kind = contrasting
+          ? NexaOrganicKind.deepFlower
+          : (variant == NexaFeatureCardVariant.large
+              ? NexaOrganicKind.deepFlower
+              : NexaOrganicKind.softScallop);
+      return NexaOrganicShape(
+        kind: kind,
+        color: contrasting ? ink.withValues(alpha: 0.16) : accent.container,
+        size: size,
+        sides: 10,
+        child: Icon(
+          icon ?? Icons.auto_awesome_rounded,
+          size: size * 0.44,
+          color: contrasting ? ink : accent.content,
+        ),
+      );
+    }
+
+    Widget statusPill() {
+      if (status == null) return const SizedBox.shrink();
+      return Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppDimens.space10,
+          vertical: AppDimens.space4,
+        ),
+        decoration: BoxDecoration(
+          color: contrasting || selected
+              ? ink.withValues(alpha: 0.16)
+              : accent.container,
+          borderRadius: BorderRadius.circular(AppShape.pill),
+        ),
+        child: Text(
+          status!,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyle.chipLabel.copyWith(
+            color: contrasting || selected ? ink : accent.content,
+          ),
+        ),
+      );
+    }
+
+    Widget titleBlock({TextAlign align = TextAlign.start}) => Column(
+          crossAxisAlignment: align == TextAlign.center
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              textAlign: align,
+              style: (variant == NexaFeatureCardVariant.large
+                      ? AppTextStyle.groupTitle
+                      : AppTextStyle.expressiveRow)
+                  .copyWith(color: ink),
+            ),
+            if (description != null) ...[
+              const SizedBox(height: AppDimens.space4),
+              Text(
+                description!,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                textAlign: align,
+                style: (variant == NexaFeatureCardVariant.large
+                        ? AppTextStyle.bodyMedium
+                        : AppTextStyle.bodySmall)
+                    .copyWith(color: quiet),
+              ),
+            ],
+          ],
+        );
+
+    final Widget content;
+    switch (variant) {
+      case NexaFeatureCardVariant.large:
+        content = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                glyph(iconSize),
+                const Spacer(),
+                statusPill(),
+              ],
+            ),
+            const SizedBox(height: AppDimens.space16),
+            titleBlock(),
+            if (action != null) ...[
+              const SizedBox(height: AppDimens.space16),
+              action!,
+            ],
+          ],
+        );
+      case NexaFeatureCardVariant.compact:
+        content = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            glyph(iconSize),
+            const SizedBox(height: AppDimens.space12),
+            titleBlock(),
+            if (status != null) ...[
+              const SizedBox(height: AppDimens.space8),
+              statusPill(),
+            ],
+          ],
+        );
+      case NexaFeatureCardVariant.horizontal:
+        content = Row(
+          children: [
+            glyph(iconSize),
+            const SizedBox(width: AppDimens.space12),
+            Expanded(child: titleBlock()),
+            if (status != null) ...[
+              const SizedBox(width: AppDimens.space8),
+              statusPill(),
+            ],
+            if (action != null) ...[
+              const SizedBox(width: AppDimens.space8),
+              action!,
+            ],
+          ],
+        );
+      case NexaFeatureCardVariant.panel:
+        content = LayoutBuilder(
+          builder: (context, constraints) {
+            final narrow = constraints.maxWidth < 360;
+            final text = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (status != null) ...[
+                  statusPill(),
+                  const SizedBox(height: AppDimens.space12),
+                ],
+                titleBlock(),
+                if (action != null) ...[
+                  const SizedBox(height: AppDimens.space16),
+                  action!,
+                ],
+              ],
+            );
+            if (narrow) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  glyph(iconSize),
+                  const SizedBox(height: AppDimens.space12),
+                  text,
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: text),
+                const SizedBox(width: AppDimens.space16),
+                glyph(iconSize),
+              ],
+            );
+          },
+        );
+      case NexaFeatureCardVariant.split:
+        content = Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            glyph(iconSize),
+            const SizedBox(width: AppDimens.space12),
+            Expanded(child: titleBlock()),
+            if (metric != null) ...[
+              const SizedBox(width: AppDimens.space12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.space12,
+                  vertical: AppDimens.space8,
+                ),
+                decoration: BoxDecoration(
+                  color: contrasting
+                      ? ink.withValues(alpha: 0.14)
+                      : scheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(AppShape.control),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      metric!,
+                      style: AppTextStyle.statValue.copyWith(
+                        fontSize: 22,
+                        height: 24 / 22,
+                        color: contrasting ? ink : scheme.onSurface,
+                      ),
+                    ),
+                    if (metricLabel != null)
+                      Text(
+                        metricLabel!,
+                        style: AppTextStyle.caption.copyWith(
+                          color: contrasting ? quiet : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+    }
+
+    final padding = switch (variant) {
+      NexaFeatureCardVariant.large => const EdgeInsets.all(AppDimens.space20),
+      NexaFeatureCardVariant.panel => const EdgeInsets.all(AppDimens.space20),
+      _ => const EdgeInsets.all(AppDimens.space16),
+    };
+    final radius = switch (variant) {
+      NexaFeatureCardVariant.large => AppShape.card,
+      NexaFeatureCardVariant.panel => AppShape.card,
+      _ => AppShape.group,
+    };
+
+    final card = Material(
+      color: fill,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape:
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius)),
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
+          children: [
+            if (contrasting || variant == NexaFeatureCardVariant.large)
+              Positioned(
+                right: -54,
+                bottom: -64,
+                child: NexaDecorativeShape(
+                  kind: NexaOrganicKind.deepFlower,
+                  color: contrasting
+                      ? ink
+                      : nexaToneColors(tone, scheme).container,
+                  size: 190,
+                  opacity: contrasting ? 0.10 : 0.35,
+                  sides: 10,
+                ),
+              ),
+            Padding(padding: padding, child: content),
+          ],
+        ),
+      ),
+    );
+
+    return Semantics(
+      container: true,
+      button: onTap != null,
+      selected: selected,
+      label: semanticLabel,
+      child: card,
+    );
+  }
+}
+
+/// One labelled fact inside a [NexaStatusHero].
+class NexaStatusFact {
+  const NexaStatusFact({
+    required this.icon,
+    required this.label,
+    this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? value;
+}
+
+/// A dedicated status hero for connection, sync, storage and transfer states.
+///
+/// It composes a prominent organic state illustration, a large title, a short
+/// explanation, a status indicator, relevant device/file facts and up to three
+/// action slots (primary, dashed secondary, tertiary).
+class NexaStatusHero extends StatelessWidget {
+  const NexaStatusHero({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.description,
+    this.tone = NexaTone.secondary,
+    this.statusLabel,
+    this.facts = const <NexaStatusFact>[],
+    this.primaryAction,
+    this.secondaryAction,
+    this.tertiaryAction,
+    this.contrasting = false,
+    this.semanticLabel,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final NexaTone tone;
+  final String? statusLabel;
+  final List<NexaStatusFact> facts;
+  final Widget? primaryAction;
+  final Widget? secondaryAction;
+  final Widget? tertiaryAction;
+  final bool contrasting;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final brightness = scheme.brightness;
+    final panel = nexaPanelColors(tone, brightness);
+    final fill = contrasting ? panel.container : scheme.surfaceContainer;
+    final ink = contrasting ? panel.content : scheme.onSurface;
+    final quiet = ink.withValues(alpha: 0.78);
+    final accent = nexaToneColors(tone, scheme);
+
+    final illustration = NexaOrganicShape(
+      kind: NexaOrganicKind.deepFlower,
+      color: contrasting ? ink.withValues(alpha: 0.16) : accent.container,
+      size: 92,
+      sides: 10,
+      child: Icon(
+        icon,
+        size: 40,
+        color: contrasting ? ink : accent.content,
+      ),
+    );
+
+    final statusPill = statusLabel == null
+        ? const SizedBox.shrink()
+        : Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimens.space10,
+              vertical: AppDimens.space4,
+            ),
+            decoration: BoxDecoration(
+              color:
+                  contrasting ? ink.withValues(alpha: 0.16) : accent.container,
+              borderRadius: BorderRadius.circular(AppShape.pill),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: contrasting ? ink : accent.content,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: AppDimens.space6),
+                Flexible(
+                  child: Text(
+                    statusLabel!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.chipLabel.copyWith(
+                      color: contrasting ? ink : accent.content,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+
+    final factsColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final fact in facts)
+          Padding(
+            padding: const EdgeInsets.only(top: AppDimens.space6),
+            child: Row(
+              children: [
+                Icon(fact.icon, size: AppDimens.iconSmall, color: quiet),
+                const SizedBox(width: AppDimens.space8),
+                Expanded(
+                  child: Text(
+                    fact.label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.bodySmall.copyWith(color: quiet),
+                  ),
+                ),
+                if (fact.value != null) ...[
+                  const SizedBox(width: AppDimens.space8),
+                  Flexible(
+                    child: Text(
+                      fact.value!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: AppTextStyle.expressiveRow.copyWith(
+                        color: ink,
+                        fontSize: 14,
+                        height: 18 / 14,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+
+    return Semantics(
+      container: true,
+      label: semanticLabel,
+      child: Material(
+        color: fill,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppShape.card),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -64,
+              top: -72,
+              child: NexaDecorativeShape(
+                kind: NexaOrganicKind.softScallop,
+                color: contrasting ? ink : accent.container,
+                size: 210,
+                opacity: contrasting ? 0.10 : 0.45,
+                sides: 11,
+              ),
+            ),
+            Positioned(
+              left: -70,
+              bottom: -84,
+              child: NexaDecorativeShape(
+                kind: NexaOrganicKind.blob,
+                color: contrasting ? ink : accent.container,
+                size: 180,
+                opacity: contrasting ? 0.07 : 0.28,
+                phase: 1.2,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppDimens.space20),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 480;
+                  final titleStyle =
+                      (wide ? AppTextStyle.title2 : AppTextStyle.title3)
+                          .copyWith(color: ink);
+                  final textColumn = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (statusLabel != null) ...[
+                        statusPill,
+                        const SizedBox(height: AppDimens.space12),
+                      ],
+                      Text(title, style: titleStyle),
+                      const SizedBox(height: AppDimens.space6),
+                      Text(
+                        description,
+                        style: AppTextStyle.bodyMedium.copyWith(color: quiet),
+                      ),
+                      if (facts.isNotEmpty) ...[
+                        const SizedBox(height: AppDimens.space12),
+                        factsColumn,
+                      ],
+                    ],
+                  );
+                  final actions = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (primaryAction != null) ...[
+                        const SizedBox(height: AppDimens.space16),
+                        primaryAction!,
+                      ],
+                      if (secondaryAction != null) ...[
+                        const SizedBox(height: AppDimens.space10),
+                        secondaryAction!,
+                      ],
+                      if (tertiaryAction != null) ...[
+                        const SizedBox(height: AppDimens.space6),
+                        tertiaryAction!,
+                      ],
+                    ],
+                  );
+                  if (wide) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        illustration,
+                        const SizedBox(width: AppDimens.space20),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [textColumn, actions],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: illustration,
+                      ),
+                      const SizedBox(height: AppDimens.space16),
+                      textColumn,
+                      actions,
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Settings-specific row with an expressive icon badge, title, description and
+/// a switch, chevron or trailing state. Rows live inside a [NexaGroupedSurface]
+/// so switches are integrated rather than placed in unrelated small cards.
+class NexaSettingsRow extends StatelessWidget {
+  const NexaSettingsRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.description,
+    this.tone = NexaTone.secondary,
+    this.trailing,
+    this.switchValue,
+    this.onSwitchChanged,
+    this.onTap,
+    this.selected = false,
+    this.enabled = true,
+    this.showChevron = true,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? description;
+  final NexaTone tone;
+  final Widget? trailing;
+  final bool? switchValue;
+  final ValueChanged<bool>? onSwitchChanged;
+  final VoidCallback? onTap;
+  final bool selected;
+  final bool enabled;
+  final bool showChevron;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = nexaToneColors(tone, scheme);
+    final fg = enabled
+        ? (selected ? colors.content : scheme.onSurface)
+        : scheme.onSurface.withValues(alpha: 0.38);
+    final isSwitch = switchValue != null;
+    final toggle = isSwitch && enabled
+        ? (onSwitchChanged == null
+            ? null
+            : () => onSwitchChanged!(!switchValue!))
+        : null;
+    final onRowTap = enabled ? (onTap ?? toggle) : null;
+
+    final content = Row(
+      children: [
+        NexaExpressiveBadge(
+          icon: icon,
+          tone: selected ? tone : (enabled ? tone : NexaTone.neutral),
+          active: selected,
+          size: AppDimens.iconTile,
+          iconSize: AppDimens.iconMedium,
+        ),
+        const SizedBox(width: AppDimens.space12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.expressiveRow.copyWith(color: fg),
+              ),
+              if (description != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  description!,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.bodySmall.copyWith(
+                    color: enabled
+                        ? (selected
+                            ? fg.withValues(alpha: 0.85)
+                            : scheme.onSurfaceVariant)
+                        : scheme.onSurface.withValues(alpha: 0.32),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (isSwitch) ...[
+          const SizedBox(width: AppDimens.space12),
+          Semantics(
+            toggled: switchValue! && enabled,
+            child: Transform.scale(
+              scale: 1.08,
+              child: Switch(
+                value: switchValue!,
+                onChanged: enabled ? onSwitchChanged : null,
+              ),
+            ),
+          ),
+        ] else if (trailing != null) ...[
+          const SizedBox(width: AppDimens.space12),
+          trailing!,
+        ] else if (showChevron && enabled) ...[
+          const SizedBox(width: AppDimens.space8),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: AppDimens.iconMedium,
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
+      ],
+    );
+
+    return Semantics(
+      button: onRowTap != null || isSwitch,
+      enabled: enabled,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onRowTap,
+          borderRadius: BorderRadius.circular(AppShape.join),
+          child: AnimatedContainer(
+            duration: AppMotion.resolve(context, AppMotion.fast),
+            curve: AppMotion.curveFor(context, AppMotion.standard),
+            decoration: BoxDecoration(
+              color: selected ? colors.container : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppShape.join),
+            ),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimens.space16,
+              vertical: AppDimens.space12,
+            ),
+            child: Opacity(opacity: enabled ? 1 : 0.7, child: content),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Cohesive grouped surface: one shared outer shape, joined inner rows, subtle
+/// internal separation and an optional accent surface family.
+class NexaGroupedSurface extends StatelessWidget {
+  const NexaGroupedSurface({
+    super.key,
+    this.header,
+    this.footer,
+    required this.children,
+    this.tone,
+    this.radius = AppShape.group,
+    this.padding = const EdgeInsets.all(3),
+    this.withDividers = false,
+    this.seam = 3,
+  });
+
+  final String? header;
+  final String? footer;
+  final List<Widget> children;
+  final NexaTone? tone;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final bool withDividers;
+  final double seam;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final outer = tone == null
+        ? scheme.surfaceContainerLow
+        : nexaToneColors(tone!, scheme).container;
+    final rowFill = tone == null
+        ? scheme.surfaceContainer
+        : Color.lerp(nexaToneColors(tone!, scheme).container,
+            scheme.surfaceContainer, 0.35)!;
+
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0) {
+        rows.add(
+          withDividers
+              ? Divider(height: 0, thickness: 1, color: scheme.outlineVariant)
+              : SizedBox(height: seam),
+        );
+      }
+      if (withDividers) {
+        rows.add(children[i]);
+      } else {
+        rows.add(
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppShape.join),
+            child: Material(
+              color: rowFill,
+              surfaceTintColor: Colors.transparent,
+              child: children[i],
+            ),
+          ),
+        );
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (header != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.space12,
+              AppDimens.space12,
+              AppDimens.space12,
+              AppDimens.space8,
+            ),
+            child: Text(
+              header!.toUpperCase(),
+              style: AppTextStyle.expressiveCaption.copyWith(
+                color: tone == null
+                    ? scheme.onSurfaceVariant
+                    : nexaToneColors(tone!, scheme)
+                        .content
+                        .withValues(alpha: 0.8),
+              ),
+            ),
+          ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: outer,
+            borderRadius: BorderRadius.circular(radius),
+          ),
+          child: Padding(
+            padding: padding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: rows,
+            ),
+          ),
+        ),
+        if (footer != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppDimens.space12,
+              AppDimens.space8,
+              AppDimens.space12,
+              0,
+            ),
+            child: Text(
+              footer!,
+              style: AppTextStyle.bodySmall.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
       ],
     );
   }

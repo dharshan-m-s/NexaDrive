@@ -216,6 +216,12 @@ void main() {
       await _pump(tester, api, api.session);
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.text('Sign out of other sessions'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out of other sessions'));
       await tester.pumpAndSettle();
       expect(find.text('Sign out of other sessions'), findsWidgets);
@@ -227,6 +233,12 @@ void main() {
       expect(find.text('Living room PC'), findsNothing);
       expect(find.text('Work laptop'), findsNothing);
       // This device survives.
+      await tester.scrollUntilVisible(
+        find.text('This device'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('This device'), findsOneWidget);
       expect(find.text('Other sessions signed out'), findsOneWidget);
     });
@@ -255,7 +267,11 @@ void main() {
       await _pump(tester, api, api.session);
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Sign out everywhere'));
+      await tester.scrollUntilVisible(
+        find.text('Sign out everywhere'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out everywhere'));
       await tester.pumpAndSettle();

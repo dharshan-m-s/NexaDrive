@@ -507,7 +507,36 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
             ),
             const SizedBox(height: AppDimens.space16),
           ],
-          _StatusCard(status: status, showProgress: _syncing),
+          _StatusCard(
+            status: status,
+            showProgress: _syncing,
+            facts: [
+              if (Platform.isAndroid)
+                NexaStatusFact(
+                  icon: Icons.folder_outlined,
+                  label: 'Phone folders',
+                  value: _androidFolders.isEmpty
+                      ? 'None selected'
+                      : '${_androidFolders.length} selected',
+                )
+              else
+                NexaStatusFact(
+                  icon: _folderPath == null
+                      ? Icons.folder_off_outlined
+                      : Icons.folder_outlined,
+                  label: 'Folder',
+                  value: _folderPath == null
+                      ? 'None selected'
+                      : _folderLabel(_folderPath!),
+                ),
+              if (_lastSyncAt != null)
+                NexaStatusFact(
+                  icon: Icons.schedule_rounded,
+                  label: 'Last sync',
+                  value: Format.relTime(_lastSyncAt!),
+                ),
+            ],
+          ),
           if (Platform.isAndroid) ...[
             const SizedBox(height: AppDimens.space16),
             const _Notice(
@@ -546,7 +575,7 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
                       height: AppDimens.iconSmall,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: scheme.onPrimary,
+                        color: AppColors.onBlue,
                       ),
                     )
                   : const Icon(Icons.sync_rounded),
@@ -603,6 +632,14 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
         ],
       ),
     );
+  }
+
+  String _folderLabel(String path) {
+    final parts = path
+        .split(RegExp(r'[/\\]'))
+        .where((part) => part.isNotEmpty)
+        .toList(growable: false);
+    return parts.isEmpty ? path : parts.last;
   }
 
   Future<void> _retryDevices() => _init(devicesOnly: true);
@@ -742,154 +779,55 @@ class _SectionLabel extends StatelessWidget {
 class _StatusCard extends StatelessWidget {
   final _SyncStatus status;
   final bool showProgress;
+  final List<NexaStatusFact> facts;
 
   const _StatusCard({
     required this.status,
     required this.showProgress,
+    this.facts = const <NexaStatusFact>[],
   });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final brightness = Theme.of(context).brightness;
-    final (Color tint, Color container, Color onContainer, String label) =
+    final (NexaTone tone, bool contrasting, String label) =
         switch (status.tone) {
-      _SyncTone.primary => (
-          scheme.primary,
-          scheme.primaryContainer,
-          scheme.onPrimaryContainer,
-          'Syncing',
-        ),
-      _SyncTone.calm => (
-          scheme.onSurfaceVariant,
-          scheme.surfaceContainerHigh,
-          scheme.onSurface,
-          'Not active',
-        ),
-      _SyncTone.warning => (
-          AppColors.warningFor(brightness),
-          AppColors.warningContainerFor(brightness),
-          AppColors.onWarningContainerFor(brightness),
-          'Needs attention',
-        ),
-      _SyncTone.success => (
-          AppColors.successFor(brightness),
-          AppColors.successContainerFor(brightness),
-          AppColors.onSuccessContainerFor(brightness),
-          'Healthy',
-        ),
+      _SyncTone.primary => (NexaTone.primary, true, 'Syncing'),
+      _SyncTone.calm => (NexaTone.neutral, false, 'Not active'),
+      _SyncTone.warning => (NexaTone.warm, true, 'Needs attention'),
+      _SyncTone.success => (NexaTone.primary, false, 'Healthy'),
     };
 
-    return Material(
-      color: container,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppShape.card),
-      ),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              container,
-              Color.lerp(container, scheme.surfaceContainerHigh, 0.55)!
-            ],
-          ),
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              right: -54,
-              top: -64,
-              child: ExcludeSemantics(
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: 0.10,
-                    child: NexaStateShape(
-                      active: true,
-                      color: onContainer,
-                      size: 190,
-                      sides: 12,
-                      child: const SizedBox.shrink(),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppDimens.space24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      NexaStateShape(
-                        active: status.tone == _SyncTone.success ||
-                            status.tone == _SyncTone.primary,
-                        color: onContainer.withValues(alpha: 0.12),
-                        size: AppDimens.iconTileLarge,
-                        child: Icon(status.icon, color: onContainer),
-                      ),
-                      const SizedBox(width: AppDimens.space16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppDimens.space10,
-                                vertical: AppDimens.space4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: onContainer.withValues(alpha: 0.12),
-                                borderRadius:
-                                    BorderRadius.circular(AppShape.pill),
-                              ),
-                              child: Text(
-                                label.toUpperCase(),
-                                style: AppTextStyle.expressiveCaption.copyWith(
-                                  color: onContainer,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: AppDimens.space10),
-                            Text(
-                              status.title,
-                              style: AppTextStyle.featureTitle.copyWith(
-                                color: onContainer,
-                              ),
-                            ),
-                            const SizedBox(height: AppDimens.space6),
-                            Text(
-                              status.body,
-                              style: AppTextStyle.bodyMedium.copyWith(
-                                color: onContainer.withValues(alpha: 0.86),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (showProgress) ...[
-                    const SizedBox(height: AppDimens.space20),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(AppShape.pill),
-                      child: LinearProgressIndicator(
-                        minHeight: AppDimens.space6,
-                        backgroundColor: onContainer.withValues(alpha: 0.16),
-                        color: onContainer,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
+    return NexaStatusHero(
+      icon: status.icon,
+      tone: tone,
+      contrasting: contrasting,
+      title: status.title,
+      description: status.body,
+      statusLabel: label,
+      facts: facts,
+      primaryAction: showProgress ? _SyncProgress(tone: tone) : null,
+    );
+  }
+}
+
+/// Expressive indeterminate progress strip: a chunky pill track with a
+/// travelling lime segment and a scalloped leading marker.
+class _SyncProgress extends StatelessWidget {
+  final NexaTone tone;
+  const _SyncProgress({required this.tone});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final ink = nexaPanelColors(tone, scheme.brightness).content;
+    return Semantics(
+      label: 'Sync in progress',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppShape.pill),
+        child: LinearProgressIndicator(
+          minHeight: 12,
+          backgroundColor: ink.withValues(alpha: 0.18),
+          color: ink,
         ),
       ),
     );

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_haptics.dart';
 import '../../../core/design/app_motion.dart';
@@ -493,12 +494,15 @@ class _PhotosScreenState extends State<PhotosScreen>
       _noThumbnail.clear();
     });
     try {
-      // `/api/photos` stays authoritative for images. Videos and PDFs are
-      // discovered with the existing file browser API so this works against
-      // current servers without changing their contract.
+      // `/api/photos` stays authoritative for images. Videos are discovered
+      // with the existing file browser API so this works against current
+      // servers without changing their contract. PDFs stay in Files.
       final photos = await widget.api.photos();
       if (!mounted) return;
-      final images = photos.map(_asFileRow).toList(growable: false);
+      final images = photos
+          .map(_asFileRow)
+          .where((row) => FileEntry.fromJson(row).category == Category.image)
+          .toList(growable: false);
       final extra = await _discoverMedia(
         knownPaths: images.map(_pathOf).toSet(),
       );
@@ -540,7 +544,7 @@ class _PhotosScreenState extends State<PhotosScreen>
   Map<String, dynamic> _asFileRow(Map<String, dynamic> row) =>
       <String, dynamic>{...row, 'type': 'file'};
 
-  /// Best-effort scan for video and PDF files using the existing browse API.
+  /// Best-effort scan for video files using the existing browse API.
   ///
   /// A failed directory is skipped rather than failing the whole gallery; a
   /// bounded breadth-first walk keeps very large accounts responsive.
@@ -571,8 +575,7 @@ class _PhotosScreenState extends State<PhotosScreen>
             }
             continue;
           }
-          if (entry.category != Category.video &&
-              entry.category != Category.pdf) {
+          if (entry.category != Category.video) {
             continue;
           }
           if (!knownPaths.add(entry.path)) continue;
@@ -1049,7 +1052,7 @@ class _PhotosScreenState extends State<PhotosScreen>
     final subtitle = _selecting
         ? 'Drag to select · Tap to refine · Arrows extend'
         : photoCount == 0
-            ? 'Photos, videos and PDFs in one place'
+            ? 'Photos and videos in one place'
             : Format.count(photoCount, 'item');
 
     Widget page = NexaPage(
@@ -1213,7 +1216,7 @@ class _PhotosScreenState extends State<PhotosScreen>
               icon: Icons.photo_library_outlined,
               title: 'Nothing here yet',
               hint:
-                  'Photos, videos and PDFs you add will show up here. Upload from My files to get started.',
+                  'Photos and videos you add will show up here. Upload from My files to get started.',
               actionLabel: 'Refresh',
               onAction: load,
               actionIcon: Icons.refresh_rounded,
@@ -1544,12 +1547,6 @@ class _PhotoCell extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final duration = AppMotion.resolve(context, AppMotion.fast);
     final curve = AppMotion.curveFor(context, AppMotion.standard);
-    // The glyph already prints PDF on the document mark; a second badge would
-    // only duplicate that label inside the same tile.
-    final badge = switch (category) {
-      Category.video => 'VIDEO',
-      _ => null,
-    };
     Widget content;
     if (bytes != null) {
       content = Image.memory(
@@ -1595,28 +1592,21 @@ class _PhotoCell extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   content,
-                  if (badge != null)
+                  if (category == Category.video)
                     Positioned(
-                      left: AppDimens.space6,
+                      right: AppDimens.space6,
                       bottom: AppDimens.space6,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest
-                              .withValues(alpha: 0.94),
-                          borderRadius: BorderRadius.circular(
-                            AppDimens.radiusPill,
-                          ),
+                          color: scheme.scrim,
+                          shape: BoxShape.circle,
                         ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppDimens.space8,
-                            vertical: AppDimens.space2,
-                          ),
-                          child: Text(
-                            badge,
-                            style: AppTextStyle.chipLabel.copyWith(
-                              color: scheme.onSurface,
-                            ),
+                        child: const Padding(
+                          padding: EdgeInsets.all(AppDimens.space6),
+                          child: Icon(
+                            Icons.play_arrow_rounded,
+                            color: AppColors.inkDark,
+                            size: AppDimens.iconSmall,
                           ),
                         ),
                       ),
@@ -1644,13 +1634,13 @@ class _PhotoCell extends StatelessWidget {
       _ => 'image/jpeg',
     };
     final tint = switch (category) {
-      Category.video => scheme.primary,
+      Category.video => scheme.tertiary,
       Category.pdf => scheme.error,
       _ => scheme.onSurfaceVariant,
     };
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
+        color: scheme.surfaceContainer,
         borderRadius: BorderRadius.circular(AppShape.control),
       ),
       child: Stack(
@@ -1661,7 +1651,7 @@ class _PhotoCell extends StatelessWidget {
             child: ExcludeSemantics(
               child: IgnorePointer(
                 child: Opacity(
-                  opacity: 0.07,
+                  opacity: 0.12,
                   child: NexaStateShape(
                     active: true,
                     color: tint,

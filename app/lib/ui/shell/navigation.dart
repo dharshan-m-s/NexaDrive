@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_motion.dart';
 import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../widgets/nexa_expressive.dart';
+import '../widgets/nexa_organic_shape.dart';
 
 /// Desktop navigation — an ii-tools style grouped rail.
 ///
@@ -18,6 +20,8 @@ class SideNavigation extends StatelessWidget {
   final VoidCallback onSync;
   final VoidCallback onTransfers;
   final VoidCallback onNotifications;
+  final String? accountName;
+  final String? accountDetail;
 
   const SideNavigation({
     super.key,
@@ -26,6 +30,8 @@ class SideNavigation extends StatelessWidget {
     required this.onSync,
     required this.onTransfers,
     required this.onNotifications,
+    this.accountName,
+    this.accountDetail,
   });
 
   @override
@@ -125,7 +131,7 @@ class SideNavigation extends StatelessWidget {
                   AppDimens.space12,
                   0,
                   AppDimens.space12,
-                  AppDimens.space16,
+                  AppDimens.space8,
                 ),
                 child: _RailGroup(
                   children: [
@@ -139,6 +145,20 @@ class SideNavigation extends StatelessWidget {
                   ],
                 ),
               ),
+              if (accountName != null && accountName!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimens.space12,
+                    0,
+                    AppDimens.space12,
+                    AppDimens.space16,
+                  ),
+                  child: _RailAccount(
+                    name: accountName!,
+                    detail: accountDetail,
+                    onTap: () => onSelected(5),
+                  ),
+                ),
             ],
           ),
         ),
@@ -160,14 +180,14 @@ class _BrandHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          NexaStateShape(
-            active: true,
-            color: scheme.primaryContainer,
-            size: AppDimens.iconTile,
-            sides: 12,
+          NexaOrganicShape(
+            kind: NexaOrganicKind.deepFlower,
+            color: AppColors.limePanelFor(scheme.brightness),
+            size: AppDimens.iconTileLarge,
+            sides: 10,
             child: Icon(
               Icons.cloud_rounded,
-              color: scheme.onPrimaryContainer,
+              color: AppColors.onLimePanelFor(scheme.brightness),
               size: AppDimens.iconMedium,
             ),
           ),
@@ -239,6 +259,7 @@ class _RailGroup extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(3),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < children.length; i++) ...[
                 if (i > 0) const SizedBox(height: 3),
@@ -318,14 +339,104 @@ class SideNavItem extends StatelessWidget {
                   ),
                 ),
                 if (selected)
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: content.withValues(alpha: 0.7),
-                      shape: BoxShape.circle,
+                  NexaStateShape(
+                    active: true,
+                    color: content,
+                    size: 22,
+                    sides: 8,
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 13,
+                      color: scheme.primaryContainer,
                     ),
                   ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Signed-in identity footer: the account the rail is acting for, with the
+/// server it is connected to. Tapping opens Settings.
+class _RailAccount extends StatelessWidget {
+  final String name;
+  final String? detail;
+  final VoidCallback onTap;
+
+  const _RailAccount({
+    required this.name,
+    required this.detail,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final brightness = scheme.brightness;
+    final initial = name.trim().isEmpty
+        ? '?'
+        : String.fromCharCode(name.trim().runes.first).toUpperCase();
+    return Semantics(
+      button: true,
+      label: 'Account $name${detail == null ? '' : ', $detail'}',
+      child: Material(
+        color: scheme.surfaceContainer,
+        surfaceTintColor: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppShape.group),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimens.space12,
+              vertical: AppDimens.space10,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.limePanelFor(brightness),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    initial,
+                    style: AppTextStyle.expressiveRow.copyWith(
+                      color: AppColors.onLimePanelFor(brightness),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppDimens.space10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.expressiveRow.copyWith(
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      if (detail != null && detail!.isNotEmpty)
+                        Text(
+                          detail!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.bodySmall.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),

@@ -1246,6 +1246,13 @@ class _AppShellState extends State<AppShell>
                       onSync: _openSyncCenter,
                       onTransfers: _openTransfers,
                       onNotifications: _openNotifications,
+                      accountName:
+                          widget.session.displayName?.trim().isNotEmpty == true
+                              ? widget.session.displayName!.trim()
+                              : widget.session.username,
+                      accountDetail: widget.session.serverUrl == null
+                          ? null
+                          : Uri.tryParse(widget.session.serverUrl!)?.host,
                     ),
                     Expanded(
                       child: MediaQuery(

@@ -38,4 +38,5 @@ export 'nexa_pill_notice.dart';
 export 'nexa_undo.dart';
 export 'nexa_grouped_list.dart';
 export 'nexa_expressive.dart';
+export 'nexa_organic_shape.dart';
 export 'nexa_confirmation.dart';

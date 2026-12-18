@@ -29,7 +29,9 @@ import '../../../services/upload_manager.dart';
 import '../../widgets/folder_picker.dart';
 import '../../widgets/nexa_action_menu.dart';
 import '../../widgets/nexa_action_bar.dart';
+import '../../widgets/nexa_button.dart';
 import '../../widgets/nexa_file_glyph.dart';
+import '../../widgets/nexa_organic_shape.dart';
 import '../../widgets/nexa_file_tile.dart';
 import '../../widgets/nexa_grid_layout.dart';
 import '../../widgets/nexa_loading_state.dart';
@@ -2248,7 +2250,7 @@ class _FilesScreenState extends State<FilesScreen>
           ),
           sliver: DecoratedSliver(
             decoration: BoxDecoration(
-              color: scheme.surfaceContainerLow,
+              color: scheme.surfaceContainer,
               borderRadius: BorderRadius.circular(AppShape.group),
             ),
             sliver: SliverPadding(
@@ -2299,7 +2301,7 @@ class _FilesScreenState extends State<FilesScreen>
                     height: 3,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: scheme.surfaceContainer,
+                        color: scheme.surfaceContainerLow,
                         borderRadius: BorderRadius.circular(AppShape.pill),
                       ),
                     ),
@@ -2794,17 +2796,13 @@ class _FilesStatePanel extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: AppDimens.touchTargetLarge + AppDimens.space2,
-                    height: AppDimens.touchTargetLarge + AppDimens.space2,
-                    decoration: BoxDecoration(
-                      color: isConnectionIssue
-                          ? scheme.errorContainer
-                          : scheme.secondaryContainer,
-                      borderRadius: BorderRadius.circular(
-                        AppDimens.radiusMedium,
-                      ),
-                    ),
+                  NexaOrganicShape(
+                    kind: NexaOrganicKind.deepFlower,
+                    color: isConnectionIssue
+                        ? scheme.errorContainer
+                        : scheme.secondaryContainer,
+                    size: AppDimens.iconHero,
+                    sides: 10,
                     child: Icon(
                       icon,
                       size: AppDimens.iconLarge,
@@ -2813,7 +2811,7 @@ class _FilesStatePanel extends StatelessWidget {
                           : scheme.onSecondaryContainer,
                     ),
                   ),
-                  const SizedBox(width: AppDimens.space12),
+                  const SizedBox(width: AppDimens.space16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2852,19 +2850,18 @@ class _FilesStatePanel extends StatelessWidget {
                 spacing: AppDimens.space8,
                 runSpacing: AppDimens.space8,
                 children: [
-                  FilledButton.tonalIcon(
+                  NexaActionButton(
+                    variant: NexaActionVariant.primary,
                     onPressed: onPrimary,
-                    icon: Icon(primaryIcon, size: AppDimens.iconSmall),
-                    label: Text(primaryLabel),
+                    icon: primaryIcon,
+                    label: primaryLabel,
                   ),
                   if (secondaryLabel != null && onSecondary != null)
-                    OutlinedButton.icon(
+                    NexaActionButton(
+                      variant: NexaActionVariant.dashed,
                       onPressed: onSecondary,
-                      icon: Icon(
-                        secondaryIcon,
-                        size: AppDimens.iconSmall,
-                      ),
-                      label: Text(secondaryLabel!),
+                      icon: secondaryIcon,
+                      label: secondaryLabel,
                     ),
                 ],
               ),
@@ -2930,8 +2927,8 @@ class _Breadcrumb extends StatelessWidget {
       button: !last,
       label: last ? '$label, current folder' : 'Go to $label',
       child: Material(
-        color: last ? scheme.secondaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
+        color: last ? scheme.primaryContainer : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppShape.pill),
         child: InkWell(
           onTap: last ? null : () => onBreadcrumb(value),
           borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
@@ -2952,8 +2949,10 @@ class _Breadcrumb extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.labelMedium.copyWith(
-                        color: last ? scheme.onSecondaryContainer : accent,
+                      style: AppTextStyle.chipLabel.copyWith(
+                        color: last
+                            ? scheme.onPrimaryContainer
+                            : scheme.onSurfaceVariant,
                       ),
                     ),
                   ),

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_button.dart';
+import 'nexa_organic_shape.dart';
 
-/// Layered tonal artwork for error states — semantic error container, no shadow.
+/// Layered tonal artwork for error states — organic scalloped flower in the
+/// semantic error container.
 class _ErrorIllustration extends StatelessWidget {
   final IconData icon;
   final Color error;
@@ -20,42 +22,35 @@ class _ErrorIllustration extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 82,
-      height: 82,
+      width: 92,
+      height: 92,
       child: Stack(
         alignment: Alignment.center,
         children: [
           Positioned(
             left: AppDimens.space2,
-            top: AppDimens.space6 + AppDimens.space1,
-            child: Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                color: surface,
-                borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
-              ),
+            bottom: AppDimens.space4,
+            child: NexaOrganicShape(
+              kind: NexaOrganicKind.blob,
+              color: surface,
+              size: 62,
             ),
           ),
           Positioned(
-            right: AppDimens.space1,
-            bottom: AppDimens.space4,
-            child: Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                color: container,
-                borderRadius: BorderRadius.circular(AppDimens.radiusLarge),
-              ),
+            right: 0,
+            bottom: AppDimens.space2,
+            child: NexaOrganicShape(
+              kind: NexaOrganicKind.softBurst,
+              color: container,
+              size: 66,
+              sides: 11,
             ),
           ),
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: surface,
-              borderRadius: BorderRadius.circular(AppDimens.radiusCard),
-            ),
+          NexaOrganicShape(
+            kind: NexaOrganicKind.deepFlower,
+            color: surface,
+            size: 74,
+            sides: 10,
             child: Icon(icon, size: AppDimens.iconLarge, color: error),
           ),
         ],

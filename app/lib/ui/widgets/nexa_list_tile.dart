@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
-import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_expressive.dart';
+import 'nexa_organic_shape.dart';
 
 /// Standard Material 3 list row with leading icon, title, subtitle, trailing.
 class NexaListTile extends StatelessWidget {
@@ -107,13 +107,13 @@ class NexaListTile extends StatelessWidget {
             _semanticTint(resolvedIcon, scheme.primary, brightness);
         final background = leadingBackgroundColor ??
             tint.withValues(alpha: brightness == Brightness.dark ? 0.20 : 0.12);
-        leadingWidget = Container(
-          width: AppDimens.iconTileLarge,
-          height: AppDimens.iconTileLarge,
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(AppShape.control),
-          ),
+        leadingWidget = NexaOrganicShape(
+          kind: selected
+              ? NexaOrganicKind.deepFlower
+              : NexaOrganicKind.softScallop,
+          color: background,
+          size: AppDimens.iconTile,
+          sides: 10,
           child: Icon(
             resolvedIcon,
             size: AppDimens.iconMedium,
@@ -135,7 +135,7 @@ class NexaListTile extends StatelessWidget {
     final foreground = !enabled
         ? scheme.onSurface.withValues(alpha: 0.38)
         : selected
-            ? scheme.onSecondaryContainer
+            ? scheme.onPrimaryContainer
             : scheme.onSurface;
 
     return ListTile(

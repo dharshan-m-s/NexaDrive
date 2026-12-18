@@ -260,6 +260,18 @@ class _SharedScreenState extends State<SharedScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          NexaFeatureCard(
+            variant: NexaFeatureCardVariant.panel,
+            contrasting: true,
+            tone: _mine ? NexaTone.primary : NexaTone.secondary,
+            icon: _mine ? Icons.link_rounded : Icons.inbox_rounded,
+            status: _mine ? 'Shared by you' : 'Shared with you',
+            title: '$count ${_mine ? 'active shares' : 'shared items'}',
+            description: _mine
+                ? 'Links you have created for other people.'
+                : 'Items other people have shared with your account.',
+          ),
+          const SizedBox(height: AppDimens.space12),
           _ShareScopeSwitch(
             mine: _mine,
             receivedCount: _shared.length,
@@ -298,12 +310,22 @@ class _SharedScreenState extends State<SharedScreen> {
     }
 
     if (items.isEmpty) {
-      return NexaEmptyState(
-        icon: _mine ? Icons.link_rounded : Icons.inbox_outlined,
-        title: _mine ? 'No active shares' : 'Nothing shared with you',
-        hint: _mine
-            ? 'Share a file from My files to create a link.'
-            : 'New shares will appear here.',
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: AppDimens.space24),
+        children: [
+          NexaStatusHero(
+            icon: _mine ? Icons.link_rounded : Icons.inbox_outlined,
+            tone: _mine ? NexaTone.secondary : NexaTone.tertiary,
+            statusLabel: _mine ? 'Shared by you' : 'Shared with you',
+            title: _mine ? 'No active shares' : 'Nothing shared with you',
+            description: _mine
+                ? 'Share a file from My files to create a link. '
+                    'People you invite appear here with their permission.'
+                : 'When someone shares a file or folder with you, '
+                    'it appears here with the owner and permission.',
+          ),
+        ],
       );
     }
 
@@ -332,33 +354,31 @@ class _SharedScreenState extends State<SharedScreen> {
           // One grouped surface with rounded joints instead of a divided table.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppDimens.rowInset),
-            child: NexaCardGroup(
+            child: NexaGroupedSurface(
+              tone: _mine ? NexaTone.secondary : null,
               children: [
                 for (var i = 0; i < items.length; i++)
-                  Material(
-                    color: scheme.surfaceContainerLow,
-                    child: NexaSharedTile(
-                      name: _displayName(items[i]),
-                      path: items[i]['path']?.toString() ?? '',
-                      isFolder: FileEntry.kindOf(items[i]) == 'folder',
-                      person: _mine
-                          ? items[i]['recipient']?.toString()
-                          : (items[i]['owner'] ?? items[i]['owner_username'])
-                              ?.toString(),
-                      subtitle: _shareSubtitle(items[i]),
-                      loading: _openingShareId == items[i]['id']?.toString() &&
-                          !_mine,
-                      trailing: IconButton(
-                        tooltip: _mine
-                            ? 'Stop sharing'
-                            : 'Remove from Shared with me',
-                        onPressed: _mine
-                            ? () => _deleteShare(items[i])
-                            : () => _leaveShare(items[i]),
-                        icon: Icon(Icons.link_off_rounded, color: scheme.error),
-                      ),
-                      onTap: _mine ? null : () => _openShare(items[i]),
+                  NexaSharedTile(
+                    name: _displayName(items[i]),
+                    path: items[i]['path']?.toString() ?? '',
+                    isFolder: FileEntry.kindOf(items[i]) == 'folder',
+                    sent: _mine,
+                    person: _mine
+                        ? items[i]['recipient']?.toString()
+                        : (items[i]['owner'] ?? items[i]['owner_username'])
+                            ?.toString(),
+                    subtitle: _shareSubtitle(items[i]),
+                    loading:
+                        _openingShareId == items[i]['id']?.toString() && !_mine,
+                    trailing: IconButton(
+                      tooltip:
+                          _mine ? 'Stop sharing' : 'Remove from Shared with me',
+                      onPressed: _mine
+                          ? () => _deleteShare(items[i])
+                          : () => _leaveShare(items[i]),
+                      icon: Icon(Icons.link_off_rounded, color: scheme.error),
                     ),
+                    onTap: _mine ? null : () => _openShare(items[i]),
                   ),
               ],
             ),

@@ -1,11 +1,351 @@
-import 'package:flutter/material.dart';
-import '../../core/design/app_dimensions.dart';
-import '../../core/design/app_typography.dart';
+import 'dart:math' as math;
 
-/// Primary filled button — most prominent action.
+import 'package:flutter/material.dart';
+import '../../core/design/app_colors.dart';
+import '../../core/design/app_dimensions.dart';
+import '../../core/design/app_shape.dart';
+import '../../core/design/app_typography.dart';
+import 'nexa_expressive.dart';
+
+/// Central action variants used by every NexaDrive screen.
+enum NexaActionVariant { primary, tonal, dashed, text, destructive, icon }
+
+/// Action button families:
 ///
-/// Renders Flutter's Material 3 [FilledButton], themed by [AppTheme] with the
-/// seeded primary role, full shape and a 48dp touch target.
+/// 1. Primary filled pill — blue, 56 dp high for major actions.
+/// 2. Secondary tonal pill — neutral raised surface.
+/// 3. Dashed-outline pill — real dashed painter, no solid border.
+/// 4. Text action — quiet blue text.
+/// 5. Destructive filled pill — strong red.
+/// 6. Icon-only circular action.
+class NexaActionButton extends StatelessWidget {
+  const NexaActionButton({
+    super.key,
+    required this.variant,
+    required this.onPressed,
+    this.label,
+    this.child,
+    this.icon,
+    this.fullWidth = false,
+    this.isLoading = false,
+    this.tooltip,
+    this.tone,
+    this.foregroundColor,
+    this.backgroundColor,
+    this.padding,
+  });
+
+  final NexaActionVariant variant;
+  final VoidCallback? onPressed;
+  final String? label;
+  final Widget? child;
+  final IconData? icon;
+  final bool fullWidth;
+  final bool isLoading;
+  final String? tooltip;
+  final NexaTone? tone;
+  final Color? foregroundColor;
+  final Color? backgroundColor;
+  final EdgeInsetsGeometry? padding;
+
+  Widget _content(Color color) {
+    if (isLoading) {
+      return SizedBox(
+        width: AppDimens.iconSmall,
+        height: AppDimens.iconSmall,
+        child: CircularProgressIndicator(strokeWidth: 2, color: color),
+      );
+    }
+    final text = child ??
+        (label == null
+            ? null
+            : Text(
+                label!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ));
+    if (icon == null) return text ?? const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, size: AppDimens.iconSmall),
+        if (text != null) ...[
+          const SizedBox(width: AppDimens.space8),
+          Flexible(child: text),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final brightness = scheme.brightness;
+    final height = AppDimens.touchTargetLarge;
+    final minSize = Size(fullWidth ? double.infinity : 64, height);
+    final styleText = AppTextStyle.resolve(context, AppTextStyle.labelLarge);
+
+    switch (variant) {
+      case NexaActionVariant.primary:
+        final bg = backgroundColor ?? AppColors.blueFor(brightness);
+        final fg = foregroundColor ?? AppColors.onBlue;
+        final button = FilledButton(
+          onPressed: isLoading ? null : onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: bg,
+            foregroundColor: fg,
+            disabledBackgroundColor: bg.withValues(alpha: 0.32),
+            disabledForegroundColor: fg.withValues(alpha: 0.72),
+            minimumSize: minSize,
+            padding: padding ??
+                const EdgeInsets.symmetric(horizontal: AppDimens.space24),
+            shape: const StadiumBorder(),
+            textStyle: styleText,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: _content(fg),
+        );
+        return fullWidth
+            ? SizedBox(width: double.infinity, child: button)
+            : button;
+
+      case NexaActionVariant.tonal:
+        final bg = backgroundColor ??
+            (tone == null
+                ? scheme.surfaceContainerHigh
+                : nexaToneColors(tone!, scheme).container);
+        final fg = foregroundColor ??
+            (tone == null
+                ? scheme.onSurface
+                : nexaToneColors(tone!, scheme).content);
+        final button = FilledButton(
+          onPressed: isLoading ? null : onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: bg,
+            foregroundColor: fg,
+            disabledBackgroundColor: bg.withValues(alpha: 0.4),
+            disabledForegroundColor: fg.withValues(alpha: 0.55),
+            minimumSize: minSize,
+            padding: padding ??
+                const EdgeInsets.symmetric(horizontal: AppDimens.space24),
+            shape: const StadiumBorder(),
+            textStyle: styleText,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: _content(fg),
+        );
+        return fullWidth
+            ? SizedBox(width: double.infinity, child: button)
+            : button;
+
+      case NexaActionVariant.dashed:
+        final fg = foregroundColor ?? scheme.onSurface;
+        final dashColor = backgroundColor == null && tone == null
+            ? scheme.outline
+            : (backgroundColor ?? nexaToneColors(tone!, scheme).container);
+        final control = _NexaDashedAction(
+          onPressed: isLoading ? null : onPressed,
+          foreground: fg,
+          dashColor: dashColor,
+          minHeight: height,
+          padding: padding ??
+              const EdgeInsets.symmetric(horizontal: AppDimens.space24),
+          child: _content(fg),
+        );
+        return fullWidth
+            ? SizedBox(width: double.infinity, child: control)
+            : control;
+
+      case NexaActionVariant.text:
+        final fg = foregroundColor ??
+            (tone == null
+                ? AppColors.blueFor(brightness)
+                : nexaToneColors(tone!, scheme).content);
+        final button = TextButton(
+          onPressed: isLoading ? null : onPressed,
+          style: TextButton.styleFrom(
+            foregroundColor: fg,
+            minimumSize:
+                Size(fullWidth ? double.infinity : 48, AppDimens.touchTarget),
+            padding: padding ??
+                const EdgeInsets.symmetric(
+                  horizontal: AppDimens.space16,
+                  vertical: AppDimens.space8,
+                ),
+            shape: const StadiumBorder(),
+            textStyle: styleText,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: _content(fg),
+        );
+        return fullWidth
+            ? SizedBox(width: double.infinity, child: button)
+            : button;
+
+      case NexaActionVariant.destructive:
+        final bg = backgroundColor ?? AppColors.destructiveFor(brightness);
+        final fg = foregroundColor ?? AppColors.onDestructive;
+        final button = FilledButton(
+          onPressed: isLoading ? null : onPressed,
+          style: FilledButton.styleFrom(
+            backgroundColor: bg,
+            foregroundColor: fg,
+            disabledBackgroundColor: bg.withValues(alpha: 0.38),
+            disabledForegroundColor: fg.withValues(alpha: 0.72),
+            minimumSize: minSize,
+            padding: padding ??
+                const EdgeInsets.symmetric(horizontal: AppDimens.space24),
+            shape: const StadiumBorder(),
+            textStyle: styleText,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: _content(fg),
+        );
+        return fullWidth
+            ? SizedBox(width: double.infinity, child: button)
+            : button;
+
+      case NexaActionVariant.icon:
+        return IconButton(
+          onPressed: onPressed,
+          tooltip: tooltip,
+          icon: Icon(icon, size: AppDimens.iconMedium),
+          style: IconButton.styleFrom(
+            backgroundColor: backgroundColor ??
+                (tone == null
+                    ? scheme.surfaceContainerHigh
+                    : nexaToneColors(tone!, scheme).container),
+            foregroundColor: foregroundColor ??
+                (tone == null
+                    ? scheme.onSurface
+                    : nexaToneColors(tone!, scheme).content),
+            disabledBackgroundColor: scheme.surfaceContainerLow,
+            disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.38),
+            minimumSize:
+                const Size(AppDimens.touchTarget, AppDimens.touchTarget),
+            shape: const CircleBorder(),
+          ),
+        );
+    }
+  }
+}
+
+/// A custom pill button that draws a real dashed outline.
+class _NexaDashedAction extends StatelessWidget {
+  const _NexaDashedAction({
+    required this.onPressed,
+    required this.foreground,
+    required this.dashColor,
+    required this.minHeight,
+    required this.padding,
+    required this.child,
+  });
+
+  final VoidCallback? onPressed;
+  final Color foreground;
+  final Color dashColor;
+  final double minHeight;
+  final EdgeInsetsGeometry padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    final fg = enabled ? foreground : foreground.withValues(alpha: 0.45);
+    final edge = enabled ? dashColor : dashColor.withValues(alpha: 0.45);
+    final radius = minHeight / 2;
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const StadiumBorder(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minHeight),
+            child: CustomPaint(
+              painter: NexaDashedBorderPainter(
+                color: edge,
+                radius: radius,
+                strokeWidth: 1.4,
+              ),
+              child: DefaultTextStyle.merge(
+                style: AppTextStyle.resolve(context, AppTextStyle.labelLarge)
+                    .copyWith(color: fg),
+                child: Padding(
+                  padding: padding,
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: IconTheme.merge(
+                      data: IconThemeData(color: fg),
+                      child: DefaultTextStyle.merge(
+                        style: TextStyle(color: fg),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Paints a dashed rounded-rectangle outline using real path metrics.
+class NexaDashedBorderPainter extends CustomPainter {
+  const NexaDashedBorderPainter({
+    required this.color,
+    this.radius = AppShape.pill,
+    this.strokeWidth = 1.4,
+    this.dashLength = 7,
+    this.gapLength = 5,
+  });
+
+  final Color color;
+  final double radius;
+  final double strokeWidth;
+  final double dashLength;
+  final double gapLength;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(math.min(radius, size.shortestSide / 2)),
+    );
+    final path = Path()..addRRect(rrect);
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final end = math.min(distance + dashLength, metric.length);
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance = end + gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant NexaDashedBorderPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.radius != radius ||
+      oldDelegate.strokeWidth != strokeWidth;
+}
+
+/// Primary filled button — most prominent action (blue pill, 56 dp).
 class NexaFilledButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Widget child;
@@ -27,23 +367,26 @@ class NexaFilledButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final brightness = scheme.brightness;
+    final fg = AppColors.onBlue;
 
     Widget buttonChild = isLoading
         ? SizedBox(
             width: AppDimens.iconSmall,
             height: AppDimens.iconSmall,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: scheme.onPrimary,
-            ),
+            child: CircularProgressIndicator(strokeWidth: 2, color: fg),
           )
         : (icon != null
             ? Row(
                 mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  icon!,
+                  IconTheme.merge(
+                    data: IconThemeData(color: fg),
+                    child: icon!,
+                  ),
                   const SizedBox(width: AppDimens.space8),
-                  child,
+                  Flexible(child: child),
                 ],
               )
             : child);
@@ -51,13 +394,16 @@ class NexaFilledButton extends StatelessWidget {
     final button = FilledButton(
       onPressed: isLoading ? null : onPressed,
       style: FilledButton.styleFrom(
+        backgroundColor: AppColors.blueFor(brightness),
+        foregroundColor: fg,
+        disabledBackgroundColor:
+            AppColors.blueFor(brightness).withValues(alpha: 0.32),
+        disabledForegroundColor: fg.withValues(alpha: 0.72),
         minimumSize:
-            Size(fullWidth ? double.infinity : 64, AppDimens.touchTarget),
+            Size(fullWidth ? double.infinity : 64, AppDimens.touchTargetLarge),
         padding: padding ??
             const EdgeInsets.symmetric(horizontal: AppDimens.space24),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
-        ),
+        shape: const StadiumBorder(),
         textStyle: AppTextStyle.resolve(context, AppTextStyle.labelLarge),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
@@ -68,7 +414,7 @@ class NexaFilledButton extends StatelessWidget {
   }
 }
 
-/// Secondary outlined button.
+/// Secondary dashed-outline pill button.
 class NexaOutlinedButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Widget child;
@@ -92,41 +438,38 @@ class NexaOutlinedButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final fg = foregroundColor ?? scheme.onSurface;
+    final dash = borderColor ?? scheme.outline;
 
     Widget buttonChild = icon != null
         ? Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              icon!,
+              IconTheme.merge(data: IconThemeData(color: fg), child: icon!),
               const SizedBox(width: AppDimens.space8),
-              child,
+              Flexible(child: child),
             ],
           )
         : child;
 
-    final button = OutlinedButton(
+    final control = _NexaDashedAction(
       onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: foregroundColor ?? scheme.primary,
-        side: BorderSide(color: borderColor ?? scheme.outline, width: 1),
-        minimumSize:
-            Size(fullWidth ? double.infinity : 64, AppDimens.touchTarget),
-        padding: padding ??
-            const EdgeInsets.symmetric(horizontal: AppDimens.space24),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
-        ),
-        textStyle: AppTextStyle.resolve(context, AppTextStyle.labelLarge),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
+      foreground: fg,
+      dashColor: dash,
+      minHeight: AppDimens.touchTargetLarge,
+      padding:
+          padding ?? const EdgeInsets.symmetric(horizontal: AppDimens.space24),
       child: buttonChild,
     );
 
-    return fullWidth ? SizedBox(width: double.infinity, child: button) : button;
+    return fullWidth
+        ? SizedBox(width: double.infinity, child: control)
+        : control;
   }
 }
 
-/// Tertiary text button.
+/// Tertiary text button. Follows the central blue action colour.
 class NexaTextButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Widget child;
@@ -146,14 +489,16 @@ class NexaTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final fg = foregroundColor ?? AppColors.blueFor(scheme.brightness);
 
     Widget buttonChild = icon != null
         ? Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               icon!,
               const SizedBox(width: AppDimens.space8),
-              child,
+              Flexible(child: child),
             ],
           )
         : child;
@@ -161,15 +506,14 @@ class NexaTextButton extends StatelessWidget {
     return TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        foregroundColor: foregroundColor ?? scheme.primary,
+        foregroundColor: fg,
         padding: padding ??
             const EdgeInsets.symmetric(
               horizontal: AppDimens.space16,
               vertical: AppDimens.space8,
             ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-        ),
+        minimumSize: const Size(48, AppDimens.touchTarget),
+        shape: const StadiumBorder(),
         textStyle: AppTextStyle.resolve(context, AppTextStyle.labelLarge),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
@@ -178,7 +522,7 @@ class NexaTextButton extends StatelessWidget {
   }
 }
 
-/// Destructive filled button (Material error role).
+/// Destructive filled button (strong red surface, white ink).
 class NexaDestructiveButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Widget child;
@@ -196,20 +540,20 @@ class NexaDestructiveButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final bg = AppColors.destructiveFor(scheme.brightness);
 
     final button = FilledButton(
       onPressed: isLoading ? null : onPressed,
       style: FilledButton.styleFrom(
-        backgroundColor: scheme.error,
-        foregroundColor: scheme.onError,
-        minimumSize: Size(
-          fullWidth ? double.infinity : 64,
-          AppDimens.touchTarget,
-        ),
+        backgroundColor: bg,
+        foregroundColor: AppColors.onDestructive,
+        disabledBackgroundColor: bg.withValues(alpha: 0.38),
+        disabledForegroundColor:
+            AppColors.onDestructive.withValues(alpha: 0.72),
+        minimumSize:
+            Size(fullWidth ? double.infinity : 64, AppDimens.touchTargetLarge),
         padding: const EdgeInsets.symmetric(horizontal: AppDimens.space24),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
-        ),
+        shape: const StadiumBorder(),
         textStyle: AppTextStyle.resolve(context, AppTextStyle.labelLarge),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
@@ -219,7 +563,7 @@ class NexaDestructiveButton extends StatelessWidget {
               height: AppDimens.iconSmall,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: scheme.onError,
+                color: AppColors.onDestructive,
               ),
             )
           : child,
@@ -255,7 +599,7 @@ class NexaIconButton extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final fg = color ?? scheme.onSurfaceVariant;
     final bg = backgroundColor ??
-        (isSelected ? scheme.secondaryContainer : Colors.transparent);
+        (isSelected ? scheme.primaryContainer : Colors.transparent);
 
     return IconButton(
       onPressed: onPressed,
@@ -266,16 +610,13 @@ class NexaIconButton extends StatelessWidget {
         foregroundColor: fg,
         minimumSize: const Size(AppDimens.touchTarget, AppDimens.touchTarget),
         padding: const EdgeInsets.all(AppDimens.space8),
-        shape: const StadiumBorder(),
+        shape: const CircleBorder(),
       ),
     );
   }
 }
 
 /// Standard back affordance for a pushed NexaDrive page.
-///
-/// Uses `maybePop` so it is safe on a root route, and pulls its label from
-/// `MaterialLocalizations` so it is localised rather than hard-coded "Back".
 class NexaBackButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final IconData icon;
@@ -326,8 +667,8 @@ class NexaFilledIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final bg = backgroundColor ?? scheme.primary;
-    final fg = foregroundColor ?? scheme.onPrimary;
+    final bg = backgroundColor ?? AppColors.blueFor(scheme.brightness);
+    final fg = foregroundColor ?? AppColors.onBlue;
 
     return IconButton.filled(
       onPressed: onPressed,
@@ -338,7 +679,7 @@ class NexaFilledIconButton extends StatelessWidget {
         foregroundColor: fg,
         minimumSize: const Size(AppDimens.touchTarget, AppDimens.touchTarget),
         padding: const EdgeInsets.all(AppDimens.space8),
-        shape: const StadiumBorder(),
+        shape: const CircleBorder(),
       ),
     );
   }
@@ -380,18 +721,17 @@ class NexaSegmentedControl<T> extends StatelessWidget {
       style: ButtonStyle(
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return selectedColor ?? scheme.secondaryContainer;
+            return selectedColor ?? scheme.primaryContainer;
           }
           return Colors.transparent;
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return scheme.onSecondaryContainer;
+            return scheme.onPrimaryContainer;
           }
           return unselectedColor ?? scheme.onSurfaceVariant;
         }),
-        side:
-            WidgetStatePropertyAll(BorderSide(color: scheme.outline, width: 1)),
+        side: const WidgetStatePropertyAll(BorderSide.none),
         shape: const WidgetStatePropertyAll(StadiumBorder()),
         minimumSize: const WidgetStatePropertyAll(
           Size(64, AppDimens.touchTarget),
@@ -410,8 +750,7 @@ class NexaSegmentedControl<T> extends StatelessWidget {
 }
 
 /// A header action button in the NexaDrive masthead style: a quiet circular
-/// `surfaceContainerHigh` tonal button. Every page header uses this shape so
-/// refresh, select and menu actions read as one family beside the back button.
+/// `surfaceContainerHigh` tonal button.
 class NexaHeaderIconButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;

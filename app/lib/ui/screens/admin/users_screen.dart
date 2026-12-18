@@ -355,56 +355,17 @@ class _SummaryStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     String plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
 
-    Widget cell(IconData icon, Color color, String label) => Expanded(
-          child: Row(
-            children: [
-              Icon(icon, size: AppDimens.iconSmall, color: color),
-              const SizedBox(width: AppDimens.space8),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.caption.copyWith(
-                    color: scheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-
-    return NexaSurface(
-      level: NexaSurfaceLevel.grouped,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppDimens.space12,
-        vertical: AppDimens.space12,
-      ),
-      child: Row(
-        children: [
-          cell(
-            Icons.people_outline_rounded,
-            scheme.primary,
-            plural(summary.total, 'account'),
-          ),
-          const SizedBox(width: AppDimens.space12),
-          cell(
-            Icons.admin_panel_settings_outlined,
-            scheme.primary,
-            plural(summary.admins, 'admin'),
-          ),
-          const SizedBox(width: AppDimens.space12),
-          cell(
-            Icons.block_rounded,
-            AppColors.warningFor(Theme.of(context).brightness),
-            plural(summary.blocked, 'blocked'),
-          ),
-        ],
-      ),
+    return NexaFeatureCard(
+      variant: NexaFeatureCardVariant.panel,
+      contrasting: true,
+      tone: NexaTone.secondary,
+      icon: Icons.group_rounded,
+      status: 'Team',
+      title: plural(summary.total, 'account'),
+      description: '${plural(summary.admins, 'admin')} · '
+          '${plural(summary.blocked, 'blocked')}',
     );
   }
 }

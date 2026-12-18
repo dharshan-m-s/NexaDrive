@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../core/design/app_dimensions.dart';
-import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/models/file_entry.dart';
 import '../../../core/utils/format.dart';
@@ -344,87 +343,33 @@ class _RecoveryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return NexaExpressiveCard(
-      radius: AppShape.card,
-      padding: const EdgeInsets.all(AppDimens.space16),
-      child: Column(
+    return NexaFeatureCard(
+      variant: NexaFeatureCardVariant.panel,
+      tone: NexaTone.warm,
+      icon: Icons.delete_sweep_rounded,
+      status: 'Trash',
+      title: '$count ${count == 1 ? 'item' : 'items'}',
+      description: selectedCount == 0
+          ? 'Restore them, or remove them permanently.'
+          : '$selectedCount selected',
+      action: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '$count ${count == 1 ? 'item' : 'items'}',
-            style: AppTextStyle.groupTitle.copyWith(
-              color: scheme.onSurface,
-            ),
+          NexaActionButton(
+            variant: NexaActionVariant.tonal,
+            fullWidth: true,
+            icon:
+                allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+            label: allSelected ? 'Clear' : 'Select',
+            onPressed: busy ? null : onSelectAll,
           ),
-          const SizedBox(height: AppDimens.space2),
-          Text(
-            selectedCount == 0
-                ? 'Restore them, or remove them permanently.'
-                : '$selectedCount selected',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.bodySmall.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppDimens.space12),
-          // Actions get their own row so the summary text is never truncated
-          // beside two buttons on a narrow phone.
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: AppDimens.touchTarget,
-                  child: TextButton.icon(
-                    onPressed: busy ? null : onSelectAll,
-                    icon: Icon(
-                      allSelected
-                          ? Icons.deselect_rounded
-                          : Icons.select_all_rounded,
-                      size: AppDimens.iconSmall,
-                    ),
-                    label: Text(allSelected ? 'Clear' : 'Select'),
-                    style: TextButton.styleFrom(
-                      shape: const StadiumBorder(),
-                      foregroundColor: scheme.onSecondaryContainer,
-                      backgroundColor: scheme.secondaryContainer,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppDimens.space12,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppDimens.space8),
-              Expanded(
-                child: SizedBox(
-                  height: AppDimens.touchTarget,
-                  child: FilledButton(
-                    onPressed: busy ? null : onDelete,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.error,
-                      foregroundColor: scheme.onError,
-                      shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppDimens.space12,
-                      ),
-                    ),
-                    child: busy
-                        ? SizedBox(
-                            width: AppDimens.iconSmall,
-                            height: AppDimens.iconSmall,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: scheme.onError,
-                            ),
-                          )
-                        : Text(destructiveLabel),
-                  ),
-                ),
-              ),
-            ],
+          const SizedBox(height: AppDimens.space8),
+          NexaDestructiveButton(
+            fullWidth: true,
+            isLoading: busy,
+            onPressed: busy ? null : onDelete,
+            child: Text(destructiveLabel),
           ),
         ],
       ),

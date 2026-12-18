@@ -189,11 +189,14 @@ class _CapacityPanel extends StatelessWidget {
     final hasQuota = storage.quotaBytes != null;
     final percent = (storage.usageFraction * 100).round();
 
-    final onHero = scheme.onSurface;
-    final muted = scheme.onSurfaceVariant;
+    final dark = scheme.brightness == Brightness.dark;
+    final background = dark ? const Color(0xFF2E2E33) : const Color(0xFFF0EBE4);
+    final onHero = dark ? AppColors.inkDark : AppColors.inkLight;
+    final muted = onHero.withValues(alpha: 0.68);
+    final accent = AppColors.primaryFor(scheme.brightness);
     return NexaSurface(
       level: NexaSurfaceLevel.grouped,
-      color: scheme.surfaceContainer,
+      color: background,
       radius: AppShape.card,
       padding: const EdgeInsets.all(AppDimens.space20),
       child: Column(
@@ -239,9 +242,9 @@ class _CapacityPanel extends StatelessWidget {
                       size: const Size.square(112),
                       painter: _CapacityRingPainter(
                         fraction: hasQuota ? storage.usageFraction : 0,
-                        track: scheme.surfaceContainerHighest,
-                        // Chart series are encoded in M3 roles, not raw hex.
-                        progress: scheme.primary,
+                        track: onHero.withValues(alpha: 0.12),
+                        // The lime identity marks storage progress.
+                        progress: accent,
                       ),
                     ),
                     Column(
@@ -249,14 +252,14 @@ class _CapacityPanel extends StatelessWidget {
                       children: [
                         Text(
                           hasQuota ? '$percent%' : '∞',
-                          style: AppTextStyle.titleLarge.copyWith(
-                            color: scheme.onSurface,
+                          style: AppTextStyle.statValue.copyWith(
+                            color: onHero,
                           ),
                         ),
                         Text(
                           hasQuota ? 'used' : 'no limit',
                           style: AppTextStyle.labelSmall.copyWith(
-                            color: scheme.onSurfaceVariant,
+                            color: muted,
                           ),
                         ),
                       ],
@@ -272,8 +275,8 @@ class _CapacityPanel extends StatelessWidget {
             child: LinearProgressIndicator(
               value: hasQuota ? storage.usageFraction : 0.0,
               minHeight: AppDimens.space8,
-              color: scheme.primary,
-              backgroundColor: scheme.surfaceContainerHighest,
+              color: accent,
+              backgroundColor: onHero.withValues(alpha: 0.14),
               semanticsLabel: 'Storage capacity used',
             ),
           ),
@@ -284,7 +287,7 @@ class _CapacityPanel extends StatelessWidget {
                 child: _CapacityValue(
                   label: 'Used',
                   value: Format.bytes(storage.usedBytes),
-                  color: scheme.primary,
+                  color: accent,
                 ),
               ),
               Expanded(
@@ -292,7 +295,7 @@ class _CapacityPanel extends StatelessWidget {
                   label: 'Available',
                   value:
                       hasQuota ? Format.bytes(storage.freeBytes) : 'No limit',
-                  color: scheme.outline,
+                  color: onHero.withValues(alpha: 0.6),
                 ),
               ),
             ],
@@ -416,10 +419,14 @@ class _MetricPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          NexaIconBadge(
+          NexaExpressiveBadge(
             icon: icon,
-            tone: NexaTone.secondary,
+            tone: tint == scheme.secondary
+                ? NexaTone.secondary
+                : NexaTone.primary,
+            active: true,
             size: AppDimens.iconTile,
+            iconSize: AppDimens.iconMedium,
           ),
           const SizedBox(height: AppDimens.space12),
           Text(
@@ -429,13 +436,15 @@ class _MetricPanel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppDimens.space4),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.expressiveRow.copyWith(
-              fontSize: 20,
-              color: scheme.onSurface,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: AppTextStyle.statValue.copyWith(
+                color: scheme.onSurface,
+              ),
             ),
           ),
         ],

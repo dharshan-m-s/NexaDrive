@@ -57,13 +57,66 @@ abstract final class AppShape {
       RoundedRectangleBorder(borderRadius: BorderRadius.circular(group));
 }
 
-/// Builds a rounded polygon: a circle when [depth] is 0, a scalloped
+/// Builds a smooth closed polar path through [radius] samples.
+///
+/// The polar function returns a radius multiplier (1 = the base radius).
+/// Samples are joined with Catmull-Rom cubic segments, so a scalloped contour
+/// stays organic and rounded instead of reading as a jagged polygon.
+Path _nexaSmoothPolarPath(
+  Rect rect,
+  double Function(double angle) radius, {
+  int samples = 144,
+}) {
+  final center = rect.center;
+  final base = rect.shortestSide / 2;
+  final points = <Offset>[];
+  for (var i = 0; i < samples; i++) {
+    final angle = -math.pi / 2 + i * 2 * math.pi / samples;
+    final r = base * radius(angle);
+    points.add(
+      Offset(
+        center.dx + math.cos(angle) * r,
+        center.dy + math.sin(angle) * r,
+      ),
+    );
+  }
+  final path = Path()..moveTo(points.first.dx, points.first.dy);
+  for (var i = 0; i < samples; i++) {
+    final p0 = points[(i - 1 + samples) % samples];
+    final p1 = points[i];
+    final p2 = points[(i + 1) % samples];
+    final p3 = points[(i + 2) % samples];
+    final c1 = Offset(
+      p1.dx + (p2.dx - p0.dx) / 6,
+      p1.dy + (p2.dy - p0.dy) / 6,
+    );
+    final c2 = Offset(
+      p2.dx - (p3.dx - p1.dx) / 6,
+      p2.dy - (p3.dy - p1.dy) / 6,
+    );
+    path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
+  }
+  path.close();
+  return path;
+}
+
+/// Smooth scallop radius: a circle when [depth] is 0, a rounded cookie as
+/// [depth] grows. [lobes] is the number of soft petals.
+double _nexaScallopRadius(
+  double angle, {
+  required int lobes,
+  required double depth,
+  required double rotation,
+}) {
+  final wave = 0.5 + 0.5 * math.cos(lobes * (angle - rotation));
+  return 1 - depth * wave;
+}
+
+/// Builds a rounded scalloped shape: a circle when [depth] is 0, a scalloped
 /// "cookie" as [depth] grows.
 ///
-/// Points alternate between the outer and inner radius, and each corner is
-/// rounded by curving through the midpoint of its edges. This is the Flutter
-/// equivalent of the `Morph` + `MaterialShapes` idea used by ii-tools: the
-/// same path is reused for every frame of a state animation.
+/// The same path is reused for every frame of a state animation, so circle
+/// and scallop morph through real intermediate contours.
 Path nexaStateShapePath(
   Rect rect, {
   int sides = 9,
@@ -74,34 +127,76 @@ Path nexaStateShapePath(
   if (clampedDepth == 0) {
     return Path()..addOval(rect);
   }
-  final center = rect.center;
-  final outer = rect.shortestSide / 2;
-  final inner = outer * (1 - clampedDepth);
-  final count = math.max(6, sides * 2);
-  final points = <Offset>[];
-  for (var i = 0; i < count; i++) {
-    final angle = rotation + i * 2 * math.pi / count;
-    final radius = i.isEven ? outer : inner;
-    points.add(
-      Offset(
-        center.dx + math.cos(angle) * radius,
-        center.dy + math.sin(angle) * radius,
-      ),
-    );
-  }
-  final path = Path();
-  Offset midpoint(Offset a, Offset b) =>
-      Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
-  final start = midpoint(points.last, points.first);
-  path.moveTo(start.dx, start.dy);
-  for (var i = 0; i < points.length; i++) {
-    final point = points[i];
-    final next = points[(i + 1) % points.length];
-    final end = midpoint(point, next);
-    path.quadraticBezierTo(point.dx, point.dy, end.dx, end.dy);
-  }
-  path.close();
-  return path;
+  final lobes = math.max(6, sides);
+  return _nexaSmoothPolarPath(
+    rect,
+    (angle) => _nexaScallopRadius(
+      angle,
+      lobes: lobes,
+      depth: clampedDepth,
+      rotation: rotation,
+    ),
+    samples: (lobes * 14).clamp(96, 240),
+  );
+}
+
+/// A deep scalloped flower: 9–12 rounded lobes with a pronounced petal cut.
+Path nexaFlowerPath(
+  Rect rect, {
+  int lobes = 10,
+  double depth = 0.28,
+  double rotation = -math.pi / 2,
+}) {
+  final clamped = depth.clamp(0.0, 0.4).toDouble();
+  final count = math.max(6, lobes);
+  return _nexaSmoothPolarPath(
+    rect,
+    (angle) => _nexaScallopRadius(
+      angle,
+      lobes: count,
+      depth: clamped,
+      rotation: rotation,
+    ),
+    samples: (count * 16).clamp(112, 260),
+  );
+}
+
+/// A soft burst: many small rounded rays around a solid core.
+Path nexaBurstPath(
+  Rect rect, {
+  int points = 12,
+  double depth = 0.18,
+  double rotation = -math.pi / 2,
+}) {
+  final clamped = depth.clamp(0.0, 0.4).toDouble();
+  final count = math.max(8, points);
+  return _nexaSmoothPolarPath(
+    rect,
+    (angle) {
+      final wave = 0.5 + 0.5 * math.cos(count * (angle - rotation));
+      // A rounded ray tip: the wave is sharpened slightly but stays smooth.
+      return 1 - clamped * math.pow(wave, 0.72);
+    },
+    samples: (count * 12).clamp(120, 240),
+  );
+}
+
+/// A low-frequency organic blob for decorative backgrounds.
+Path nexaOrganicBlobPath(
+  Rect rect, {
+  double amount = 0.1,
+  double phase = 0,
+}) {
+  final safe = amount.clamp(0.0, 0.2).toDouble();
+  return _nexaSmoothPolarPath(
+    rect,
+    (angle) =>
+        1 +
+        safe * math.sin(2 * angle + phase) +
+        safe * 0.7 * math.cos(3 * angle - phase * 0.6) +
+        safe * 0.45 * math.sin(5 * angle + phase * 1.4),
+    samples: 160,
+  );
 }
 
 /// A [ShapeBorder] whose scallop depth can be animated.

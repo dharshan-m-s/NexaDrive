@@ -3,7 +3,7 @@ import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_button.dart';
-import 'nexa_expressive.dart';
+import 'nexa_organic_shape.dart';
 import 'nexa_surface.dart';
 
 /// Layered tonal artwork for empty states — no optical glass or heavy shadows.
@@ -29,32 +29,26 @@ class _EmptyIllustration extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            // A quiet tonal disc behind the scalloped mark: grounded at the
-            // lower-left so the two shapes read as one composition instead of
-            // a stray decorative ear.
+            // A quiet lavender organic mark behind the lime flower: two shape
+            // families layered into one illustration.
             Positioned(
-              left: 0,
-              bottom: base * 0.04,
-              child: Opacity(
-                opacity: 0.75,
-                child: Container(
-                  width: base * 0.58,
-                  height: base * 0.58,
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    shape: BoxShape.circle,
-                  ),
-                ),
+              right: 0,
+              top: base * 0.02,
+              child: NexaOrganicShape(
+                kind: NexaOrganicKind.softBurst,
+                color: scheme.secondaryContainer,
+                size: base * 0.62,
+                sides: 12,
               ),
             ),
-            NexaStateShape(
-              active: true,
+            NexaOrganicShape(
+              kind: NexaOrganicKind.deepFlower,
               color: scheme.primaryContainer,
               size: base,
-              sides: 12,
+              sides: 10,
               child: Icon(
                 icon,
-                size: base * 0.44,
+                size: base * 0.42,
                 color: scheme.onPrimaryContainer,
               ),
             ),
@@ -131,10 +125,11 @@ class NexaEmptyState extends StatelessWidget {
           ],
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: AppDimens.space16),
-            NexaTextButton(
+            NexaActionButton(
+              variant: NexaActionVariant.primary,
               onPressed: onAction,
-              icon: Icon(actionIcon, size: AppDimens.iconSmall),
-              child: Text(actionLabel!),
+              icon: actionIcon,
+              label: actionLabel,
             ),
           ],
           if (secondary != null) ...[

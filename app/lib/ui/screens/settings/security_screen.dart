@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/design/app_dimensions.dart';
-import '../../../core/design/app_typography.dart';
 import '../../../services/api.dart';
 import '../../../services/session.dart';
 import '../../widgets/nexa_components.dart';
@@ -214,7 +213,6 @@ class _SecurityScreenState extends State<SecurityScreen> {
   }
 
   Widget _buildList() {
-    final scheme = Theme.of(context).colorScheme;
     SessionInfo? current;
     final others = <SessionInfo>[];
     for (final s in sessions) {
@@ -269,23 +267,23 @@ class _SecurityScreenState extends State<SecurityScreen> {
             ),
           const SizedBox(height: AppDimens.space8),
           NexaSectionHeader('Sign out'),
-          NexaGroupedList(
+          NexaGroupedSurface(
+            tone: NexaTone.error,
             children: [
-              NexaListTile(
-                leadingIcon: Icons.devices_other_rounded,
+              NexaSettingsRow(
+                icon: Icons.devices_other_rounded,
+                tone: NexaTone.warm,
                 enabled: !_busy,
-                showChevron: false,
                 title: 'Sign out of other sessions',
-                subtitle: 'Keeps this device signed in',
+                description: 'Keeps this device signed in',
                 onTap: _revokeOtherSessions,
               ),
-              NexaListTile(
-                leadingIcon: Icons.logout_rounded,
-                leadingIconColor: scheme.error,
+              NexaSettingsRow(
+                icon: Icons.logout_rounded,
+                tone: NexaTone.error,
                 enabled: !_busy,
-                showChevron: false,
                 title: 'Sign out everywhere',
-                subtitle: 'Every device, including this one',
+                description: 'Every device, including this one',
                 onTap: _signOutEverywhere,
               ),
             ],
@@ -373,94 +371,39 @@ class _CurrentDeviceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final subtitle = _currentDeviceSubtitle(session);
 
-    return NexaExpressiveCard(
-      padding: const EdgeInsets.all(AppDimens.space20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              NexaStateShape(
-                active: true,
-                color: scheme.primaryContainer,
-                size: AppDimens.iconTile,
-                child: Icon(
-                  _platformIcon(session.platform),
-                  size: AppDimens.iconMedium,
-                  color: scheme.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(width: AppDimens.space12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'This device',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.groupTitle.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    if (subtitle != null)
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.bodySmall.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppDimens.space8),
-              const NexaTonalPill(
-                'Current',
-                tone: NexaTone.primary,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppDimens.space16),
-          _MetaRow(
-            label: 'Last active',
-            value: _sessionRelativeTime(session.lastActivity),
-          ),
-          const SizedBox(height: AppDimens.space8),
-          _MetaRow(
-            label: 'Signed in',
-            value: _sessionShortDate(session.createdAt),
-          ),
-          const SizedBox(height: AppDimens.space8),
-          _MetaRow(
-            label: 'Expires',
-            value: _sessionShortDate(session.expiresAt),
-          ),
-          const SizedBox(height: AppDimens.space8),
-          Tooltip(
-            message: 'Sign out of this device',
-            child: SizedBox(
-              width: double.infinity,
-              child: TextButton.icon(
-                onPressed: busy ? null : onRevoke,
-                icon: const Icon(
-                  Icons.logout_rounded,
-                  size: AppDimens.iconMedium,
-                ),
-                label: const Text('Sign out of this device'),
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.error,
-                  minimumSize: const Size.fromHeight(AppDimens.touchTarget),
-                ),
-              ),
-            ),
-          ),
-        ],
+    return NexaStatusHero(
+      icon: _platformIcon(session.platform),
+      tone: NexaTone.secondary,
+      contrasting: true,
+      statusLabel: 'This device',
+      title: 'Current session',
+      description: subtitle ?? 'This device is signed in to your account.',
+      facts: [
+        NexaStatusFact(
+          icon: Icons.schedule_rounded,
+          label: 'Last active',
+          value: _sessionRelativeTime(session.lastActivity),
+        ),
+        NexaStatusFact(
+          icon: Icons.login_rounded,
+          label: 'Signed in',
+          value: _sessionShortDate(session.createdAt),
+        ),
+        NexaStatusFact(
+          icon: Icons.timer_outlined,
+          label: 'Expires',
+          value: _sessionShortDate(session.expiresAt),
+        ),
+      ],
+      primaryAction: Tooltip(
+        message: 'Sign out of this device',
+        child: NexaDestructiveButton(
+          onPressed: busy ? null : onRevoke,
+          fullWidth: true,
+          child: const Text('Sign out of this device'),
+        ),
       ),
     );
   }
@@ -507,44 +450,6 @@ class _SessionTile extends StatelessWidget {
   }
 }
 
-/// A label/value line inside the current-device card: quiet label on the
-/// leading edge, the value right-aligned so the dates form a clean column.
-class _MetaRow extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _MetaRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: AppTextStyle.bodySmall.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(width: AppDimens.space16),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: AppTextStyle.labelMedium.copyWith(
-              color: scheme.onSurface,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Subtitle for the current-device card: the reported device name, else the
-/// platform, else nothing — never the "Other session" fallback, which would
-/// read as a contradiction under "This device".
 String? _currentDeviceSubtitle(SessionInfo session) {
   final name = session.deviceName?.trim();
   if (name != null && name.isNotEmpty) return name;
@@ -552,8 +457,6 @@ String? _currentDeviceSubtitle(SessionInfo session) {
   return platform == 'Device' ? null : platform;
 }
 
-/// Human label for a session row: the device name the client reported, or
-/// the platform it came from when the session predates device metadata.
 String _deviceLabel(SessionInfo session) {
   final name = session.deviceName?.trim();
   if (name != null && name.isNotEmpty) return name;

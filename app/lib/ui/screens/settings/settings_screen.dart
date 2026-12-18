@@ -16,8 +16,9 @@ import '../../../services/session.dart';
 import 'security_screen.dart';
 import 'storage_cache_screen.dart';
 import '../../../update/update_controller.dart';
+import '../../widgets/nexa_button.dart';
 import '../../widgets/nexa_expressive.dart';
-import '../../widgets/nexa_grouped_list.dart';
+import '../../widgets/nexa_organic_shape.dart';
 import '../../widgets/nexa_list_tile.dart';
 import '../../widgets/nexa_page.dart';
 import '../../widgets/nexa_sheet.dart';
@@ -281,8 +282,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final brightness = scheme.brightness;
     final isAdmin = widget.session.role == 'admin';
     final session = widget.session;
+    final panel = nexaPanelColors(NexaTone.secondary, brightness);
+    final panelInk = panel.content;
+    final panelQuiet = panelInk.withValues(alpha: 0.82);
 
     return NexaPage(
       title: 'Settings',
@@ -292,127 +297,133 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Account hero: a primary-container card with an on-colour identity
-          // mark, echoing the home hero without competing with it.
+          // Account hero: a deliberately contrasting lavender panel with a
+          // scalloped identity mark, role badge and account state.
           Material(
-            color: scheme.primaryContainer,
+            color: panel.container,
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(AppShape.card),
             ),
-            child: Ink(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    scheme.primaryContainer,
-                    Color.lerp(
-                      scheme.primaryContainer,
-                      scheme.surfaceContainerHigh,
-                      0.55,
-                    )!,
-                  ],
-                ),
-              ),
+            child: InkWell(
+              onTap: () => _showServerDialog(context),
               child: Stack(
                 children: [
                   Positioned(
-                    right: -44,
-                    top: -54,
-                    child: ExcludeSemantics(
-                      child: IgnorePointer(
-                        child: Opacity(
-                          opacity: 0.06,
-                          child: NexaStateShape(
-                            active: true,
-                            color: scheme.onPrimaryContainer,
-                            size: 170,
-                            sides: 12,
-                            child: const SizedBox.shrink(),
-                          ),
-                        ),
-                      ),
+                    right: -60,
+                    top: -70,
+                    child: NexaDecorativeShape(
+                      kind: NexaOrganicKind.deepFlower,
+                      color: panelInk,
+                      size: 210,
+                      opacity: 0.12,
+                      sides: 11,
                     ),
                   ),
                   Padding(
                     padding: const EdgeInsets.all(AppDimens.space20),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        NexaStateShape(
-                          active: true,
-                          color: scheme.onPrimaryContainer,
-                          size: AppDimens.iconTileLarge,
-                          sides: 12,
-                          child: Text(
-                            _initial,
-                            style: AppTextStyle.expressiveRow.copyWith(
-                              fontSize: 20,
-                              color: scheme.primaryContainer,
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            NexaOrganicShape(
+                              kind: NexaOrganicKind.deepFlower,
+                              color: panelInk,
+                              size: 76,
+                              sides: 10,
+                              child: Text(
+                                _initial,
+                                style: AppTextStyle.expressiveTitle.copyWith(
+                                  fontSize: 30,
+                                  color: panel.container,
+                                ),
+                              ),
                             ),
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppDimens.space10,
+                                vertical: AppDimens.space4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: panelInk.withValues(alpha: 0.16),
+                                borderRadius:
+                                    BorderRadius.circular(AppShape.pill),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isAdmin
+                                        ? Icons.admin_panel_settings_outlined
+                                        : Icons.verified_user_outlined,
+                                    size: AppDimens.iconSmall,
+                                    color: panelInk,
+                                  ),
+                                  const SizedBox(width: AppDimens.space4),
+                                  Text(
+                                    isAdmin ? 'Administrator' : 'Member',
+                                    style: AppTextStyle.labelSmall.copyWith(
+                                      color: panelInk,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppDimens.space16),
+                        Text(
+                          session.displayName ?? session.username ?? '',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.expressiveTitle.copyWith(
+                            fontSize: 26,
+                            height: 30 / 26,
+                            color: panelInk,
                           ),
                         ),
-                        const SizedBox(width: AppDimens.space16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                session.displayName ?? session.username ?? '',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyle.expressiveTitle.copyWith(
-                                  fontSize: 24,
-                                  color: scheme.onPrimaryContainer,
-                                ),
+                        const SizedBox(height: AppDimens.space2),
+                        Text(
+                          _serverLine(session),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.live.copyWith(color: panelQuiet),
+                        ),
+                        const SizedBox(height: AppDimens.space12),
+                        Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: panelInk,
+                                shape: BoxShape.circle,
                               ),
-                              const SizedBox(height: AppDimens.space2),
-                              Text(
-                                _serverLine(session),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTextStyle.bodyMedium.copyWith(
-                                  color: scheme.onPrimaryContainer.withValues(
-                                    alpha: 0.86,
-                                  ),
-                                ),
+                            ),
+                            const SizedBox(width: AppDimens.space8),
+                            Text(
+                              'Signed in',
+                              style: AppTextStyle.chipLabel.copyWith(
+                                color: panelInk,
                               ),
-                              const SizedBox(height: AppDimens.space10),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppDimens.space10,
-                                  vertical: AppDimens.space4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: scheme.onPrimaryContainer.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                  borderRadius:
-                                      BorderRadius.circular(AppShape.pill),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      isAdmin
-                                          ? Icons.admin_panel_settings_outlined
-                                          : Icons.verified_user_outlined,
-                                      size: AppDimens.iconSmall,
-                                      color: scheme.onPrimaryContainer,
-                                    ),
-                                    const SizedBox(width: AppDimens.space4),
-                                    Text(
-                                      isAdmin ? 'Administrator' : 'Member',
-                                      style: AppTextStyle.labelSmall.copyWith(
-                                        color: scheme.onPrimaryContainer,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              'Connection',
+                              style: AppTextStyle.chipLabel.copyWith(
+                                color: panelQuiet,
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: AppDimens.space4),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: AppDimens.iconSmall,
+                              color: panelQuiet,
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -421,46 +432,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
-          const SizedBox(height: AppDimens.space24),
-          NexaGroupedList(
+          const SizedBox(height: AppDimens.space20),
+          NexaGroupedSurface(
             header: 'General',
             children: [
-              NexaListTile(
+              NexaSettingsRow(
                 icon: Icons.brightness_6_rounded,
+                tone: NexaTone.secondary,
                 title: 'Appearance',
-                subtitle: _themeLabel(session.themeMode),
+                description: _themeLabel(session.themeMode),
                 onTap: () => _changeTheme(context),
               ),
-              NexaListTile(
+              NexaSettingsRow(
                 icon: Icons.animation_outlined,
+                tone: NexaTone.secondary,
                 title: 'Reduce animations',
-                subtitle: 'Immediate changes and short fades only',
-                showChevron: false,
-                trailing: Semantics(
-                  label: 'Reduce animations',
-                  child: Switch(
-                    value: _reduceAnimations,
-                    onChanged: _toggleReduceAnimations,
-                  ),
-                ),
+                description: 'Immediate changes and short fades only',
+                switchValue: _reduceAnimations,
+                onSwitchChanged: _toggleReduceAnimations,
               ),
-              NexaListTile(
+              NexaSettingsRow(
                 icon: Icons.folder_shared_outlined,
+                tone: NexaTone.secondary,
                 title: 'Folder access mode',
-                subtitle: _folderAccessLabel(),
+                description: _folderAccessLabel(),
                 onTap: () => _changeFolderAccessMode(context),
               ),
-              NexaListTile(
+            ],
+          ),
+          const SizedBox(height: AppDimens.space16),
+          NexaGroupedSurface(
+            header: 'Storage & cache',
+            tone: NexaTone.primary,
+            children: [
+              NexaSettingsRow(
                 icon: Icons.cached_rounded,
+                tone: NexaTone.primary,
                 title: 'Cache retention',
-                subtitle:
+                description:
                     'Clear regenerable files after ${CachePolicy.label(_cacheRetention)}',
                 onTap: () => _changeCacheRetention(context),
               ),
-              NexaListTile(
+              NexaSettingsRow(
                 icon: Icons.storage_rounded,
+                tone: NexaTone.primary,
                 title: 'Storage & cache',
-                subtitle: 'Measured disk usage and cleanup',
+                description: 'Measured disk usage and cleanup',
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
@@ -469,10 +486,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   );
                 },
               ),
-              NexaListTile(
+            ],
+          ),
+          const SizedBox(height: AppDimens.space16),
+          NexaGroupedSurface(
+            header: 'Security',
+            tone: NexaTone.secondary,
+            children: [
+              NexaSettingsRow(
                 icon: Icons.security_rounded,
+                tone: NexaTone.secondary,
                 title: 'Security',
-                subtitle: 'Sessions and sign-in devices',
+                description: 'Sessions and sign-in devices',
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
@@ -485,60 +510,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
               if (Platform.isAndroid && _appLockEnabled != null)
-                NexaListTile(
+                NexaSettingsRow(
                   icon: Icons.lock_outline_rounded,
+                  tone: NexaTone.secondary,
                   title: 'App Lock',
-                  subtitle: _appLockEnabled == true
+                  description: _appLockEnabled == true
                       ? 'Locked with your device screen lock'
                       : 'Off',
-                  showChevron: false,
-                  trailing: Semantics(
-                    label: 'App Lock',
-                    child: Switch(
-                      value: _appLockEnabled == true,
-                      onChanged: _toggleAppLock,
-                    ),
-                  ),
+                  switchValue: _appLockEnabled == true,
+                  onSwitchChanged: _toggleAppLock,
                 ),
-              NexaListTile(
+            ],
+          ),
+          const SizedBox(height: AppDimens.space16),
+          NexaGroupedSurface(
+            header: 'Sync & transfers',
+            children: [
+              NexaSettingsRow(
                 icon: Icons.sync_rounded,
+                tone: NexaTone.secondary,
                 title: 'Sync center',
-                subtitle: 'Keep a local folder in step with the cloud',
+                description: 'Keep a local folder in step with the cloud',
                 onTap: widget.onOpenSync,
               ),
-              NexaListTile(
+              NexaSettingsRow(
                 icon: Icons.cloud_upload_outlined,
+                tone: NexaTone.tertiary,
                 title: 'Transfers',
-                subtitle: 'Offline upload queue and progress',
+                description: 'Offline upload queue and progress',
                 onTap: widget.onOpenTransfers,
               ),
-              NexaListTile(
+            ],
+          ),
+          const SizedBox(height: AppDimens.space16),
+          NexaGroupedSurface(
+            header: 'Notifications',
+            tone: NexaTone.warm,
+            children: [
+              NexaSettingsRow(
                 icon: Icons.notifications_outlined,
+                tone: NexaTone.warm,
                 title: 'Notifications',
-                subtitle: 'Backup and account alerts',
+                description: 'Backup and account alerts',
                 onTap: widget.onOpenNotifications,
               ),
             ],
           ),
-          NexaGroupedList(
-            header: 'Server',
+          const SizedBox(height: AppDimens.space16),
+          NexaGroupedSurface(
+            header: 'Connection',
             children: [
-              NexaListTile(
+              NexaSettingsRow(
                 icon: Icons.dns_outlined,
+                tone: NexaTone.tertiary,
                 title: 'Connected to',
-                subtitle: session.serverUrl ?? 'Not configured',
+                description: session.serverUrl ?? 'Not configured',
                 onTap: () => _showServerDialog(context),
               ),
             ],
           ),
           if (isAdmin) ...[
-            NexaGroupedList(
-              header: 'Admin',
+            const SizedBox(height: AppDimens.space16),
+            NexaGroupedSurface(
+              header: 'Administration',
               children: [
-                NexaListTile(
+                NexaSettingsRow(
                   icon: Icons.people_outline_rounded,
+                  tone: NexaTone.secondary,
                   title: 'Users',
-                  subtitle: 'Manage accounts and quotas',
+                  description: 'Manage accounts and quotas',
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -547,10 +587,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     );
                   },
                 ),
-                NexaListTile(
+                NexaSettingsRow(
                   icon: Icons.receipt_long_outlined,
+                  tone: NexaTone.secondary,
                   title: 'Audit log',
-                  subtitle: 'Review what happened and when',
+                  description: 'Review what happened and when',
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -562,14 +603,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ],
-          NexaGroupedList(
-            header: 'About',
+          const SizedBox(height: AppDimens.space16),
+          NexaGroupedSurface(
+            header: 'About & updates',
             children: [
               _UpdateCenterTile(controller: widget.updateController),
-              NexaListTile(
+              NexaSettingsRow(
                 icon: Icons.info_outline_rounded,
+                tone: NexaTone.neutral,
                 title: 'About NexaDrive',
-                subtitle: 'Your files. Your server. Your private cloud.',
+                description: 'Your files. Your server. Your private cloud.',
                 onTap: () {
                   showAboutDialog(
                     context: context,
@@ -584,24 +627,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
           const SizedBox(height: AppDimens.spaceLg),
-          SizedBox(
-            height: AppDimens.touchTargetLarge,
-            child: FilledButton.tonal(
-              onPressed: () => _confirmLogout(context),
-              style: FilledButton.styleFrom(
-                backgroundColor: scheme.errorContainer,
-                foregroundColor: scheme.onErrorContainer,
-                minimumSize: const Size.fromHeight(AppDimens.touchTargetLarge),
-                shape: const StadiumBorder(),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.logout_rounded, size: AppDimens.iconMedium),
-                  SizedBox(width: AppDimens.space8),
-                  Text('Sign out'),
-                ],
-              ),
+          NexaDestructiveButton(
+            onPressed: () => _confirmLogout(context),
+            fullWidth: true,
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.logout_rounded, size: AppDimens.iconMedium),
+                SizedBox(width: AppDimens.space8),
+                Text('Sign out'),
+              ],
             ),
           ),
           const SizedBox(height: AppDimens.space2xs),

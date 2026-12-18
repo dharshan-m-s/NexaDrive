@@ -25,7 +25,6 @@ abstract final class AppTheme {
     final onSurface = scheme.onSurface;
     final onSurfaceVariant = scheme.onSurfaceVariant;
     final primary = scheme.primary;
-    final onPrimary = scheme.onPrimary;
 
     final base = ThemeData(
       useMaterial3: true,
@@ -38,6 +37,8 @@ abstract final class AppTheme {
     );
 
     final textTheme = _textTheme(base.textTheme, onSurface, onSurfaceVariant);
+    final action = AppColors.blueFor(brightness);
+    final onAction = AppColors.onBlue;
     // Expressive surfaces are separated by tone and radius, not by lines. An
     // outline is drawn only when the system asks for high contrast, where tone
     // alone is not reliably perceivable.
@@ -96,22 +97,21 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: primary,
-          foregroundColor: onPrimary,
-          disabledBackgroundColor: primary.withValues(alpha: 0.12),
-          disabledForegroundColor: onSurface.withValues(alpha: 0.38),
-          minimumSize: const Size(64, AppDimens.touchTarget),
+          backgroundColor: action,
+          foregroundColor: onAction,
+          disabledBackgroundColor: action.withValues(alpha: 0.32),
+          disabledForegroundColor: onAction.withValues(alpha: 0.72),
+          minimumSize: const Size(64, AppDimens.touchTargetLarge),
           padding: const EdgeInsets.symmetric(horizontal: AppDimens.space24),
-          // Expressive buttons are pills. Shape carries the control's role:
-          // filled primary for the one action, tonal for the rest.
+          // Expressive buttons are pills. Blue carries the primary action.
           shape: const StadiumBorder(),
           textStyle: AppTextStyle.button,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: primary,
-          minimumSize: const Size(64, AppDimens.touchTarget),
+          foregroundColor: onSurface,
+          minimumSize: const Size(64, AppDimens.touchTargetLarge),
           padding: const EdgeInsets.symmetric(horizontal: AppDimens.space24),
           side: BorderSide.none,
           shape: const StadiumBorder(),
@@ -120,7 +120,7 @@ abstract final class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: primary,
+          foregroundColor: action,
           minimumSize: const Size(48, AppDimens.touchTarget),
           padding: const EdgeInsets.symmetric(horizontal: AppDimens.space12),
           shape: const StadiumBorder(),
@@ -131,11 +131,11 @@ abstract final class AppTheme {
         style: IconButton.styleFrom(
           minimumSize: const Size(AppDimens.touchTarget, AppDimens.touchTarget),
           foregroundColor: onSurfaceVariant,
-          shape: const StadiumBorder(),
+          shape: const CircleBorder(),
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: scheme.surfaceContainerLow,
+        backgroundColor: scheme.surfaceContainerHigh,
         selectedColor: scheme.primaryContainer,
         disabledColor: scheme.surfaceContainer.withValues(alpha: 0.5),
         labelStyle: AppTextStyle.labelLarge.copyWith(color: onSurface),
@@ -151,7 +151,7 @@ abstract final class AppTheme {
       ),
       searchBarTheme: SearchBarThemeData(
         elevation: const WidgetStatePropertyAll(0),
-        backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerLow),
+        backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainer),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
         shadowColor: const WidgetStatePropertyAll(Colors.transparent),
         hintStyle: WidgetStatePropertyAll(
@@ -167,7 +167,7 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainerHighest,
+        fillColor: scheme.surfaceContainerLow,
         isDense: false,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppDimens.space20,
@@ -175,12 +175,11 @@ abstract final class AppTheme {
         ),
         hintStyle: AppTextStyle.bodyLarge.copyWith(color: onSurfaceVariant),
         labelStyle: AppTextStyle.bodyLarge.copyWith(color: onSurfaceVariant),
-        floatingLabelStyle: AppTextStyle.bodySmall.copyWith(color: primary),
-        // Filled fields, not outlined ones: the reference uses no borders.
+        floatingLabelStyle: AppTextStyle.bodySmall.copyWith(color: action),
+        // Filled fields, not outlined ones: blue marks focus only.
         border: _fieldBorder(Colors.transparent, width: 0),
         enabledBorder: _fieldBorder(Colors.transparent, width: 0),
-        focusedBorder:
-            _fieldBorder(primary.withValues(alpha: 0.55), width: 1.5),
+        focusedBorder: _fieldBorder(action, width: 1.5),
         errorBorder: _fieldBorder(scheme.error, width: 1.5),
         focusedErrorBorder: _fieldBorder(scheme.error, width: 1.5),
       ),
@@ -233,7 +232,7 @@ abstract final class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         height: AppDimens.navBarHeight,
-        backgroundColor: scheme.surfaceContainerHigh,
+        backgroundColor: scheme.surfaceContainer,
         surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.primaryContainer,
         indicatorShape: const StadiumBorder(),
@@ -290,8 +289,8 @@ abstract final class AppTheme {
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: primary,
-        linearTrackColor: scheme.primaryContainer,
-        circularTrackColor: scheme.primaryContainer,
+        linearTrackColor: primary.withValues(alpha: 0.18),
+        circularTrackColor: primary.withValues(alpha: 0.18),
       ),
       scrollbarTheme: ScrollbarThemeData(
         thumbColor: WidgetStatePropertyAll(

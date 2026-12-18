@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../services/api.dart';
@@ -159,16 +160,21 @@ class _LoginScreenState extends State<LoginScreen> {
   /// The app mark: a tonal Material card carrying the cloud glyph. Its
   /// separation comes from the `primaryContainer` role, not a custom shadow.
   Widget _brandTile() {
-    final scheme = Theme.of(context).colorScheme;
-    return NexaStateShape(
-      active: true,
-      color: scheme.primaryContainer,
-      size: AppDimens.iconHero,
-      semanticLabel: 'NexaDrive',
-      child: Icon(
-        Icons.cloud_rounded,
-        size: AppDimens.iconTileLarge,
-        color: scheme.onPrimaryContainer,
+    final brightness = Theme.of(context).brightness;
+    final panel = AppColors.limePanelFor(brightness);
+    final ink = AppColors.onLimePanelFor(brightness);
+    return Semantics(
+      label: 'NexaDrive',
+      child: NexaOrganicShape(
+        kind: NexaOrganicKind.deepFlower,
+        color: panel,
+        size: 88,
+        sides: 10,
+        child: Icon(
+          Icons.cloud_rounded,
+          size: AppDimens.iconTileLarge,
+          color: ink,
+        ),
       ),
     );
   }
@@ -284,7 +290,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordFocus = FocusNode();
 
   Widget _submitButton() {
-    final scheme = Theme.of(context).colorScheme;
     return SizedBox(
       height: AppDimens.touchTargetLarge,
       child: FilledButton(
@@ -300,7 +305,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 height: AppDimens.iconMedium,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: scheme.onPrimary,
+                  color: AppColors.onBlue,
                 ),
               )
             : const Text('Sign in'),

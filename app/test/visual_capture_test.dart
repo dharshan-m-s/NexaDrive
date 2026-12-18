@@ -31,6 +31,9 @@ import 'package:nexadrive/ui/screens/notifications/notifications_screen.dart';
 import 'package:nexadrive/ui/screens/photos/photo_viewer.dart';
 import 'package:nexadrive/ui/screens/photos/photos_screen.dart';
 import 'package:nexadrive/ui/screens/search/search_screen.dart';
+import 'package:nexadrive/ui/screens/scanner/scan_pages_screen.dart';
+import 'package:nexadrive/ui/screens/scanner/scan_edit_screen.dart';
+import 'package:nexadrive/services/scan_processor.dart';
 import 'package:nexadrive/ui/screens/settings/security_screen.dart';
 import 'package:nexadrive/ui/screens/settings/settings_screen.dart';
 import 'package:nexadrive/ui/screens/settings/storage_cache_screen.dart';
@@ -1045,6 +1048,8 @@ void main() {
               onSync: () {},
               onTransfers: () {},
               onNotifications: () {},
+              accountName: 'Grace Hopper',
+              accountDetail: 'example.test',
             ),
             Expanded(
               child: ColoredBox(
@@ -1078,6 +1083,26 @@ void main() {
         ),
       ),
       'navigation-phone',
+    );
+  });
+
+  testWidgets('render scan pages and editor', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final scanBytes =
+        photoFixtures.isNotEmpty ? photoFixtures.values.first : photoBytes;
+    List<ScanPage> pages() => [
+          for (var i = 1; i <= 3; i++) ScanPage(original: scanBytes, number: i),
+        ];
+    await capture(
+      tester,
+      ScanPagesScreen(api: api(), folder: 'Scans', pages: pages()),
+      'scan-pages',
+    );
+    await capture(
+      tester,
+      ScanEditScreen(page: pages().first, totalPages: 3),
+      'scan-edit',
+      size: const Size(1280, 800),
     );
   });
 

@@ -2,17 +2,21 @@ import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
-import 'nexa_surface.dart';
 import 'nexa_chip.dart';
-import 'nexa_list_tile.dart';
+import 'nexa_expressive.dart';
 
 /// Material 3 grouped section for related settings and actions.
+///
+/// Rows belong to one shared outer shape with joined inner corners and a
+/// subtle 3 dp seam. An optional [tone] gives the group an accent surface
+/// family (for example lavender for supporting feature settings).
 class NexaGroupedList extends StatelessWidget {
   final String? header;
   final List<Widget> children;
   final EdgeInsetsGeometry? padding;
   final bool withDividers;
   final Widget? footer;
+  final NexaTone? tone;
 
   const NexaGroupedList({
     super.key,
@@ -21,48 +25,23 @@ class NexaGroupedList extends StatelessWidget {
     this.padding,
     this.withDividers = false,
     this.footer,
+    this.tone,
   });
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (header != null) NexaSectionHeader(header!, padding: padding),
-        // Rows that belong together share one shape: the seam between them is
-        // a 3 dp joint of the group tone, not a divider line.
-        NexaSurface(
-          level: NexaSurfaceLevel.grouped,
+        NexaGroupedSurface(
+          header: null,
+          footer: null,
+          tone: tone,
           radius: AppShape.group,
           padding: padding ?? const EdgeInsets.all(3),
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (!withDividers)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(AppShape.join),
-                    child: Material(
-                      color: scheme.surfaceContainerLow,
-                      child: children[i],
-                    ),
-                  )
-                else
-                  children[i],
-                if (i < children.length - 1)
-                  withDividers
-                      ? Divider(
-                          height: 0,
-                          thickness: 1,
-                          indent: _insetFor(children[i]),
-                          endIndent: AppDimens.pageMargin,
-                          color: scheme.outlineVariant,
-                        )
-                      : const SizedBox(height: 3),
-              ],
-            ],
-          ),
+          withDividers: withDividers,
+          children: children,
         ),
         if (footer != null) ...[
           const SizedBox(height: AppDimens.space12),
@@ -71,13 +50,6 @@ class NexaGroupedList extends StatelessWidget {
         const SizedBox(height: AppDimens.space8),
       ],
     );
-  }
-
-  static double _insetFor(Widget child) {
-    if (child is NexaListTile && child.leading != null) {
-      return AppDimens.pageMargin + AppDimens.iconTileLarge + AppDimens.space12;
-    }
-    return AppDimens.pageMargin;
   }
 }
 

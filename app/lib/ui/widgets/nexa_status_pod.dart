@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../core/design/app_dimensions.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
-import 'nexa_surface.dart';
+import '../../core/design/nexa_surfaces.dart';
+import 'nexa_organic_shape.dart';
 
-/// Compact Material 3 status panel with a tonal icon well and semantic tint.
+/// Compact expressive status panel: a scalloped status illustration, a clear
+/// title and supporting line, with optional trailing state or chevron.
 class NexaStatusPod extends StatelessWidget {
   final IconData icon;
   final Color tint;
@@ -25,23 +28,20 @@ class NexaStatusPod extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
 
     return NexaSurface(
-      level: NexaSurfaceLevel.grouped,
-      radius: AppDimens.radiusMedium,
+      level: NexaSurfaceLevel.surface,
+      radius: AppShape.group,
       padding: const EdgeInsets.all(AppDimens.space16),
       onTap: onTap,
       child: Row(
         children: [
-          Container(
-            width: AppDimens.iconTileLarge,
-            height: AppDimens.iconTileLarge,
-            decoration: BoxDecoration(
-              color: tint.withValues(
-                alpha: scheme.brightness == Brightness.dark ? 0.20 : 0.12,
-              ),
-              borderRadius: BorderRadius.circular(AppDimens.radiusMedium),
-            ),
+          NexaOrganicShape(
+            kind: NexaOrganicKind.softScallop,
+            color: tint.withValues(alpha: dark ? 0.20 : 0.14),
+            size: AppDimens.iconTileLarge,
+            sides: 10,
             child: Icon(icon, size: AppDimens.iconMedium, color: tint),
           ),
           const SizedBox(width: AppDimens.space16),
@@ -51,13 +51,17 @@ class NexaStatusPod extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: AppTextStyle.titleMedium.copyWith(
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.expressiveRow.copyWith(
                     color: scheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: AppDimens.space4),
                 Text(
                   subtitle,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.bodySmall.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -69,7 +73,7 @@ class NexaStatusPod extends StatelessWidget {
             const SizedBox(width: AppDimens.space12),
             Text(
               trailing!,
-              style: AppTextStyle.labelMedium.copyWith(
+              style: AppTextStyle.chipLabel.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
             ),

@@ -105,70 +105,72 @@ class _ScanPagesScreenState extends State<ScanPagesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    final accent = AppColors.accentFor(brightness);
+    // The page-review surface is a dark full-bleed document canvas. Resolve
+    // the whole screen against the dark tonal scheme so chrome and text keep
+    // contrast regardless of the app's light or dark setting.
+    final darkTheme = Theme.of(context).copyWith(
+      brightness: Brightness.dark,
+      colorScheme: AppColors.scheme(Brightness.dark),
+    );
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      // Deliberately not the standard shell: the page-review surface is a dark
-      // full-bleed canvas showing scanned sheets, so it keeps the document
-      // background rather than the app surface colour.
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppDimens.space8,
-                AppDimens.space8,
-                AppDimens.pageMargin,
-                AppDimens.space12,
-              ),
-              child: Theme(
-                data: Theme.of(context).copyWith(
-                  brightness: Brightness.dark,
-                  colorScheme: Theme.of(context).colorScheme.copyWith(
-                        brightness: Brightness.dark,
-                      ),
+    return Theme(
+      data: darkTheme,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimens.space8,
+                  AppDimens.space8,
+                  AppDimens.pageMargin,
+                  AppDimens.space12,
                 ),
-                child: NexaSurface(
-                  level: NexaSurfaceLevel.floating,
-                  radius: AppDimens.radiusPill,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDimens.space4,
-                    vertical: AppDimens.space2,
+                child: Theme(
+                  data: Theme.of(context).copyWith(
+                    brightness: Brightness.dark,
+                    colorScheme: AppColors.scheme(Brightness.dark),
                   ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Back to camera',
-                        onPressed: _saving
-                            ? null
-                            : () => Navigator.of(context).pop(false),
-                        icon: const Icon(Icons.arrow_back_rounded),
-                        color: Colors.white,
-                      ),
-                      Expanded(
-                        child: Text(
-                          '${widget.pages.length} ${widget.pages.length == 1 ? 'page' : 'pages'}',
-                          style: AppTextStyle.pageTitle.copyWith(
-                            color: Colors.white,
+                  child: NexaSurface(
+                    level: NexaSurfaceLevel.floating,
+                    radius: AppDimens.radiusPill,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.space4,
+                      vertical: AppDimens.space2,
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Back to camera',
+                          onPressed: _saving
+                              ? null
+                              : () => Navigator.of(context).pop(false),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          color: Colors.white,
+                        ),
+                        Expanded(
+                          child: Text(
+                            '${widget.pages.length} ${widget.pages.length == 1 ? 'page' : 'pages'}',
+                            style: AppTextStyle.pageTitle.copyWith(
+                              color: Colors.white,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            Expanded(child: _buildBody(context)),
-            _ActionBar(
-              saving: _saving,
-              enabled: widget.pages.isNotEmpty,
-              accent: accent,
-              onSave: _saveAsPdf,
-            ),
-          ],
+              Expanded(child: _buildBody(context)),
+              _ActionBar(
+                saving: _saving,
+                enabled: widget.pages.isNotEmpty,
+                onSave: _saveAsPdf,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -208,13 +210,11 @@ class _ScanPagesScreenState extends State<ScanPagesScreen> {
 class _ActionBar extends StatelessWidget {
   final bool saving;
   final bool enabled;
-  final Color accent;
   final VoidCallback onSave;
 
   const _ActionBar({
     required this.saving,
     required this.enabled,
-    required this.accent,
     required this.onSave,
   });
 
@@ -230,13 +230,11 @@ class _ActionBar extends StatelessWidget {
       child: Theme(
         data: Theme.of(context).copyWith(
           brightness: Brightness.dark,
-          colorScheme: Theme.of(context).colorScheme.copyWith(
-                brightness: Brightness.dark,
-              ),
+          colorScheme: AppColors.scheme(Brightness.dark),
         ),
         child: NexaSurface(
           level: NexaSurfaceLevel.floating,
-          radius: AppDimens.radiusXLarge,
+          radius: AppDimens.radiusPill,
           padding: const EdgeInsets.all(AppDimens.space8),
           child: SafeArea(
             top: false,
@@ -251,16 +249,10 @@ class _ActionBar extends StatelessWidget {
                         color: Colors.white,
                       ),
                     )
-                  : const Icon(
-                      Icons.picture_as_pdf_outlined,
-                      color: Colors.white,
-                    ),
-              label: Text(
-                saving ? 'Creating PDF…' : 'Save as PDF',
-                style: AppTextStyle.rowTitle.copyWith(color: Colors.white),
-              ),
+                  : const Icon(Icons.picture_as_pdf_outlined),
+              label: Text(saving ? 'Creating PDF…' : 'Save as PDF'),
               style: FilledButton.styleFrom(
-                backgroundColor: accent,
+                minimumSize: const Size.fromHeight(56),
                 padding: const EdgeInsets.symmetric(
                   vertical: AppDimens.space16,
                 ),

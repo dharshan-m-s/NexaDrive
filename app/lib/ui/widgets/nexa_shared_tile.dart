@@ -4,6 +4,7 @@ import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_avatar.dart';
+import 'nexa_expressive.dart';
 import 'nexa_file_glyph.dart';
 
 /// Shared-file row used by the Shared tab and the dashboard.
@@ -20,6 +21,10 @@ class NexaSharedTile extends StatelessWidget {
   final bool loading;
   final VoidCallback? onTap;
 
+  /// True for items shared by the current user, which carry a lime outgoing
+  /// identity mark instead of a collaborator avatar.
+  final bool sent;
+
   const NexaSharedTile({
     super.key,
     required this.name,
@@ -30,6 +35,7 @@ class NexaSharedTile extends StatelessWidget {
     this.trailing,
     this.loading = false,
     this.onTap,
+    this.sent = false,
   });
 
   @override
@@ -39,7 +45,9 @@ class NexaSharedTile extends StatelessWidget {
     final avatarName = personName.isEmpty ? 'Shared' : personName;
 
     return Semantics(
-      label: '${isFolder ? 'Folder' : 'File'} $path, shared by $avatarName',
+      label: sent
+          ? '${isFolder ? 'Folder' : 'File'} $path, shared by you'
+          : '${isFolder ? 'Folder' : 'File'} $path, shared by $avatarName',
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -80,14 +88,26 @@ class NexaSharedTile extends StatelessWidget {
                       Positioned(
                         right: 0,
                         bottom: 0,
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerLow,
-                            shape: BoxShape.circle,
-                          ),
-                          child: NexaAvatar(name: avatarName, radius: 12),
-                        ),
+                        child: sent
+                            ? Semantics(
+                                label: 'Shared by you',
+                                child: NexaExpressiveBadge(
+                                  icon: Icons.north_east_rounded,
+                                  tone: NexaTone.primary,
+                                  active: true,
+                                  size: 24,
+                                  iconSize: 13,
+                                  sides: 8,
+                                ),
+                              )
+                            : Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(
+                                  color: scheme.surfaceContainerLow,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: NexaAvatar(name: avatarName, radius: 12),
+                              ),
                       ),
                     ],
                   ),
