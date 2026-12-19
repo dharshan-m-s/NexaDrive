@@ -7,11 +7,13 @@ import 'package:flutter/material.dart';
 import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_motion.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import '../../core/utils/format.dart';
 import '../../services/api.dart';
 import '../../services/upload_item.dart';
 import '../../services/upload_manager.dart';
+import 'nexa_components.dart';
 
 /// Material 3 upload progress dialog — an explicit queue view for headless and
 /// integration flows, showing per-file progress and retry for failures.
@@ -277,117 +279,186 @@ class _UploadProgressDialogState extends State<UploadProgressDialog> {
       statusTitle = 'Upload finished with issues';
     }
 
-    return AlertDialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppDimens.radiusDialog),
+    final badgeBg = isActive
+        ? scheme.primaryContainer
+        : allSucceeded
+            ? successFor(brightness).withValues(
+                alpha: brightness == Brightness.dark ? 0.24 : 0.14,
+              )
+            : scheme.errorContainer;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.space20,
+        vertical: AppDimens.space24,
       ),
-      title: Row(
-        children: [
-          AnimatedSwitcher(
-            duration: AppMotion.resolve(context, AppMotion.fast),
-            child: SizedBox(key: ValueKey(statusTitle), child: statusIcon),
-          ),
-          const SizedBox(width: AppDimens.space12),
-          Expanded(
-            child: Text(
-              statusTitle,
-              style: AppTextStyle.titleMedium.copyWith(color: scheme.onSurface),
-            ),
-          ),
-        ],
-      ),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${Format.count(completed, 'file')} uploaded to '
-              '${widget.destination.isEmpty ? 'My files' : widget.destination}',
-              style: AppTextStyle.bodySmall.copyWith(color: secondary),
-            ),
-            const SizedBox(height: AppDimens.space12),
-            Row(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Material(
+          color: scheme.surfaceContainerLow,
+          surfaceTintColor: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppShape.sheet),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.all(AppDimens.space20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _TransferMetric(
-                  label: 'DONE',
-                  value: completed.toString(),
-                  color: successFor(brightness),
+                Row(
+                  children: [
+                    NexaStateShape(
+                      active: isActive,
+                      color: badgeBg,
+                      size: 46,
+                      sides: 10,
+                      child: SizedBox(
+                        width: 30,
+                        height: 30,
+                        child: Center(child: statusIcon),
+                      ),
+                    ),
+                    const SizedBox(width: AppDimens.space12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedSwitcher(
+                            duration:
+                                AppMotion.resolve(context, AppMotion.fast),
+                            child: Text(
+                              statusTitle,
+                              key: ValueKey(statusTitle),
+                              style: AppTextStyle.title3.copyWith(
+                                color: scheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppDimens.space2),
+                          Text(
+                            isActive
+                                ? 'Progress is saved if you leave this view.'
+                                : allSucceeded
+                                    ? 'Everything in this batch is on the server.'
+                                    : failed > 0
+                                        ? 'Some files need attention before they can finish.'
+                                        : 'No files could be started.',
+                            style: AppTextStyle.bodySmall.copyWith(
+                              color: secondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: AppDimens.space8),
-                _TransferMetric(
-                  label: 'ACTIVE',
-                  value: active.toString(),
-                  color: scheme.primary,
+                const SizedBox(height: AppDimens.space12),
+                Text(
+                  '${Format.count(completed, 'file')} uploaded to '
+                  '${widget.destination.isEmpty ? 'My files' : widget.destination}',
+                  style: AppTextStyle.bodySmall.copyWith(color: secondary),
                 ),
-                const SizedBox(width: AppDimens.space8),
-                _TransferMetric(
-                  label: 'ISSUES',
-                  value: failed.toString(),
-                  color: scheme.error,
+                const SizedBox(height: AppDimens.space12),
+                Row(
+                  children: [
+                    _TransferMetric(
+                      label: 'DONE',
+                      value: completed.toString(),
+                      color: successFor(brightness),
+                    ),
+                    const SizedBox(width: AppDimens.space8),
+                    _TransferMetric(
+                      label: 'ACTIVE',
+                      value: active.toString(),
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: AppDimens.space8),
+                    _TransferMetric(
+                      label: 'ISSUES',
+                      value: failed.toString(),
+                      color: scheme.error,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppDimens.space12),
+                NexaProgressVisual(
+                  value: progress,
+                  style: NexaProgressStyle.segmented,
+                  segments: 14,
+                  height: 10,
+                  color:
+                      failed > 0 && !isActive ? scheme.error : scheme.primary,
+                  trackColor: scheme.surfaceContainerHighest,
+                  semanticLabel: 'Batch upload progress',
+                ),
+                const SizedBox(height: AppDimens.space8),
+                Text(
+                  '${Format.bytes(done)} of ${Format.bytes(total)}'
+                  '${paused > 0 ? ' · $paused paused' : ''}',
+                  style: AppTextStyle.labelSmall.copyWith(color: secondary),
+                ),
+                const SizedBox(height: AppDimens.space12),
+                if (_items.isEmpty)
+                  Text(
+                    'No files could be started.',
+                    style: AppTextStyle.bodySmall.copyWith(color: secondary),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: _items.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: scheme.outlineVariant.withValues(alpha: 0.35),
+                      ),
+                      itemBuilder: (_, int index) =>
+                          _buildRow(context, _items[index]),
+                    ),
+                  ),
+                const SizedBox(height: AppDimens.space12),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppDimens.space4,
+                  runSpacing: AppDimens.space4,
+                  children: [
+                    if (isActive)
+                      TextButton(
+                        onPressed: _pauseAll,
+                        child: const Text('Pause all'),
+                      ),
+                    if (paused > 0)
+                      TextButton(
+                        onPressed: _resumeAll,
+                        child: const Text('Resume all'),
+                      ),
+                    if (failed > 0)
+                      TextButton(
+                        onPressed: _retryFailed,
+                        child: const Text('Retry failed'),
+                      ),
+                    if (isActive)
+                      TextButton(
+                        onPressed: _cancelAll,
+                        child: const Text('Cancel'),
+                      )
+                    else
+                      FilledButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(failed > 0 ? 'Close' : 'Done'),
+                      ),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: AppDimens.space12),
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: progress),
-              duration: AppMotion.resolve(context, AppMotion.normal),
-              curve: AppMotion.standardCurve,
-              builder: (context, value, _) => ClipRRect(
-                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-                child: LinearProgressIndicator(
-                  value: value,
-                  minHeight: AppDimens.space8,
-                  color: scheme.primary,
-                  backgroundColor: scheme.primaryContainer,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppDimens.space6),
-            Text(
-              '${Format.bytes(done)} of ${Format.bytes(total)}'
-              '${paused > 0 ? ' · $paused paused' : ''}',
-              style: AppTextStyle.labelSmall.copyWith(color: secondary),
-            ),
-            const SizedBox(height: AppDimens.space12),
-            if (_items.isEmpty)
-              Text(
-                'No files could be started.',
-                style: AppTextStyle.bodySmall.copyWith(color: secondary),
-              )
-            else
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: _items.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(height: AppDimens.space2),
-                  itemBuilder: (_, int index) =>
-                      _buildRow(context, _items[index]),
-                ),
-              ),
-          ],
+          ),
         ),
       ),
-      actions: [
-        if (isActive)
-          TextButton(onPressed: _pauseAll, child: const Text('Pause all')),
-        if (paused > 0)
-          TextButton(onPressed: _resumeAll, child: const Text('Resume all')),
-        if (failed > 0)
-          TextButton(
-            onPressed: _retryFailed,
-            child: const Text('Retry failed'),
-          ),
-        if (isActive)
-          TextButton(onPressed: _cancelAll, child: const Text('Cancel'))
-        else
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(failed > 0 ? 'Close' : 'Done'),
-          ),
-      ],
     );
   }
 

@@ -63,26 +63,13 @@ class _TransfersScreenState extends State<TransfersScreen> {
   }
 
   Future<void> _remove(UploadItem item) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showNexaConfirmation(
       context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.delete_outline_rounded, color: scheme.error),
-          title: const Text('Remove upload'),
-          content: Text('Remove "${item.name}" from the queue?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Remove'),
-            ),
-          ],
-        );
-      },
+      title: 'Remove upload',
+      message: 'Remove "${item.name}" from the queue?',
+      confirmText: 'Remove',
+      isDestructive: true,
+      icon: Icons.delete_outline_rounded,
     );
     if (confirmed != true) return;
     await _manager.remove(item.id);
@@ -137,40 +124,21 @@ class _TransfersScreenState extends State<TransfersScreen> {
   }
 
   Future<bool> _confirmDelete(int count, {required bool all}) async {
-    return await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) {
-            final scheme = Theme.of(dialogContext).colorScheme;
-            return AlertDialog(
-              icon: Icon(Icons.delete_sweep_outlined, color: scheme.error),
-              title: Text(all ? 'Delete all transfers?' : 'Delete transfers?'),
-              content: Text(
-                all
-                    ? 'This cancels active uploads and clears all $count '
-                        'transfers from the queue. Files already uploaded stay '
-                        'on the server.'
-                    : 'Remove the $count selected '
-                        '${count == 1 ? 'transfer' : 'transfers'} from the queue? '
-                        'Active uploads will be cancelled.',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, false),
-                  child: const Text('Cancel'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(dialogContext, true),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: scheme.error,
-                    foregroundColor: scheme.onError,
-                  ),
-                  child: Text(all ? 'Delete all' : 'Delete'),
-                ),
-              ],
-            );
-          },
-        ) ??
-        false;
+    final confirmed = await showNexaConfirmation(
+      context: context,
+      title: all ? 'Delete all transfers?' : 'Delete transfers?',
+      message: all
+          ? 'This cancels active uploads and clears all $count '
+              'transfers from the queue. Files already uploaded stay '
+              'on the server.'
+          : 'Remove the $count selected '
+              '${count == 1 ? 'transfer' : 'transfers'} from the queue? '
+              'Active uploads will be cancelled.',
+      confirmText: all ? 'Delete all' : 'Delete',
+      isDestructive: true,
+      icon: Icons.delete_sweep_outlined,
+    );
+    return confirmed ?? false;
   }
 
   Future<void> _deleteSelected() async {
@@ -422,6 +390,8 @@ class _TransfersScreenState extends State<TransfersScreen> {
         AppDimens.space24,
       ),
       children: [
+        _TransferSummary(active: active, failed: failed),
+        const SizedBox(height: AppDimens.space16),
         if (active.isNotEmpty) ...[
           _Section(
             'Uploading',
@@ -436,6 +406,166 @@ class _TransfersScreenState extends State<TransfersScreen> {
           group(failed),
         ],
       ],
+    );
+  }
+}
+
+/// Blue summary dashboard for an active queue. It reports only real queue
+/// totals: bytes confirmed by the server, item counts by state and the overall
+/// fraction already transferred.
+class _TransferSummary extends StatelessWidget {
+  final List<UploadItem> active;
+  final List<UploadItem> failed;
+
+  const _TransferSummary({required this.active, required this.failed});
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final panel = nexaPanelColors(NexaTone.tertiary, brightness);
+    final ink = panel.content;
+    final quiet = ink.withValues(alpha: 0.82);
+    final total =
+        active.fold<int>(0, (int sum, UploadItem item) => sum + item.size);
+    final done = active.fold<int>(
+        0, (int sum, UploadItem item) => sum + item.transferred);
+    final progress = total == 0 ? 0.0 : (done / total).clamp(0.0, 1.0);
+    final uploading = active
+        .where((item) =>
+            item.state == UploadState.uploading ||
+            item.state == UploadState.retrying)
+        .length;
+    final queued =
+        active.where((item) => item.state == UploadState.queued).length;
+    final paused =
+        active.where((item) => item.state == UploadState.paused).length;
+
+    return Material(
+      color: panel.container,
+      surfaceTintColor: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppShape.card),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -52,
+            bottom: -66,
+            child: NexaDecorativeShape(
+              kind: NexaOrganicKind.deepFlower,
+              color: ink,
+              size: 180,
+              opacity: 0.08,
+              sides: 10,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(AppDimens.space16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: NexaMetricDisplay(
+                        value: '${(progress * 100).round()}',
+                        unit: '%',
+                        label: 'Transfer progress',
+                        icon: Icons.cloud_upload_outlined,
+                        size: NexaMetricSize.medium,
+                        color: ink,
+                        quietColor: quiet,
+                      ),
+                    ),
+                    const SizedBox(width: AppDimens.space12),
+                    NexaProgressVisual(
+                      value: progress,
+                      style: NexaProgressStyle.arc,
+                      size: 72,
+                      strokeWidth: 9,
+                      color: ink,
+                      trackColor: ink.withValues(alpha: 0.18),
+                      semanticLabel: 'Overall upload progress',
+                      center: Icon(
+                        Icons.arrow_upward_rounded,
+                        color: ink,
+                        size: 24,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppDimens.space12),
+                Text(
+                  active.isEmpty
+                      ? '${failed.length} ${failed.length == 1 ? 'transfer needs' : 'transfers need'} attention'
+                      : '${Format.bytes(done)} of ${Format.bytes(total)} across '
+                          '${active.length} ${active.length == 1 ? 'transfer' : 'transfers'}',
+                  style: AppTextStyle.callout.copyWith(color: quiet),
+                ),
+                const SizedBox(height: AppDimens.space12),
+                Wrap(
+                  spacing: AppDimens.space8,
+                  runSpacing: AppDimens.space8,
+                  children: [
+                    _TransferStat(
+                        label: 'Uploading', count: uploading, ink: ink),
+                    _TransferStat(label: 'Queued', count: queued, ink: ink),
+                    _TransferStat(label: 'Paused', count: paused, ink: ink),
+                    _TransferStat(
+                        label: 'Issues', count: failed.length, ink: ink),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TransferStat extends StatelessWidget {
+  final String label;
+  final int count;
+  final Color ink;
+
+  const _TransferStat({
+    required this.label,
+    required this.count,
+    required this.ink,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.space10,
+        vertical: AppDimens.space6,
+      ),
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppShape.pill),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$count',
+            style: AppTextStyle.statValue.copyWith(
+              fontSize: 17,
+              height: 19 / 17,
+              color: ink,
+            ),
+          ),
+          const SizedBox(width: AppDimens.space6),
+          Text(
+            label,
+            style: AppTextStyle.chipLabel.copyWith(color: ink),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -845,30 +975,14 @@ class _TransferRow extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(AppShape.pill),
-                    child: SizedBox(
-                      height: 10,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ColoredBox(color: scheme.surfaceContainerHighest),
-                          FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: item.progress.clamp(0.0, 1.0),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: paused
-                                    ? scheme.onSurfaceVariant
-                                    : scheme.primary,
-                                borderRadius:
-                                    BorderRadius.circular(AppShape.pill),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  child: NexaProgressVisual(
+                    value: item.progress,
+                    style: NexaProgressStyle.segmented,
+                    segments: 12,
+                    height: 9,
+                    color: paused ? scheme.onSurfaceVariant : scheme.primary,
+                    trackColor: scheme.surfaceContainerHighest,
+                    semanticLabel: 'Upload progress for ${item.name}',
                   ),
                 ),
                 const SizedBox(width: AppDimens.space8),

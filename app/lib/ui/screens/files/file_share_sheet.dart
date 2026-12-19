@@ -8,7 +8,9 @@ import '../../../core/design/nexa_surfaces.dart';
 import '../../../core/models/file_entry.dart';
 import '../../../core/utils/file_kind.dart';
 import '../../../services/api.dart';
+import '../../widgets/nexa_compositions.dart';
 import '../../widgets/nexa_expressive.dart';
+import '../../widgets/nexa_text_field.dart';
 
 /// One created share link.
 class _ShareLink {
@@ -272,22 +274,24 @@ class _FileShareSheetState extends State<FileShareSheet> {
                 if (!_hasFolder) ...[
                   SizedBox(
                     width: double.infinity,
-                    child: SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(
+                    child: NexaFilterBar<String>(
+                      semanticsLabel: 'Share audience',
+                      options: const [
+                        NexaFilterOption<String>(
                           value: 'link',
-                          label: Text('Anyone with link'),
-                          icon: Icon(Icons.link_rounded),
+                          label: 'Anyone with link',
+                          icon: Icons.link_rounded,
                         ),
-                        ButtonSegment(
+                        NexaFilterOption<String>(
                           value: 'person',
-                          label: Text('A person'),
-                          icon: Icon(Icons.person_outline_rounded),
+                          label: 'A person',
+                          icon: Icons.person_outline_rounded,
                         ),
                       ],
-                      selected: {_mode},
-                      onSelectionChanged:
-                          _busy ? null : (s) => setState(() => _mode = s.first),
+                      selected: _mode,
+                      onSelected: _busy
+                          ? (_) {}
+                          : (value) => setState(() => _mode = value),
                     ),
                   ),
                   const SizedBox(height: AppDimens.space12),
@@ -303,37 +307,35 @@ class _FileShareSheetState extends State<FileShareSheet> {
                 ),
                 const SizedBox(height: AppDimens.space12),
                 if (_mode == 'person') ...[
-                  TextField(
+                  NexaTextField(
                     controller: _recipient,
                     enabled: !_busy,
-                    autocorrect: false,
+                    label: 'NexaDrive username',
+                    prefixIcon: const Icon(Icons.alternate_email_rounded),
                     textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
-                      labelText: 'NexaDrive username',
-                      prefixIcon: Icon(Icons.alternate_email_rounded),
-                    ),
                   ),
                   const SizedBox(height: AppDimens.space12),
                 ],
                 SizedBox(
                   width: double.infinity,
-                  child: SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(
+                  child: NexaFilterBar<String>(
+                    semanticsLabel: 'Link permission',
+                    options: const [
+                      NexaFilterOption<String>(
                         value: 'view',
-                        label: Text('View only'),
-                        icon: Icon(Icons.visibility_outlined),
+                        label: 'View only',
+                        icon: Icons.visibility_outlined,
                       ),
-                      ButtonSegment(
+                      NexaFilterOption<String>(
                         value: 'download',
-                        label: Text('Download'),
-                        icon: Icon(Icons.download_outlined),
+                        label: 'Download',
+                        icon: Icons.download_outlined,
                       ),
                     ],
-                    selected: {_permission},
-                    onSelectionChanged: _busy
-                        ? null
-                        : (s) => setState(() => _permission = s.first),
+                    selected: _permission,
+                    onSelected: _busy
+                        ? (_) {}
+                        : (value) => setState(() => _permission = value),
                   ),
                 ),
               ],

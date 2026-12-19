@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../services/api.dart';
 import '../../../services/scan_processor.dart';
@@ -121,48 +122,7 @@ class _ScanPagesScreenState extends State<ScanPagesScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppDimens.space8,
-                  AppDimens.space8,
-                  AppDimens.pageMargin,
-                  AppDimens.space12,
-                ),
-                child: Theme(
-                  data: Theme.of(context).copyWith(
-                    brightness: Brightness.dark,
-                    colorScheme: AppColors.scheme(Brightness.dark),
-                  ),
-                  child: NexaSurface(
-                    level: NexaSurfaceLevel.floating,
-                    radius: AppDimens.radiusPill,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimens.space4,
-                      vertical: AppDimens.space2,
-                    ),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          tooltip: 'Back to camera',
-                          onPressed: _saving
-                              ? null
-                              : () => Navigator.of(context).pop(false),
-                          icon: const Icon(Icons.arrow_back_rounded),
-                          color: Colors.white,
-                        ),
-                        Expanded(
-                          child: Text(
-                            '${widget.pages.length} ${widget.pages.length == 1 ? 'page' : 'pages'}',
-                            style: AppTextStyle.pageTitle.copyWith(
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              _topBar(context),
               Expanded(child: _buildBody(context)),
               _ActionBar(
                 saving: _saving,
@@ -176,12 +136,97 @@ class _ScanPagesScreenState extends State<ScanPagesScreen> {
     );
   }
 
+  Widget _topBar(BuildContext context) {
+    final count = widget.pages.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.space8,
+        AppDimens.space8,
+        AppDimens.pageMargin,
+        AppDimens.space8,
+      ),
+      child: NexaSurface(
+        level: NexaSurfaceLevel.floating,
+        radius: AppShape.pill,
+        color: AppColors.surfaceBaseDark,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppDimens.space4,
+          vertical: AppDimens.space2,
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Back to camera',
+              onPressed:
+                  _saving ? null : () => Navigator.of(context).pop(false),
+              icon: const Icon(Icons.arrow_back_rounded),
+              color: AppColors.inkDark,
+            ),
+            const SizedBox(width: AppDimens.space4),
+            const NexaExpressiveBadge(
+              icon: Icons.pages_outlined,
+              tone: NexaTone.primary,
+              active: true,
+              size: 36,
+              iconSize: 18,
+              sides: 10,
+            ),
+            const SizedBox(width: AppDimens.space10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '$count ${count == 1 ? 'page' : 'pages'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.expressiveRow.copyWith(
+                      color: AppColors.inkDark,
+                    ),
+                  ),
+                  Text(
+                    'Tap a page to edit · use arrows to reorder',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.caption.copyWith(
+                      color: AppColors.inkMutedDark,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppDimens.space8),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildBody(BuildContext context) {
     if (widget.pages.isEmpty) {
       return Center(
-        child: Text(
-          'No pages yet',
-          style: AppTextStyle.rowSubtitle.copyWith(color: Colors.white54),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppDimens.pageMargin),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: NexaIllustratedPanel(
+              contrasting: true,
+              tone: NexaTone.secondary,
+              icon: Icons.pages_outlined,
+              status: 'Scan',
+              title: 'No pages yet',
+              description: 'Go back and capture a page first.',
+              action: SizedBox(
+                height: AppDimens.touchTarget,
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  icon: const Icon(Icons.camera_alt_outlined),
+                  label: const Text('Back to camera'),
+                ),
+              ),
+            ),
+          ),
         ),
       );
     }
@@ -227,36 +272,36 @@ class _ActionBar extends StatelessWidget {
         AppDimens.pageMargin,
         AppDimens.space8,
       ),
-      child: Theme(
-        data: Theme.of(context).copyWith(
-          brightness: Brightness.dark,
-          colorScheme: AppColors.scheme(Brightness.dark),
-        ),
-        child: NexaSurface(
-          level: NexaSurfaceLevel.floating,
-          radius: AppDimens.radiusPill,
-          padding: const EdgeInsets.all(AppDimens.space8),
-          child: SafeArea(
-            top: false,
-            child: FilledButton.icon(
-              onPressed: (saving || !enabled) ? null : onSave,
-              icon: saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.picture_as_pdf_outlined),
-              label: Text(saving ? 'Creating PDF…' : 'Save as PDF'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(56),
-                padding: const EdgeInsets.symmetric(
-                  vertical: AppDimens.space16,
-                ),
+      child: NexaSurface(
+        level: NexaSurfaceLevel.floating,
+        radius: AppShape.pill,
+        color: AppColors.surfaceBaseDark,
+        padding: const EdgeInsets.all(AppDimens.space6),
+        child: SafeArea(
+          top: false,
+          child: FilledButton.icon(
+            onPressed: (saving || !enabled) ? null : onSave,
+            icon: saving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.onPrimaryDark,
+                    ),
+                  )
+                : const Icon(Icons.picture_as_pdf_outlined),
+            label: Text(saving ? 'Creating PDF…' : 'Save as PDF'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primaryDark,
+              foregroundColor: AppColors.onPrimaryDark,
+              disabledBackgroundColor: AppColors.surfaceContainerDark,
+              disabledForegroundColor: AppColors.inkMutedDark,
+              minimumSize: const Size.fromHeight(56),
+              padding: const EdgeInsets.symmetric(
+                vertical: AppDimens.space16,
               ),
+              shape: const StadiumBorder(),
             ),
           ),
         ),
@@ -282,105 +327,97 @@ class _PageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppDimens.radiusXLarge),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.surfaceDark,
-          borderRadius: BorderRadius.circular(AppDimens.radiusXLarge),
-          border: Border.all(
-              color: Colors.white.withValues(alpha: 0.10), width: 0.8),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.22),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
+    return Material(
+      color: AppColors.surfaceBaseDark,
+      surfaceTintColor: Colors.transparent,
+      borderRadius: BorderRadius.circular(AppShape.group),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.memory(
-                    ScanProcessor.renderThumb(page),
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                  ),
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${page.number}',
-                        style: AppTextStyle.caption.copyWith(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
+              child: Padding(
+                padding: const EdgeInsets.all(AppDimens.space6),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppShape.control),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(
+                        color: Colors.black,
+                        child: Image.memory(
+                          ScanProcessor.renderThumb(page),
+                          fit: BoxFit.contain,
+                          gaplessPlayback: true,
+                          semanticLabel: 'Page ${page.number} preview',
                         ),
                       ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 4,
-                    right: 4,
-                    child: IconButton(
-                      tooltip: 'Delete page',
-                      onPressed: onDelete,
-                      icon: const Icon(Icons.delete_outline_rounded,
-                          color: Colors.white, size: 18),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black45,
+                      Positioned(
+                        top: AppDimens.space6,
+                        left: AppDimens.space6,
+                        child: NexaStateShape(
+                          active: true,
+                          color: AppColors.primaryDark,
+                          size: 30,
+                          sides: 9,
+                          child: Text(
+                            '${page.number}',
+                            style: AppTextStyle.caption.copyWith(
+                              color: AppColors.onPrimaryDark,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      Positioned(
+                        top: AppDimens.space4,
+                        right: AppDimens.space4,
+                        child: IconButton(
+                          tooltip: 'Delete page',
+                          onPressed: onDelete,
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.inkDark,
+                            size: 18,
+                          ),
+                          style: IconButton.styleFrom(
+                            backgroundColor:
+                                Colors.black.withValues(alpha: 0.56),
+                            minimumSize: const Size(36, 36),
+                            padding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              padding: const EdgeInsets.fromLTRB(
+                AppDimens.space4,
+                0,
+                AppDimens.space6,
+                AppDimens.space4,
+              ),
               child: Row(
                 children: [
-                  IconButton(
+                  _OrderButton(
                     tooltip: 'Move up',
+                    icon: Icons.keyboard_arrow_up_rounded,
                     onPressed: onMoveUp,
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      Icons.keyboard_arrow_up_rounded,
-                      color: onMoveUp != null
-                          ? AppColors.textSecondaryFor(brightness)
-                          : Colors.white12,
-                      size: 20,
-                    ),
                   ),
-                  IconButton(
+                  _OrderButton(
                     tooltip: 'Move down',
+                    icon: Icons.keyboard_arrow_down_rounded,
                     onPressed: onMoveDown,
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: onMoveDown != null
-                          ? AppColors.textSecondaryFor(brightness)
-                          : Colors.white12,
-                      size: 20,
-                    ),
                   ),
                   const Spacer(),
-                  Icon(
+                  const Icon(
                     Icons.drag_handle_rounded,
-                    color: AppColors.textTertiaryFor(brightness),
+                    color: AppColors.mutedDark,
                     size: 18,
                   ),
                 ],
@@ -388,6 +425,33 @@ class _PageCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _OrderButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  const _OrderButton({
+    required this.tooltip,
+    required this.icon,
+    this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      visualDensity: VisualDensity.compact,
+      icon: Icon(
+        icon,
+        size: 20,
+        color: enabled ? AppColors.inkDark : AppColors.surfaceHighestDark,
       ),
     );
   }

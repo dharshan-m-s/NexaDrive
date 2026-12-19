@@ -5,7 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
-import '../../../core/design/app_motion.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../services/api.dart';
 import '../../../services/content_source.dart';
@@ -232,9 +232,49 @@ class _ScannerScreenState extends State<ScannerScreen>
   Widget build(BuildContext context) {
     final Widget screen;
     if (_initializing) {
-      screen = const Scaffold(
+      screen = Scaffold(
         backgroundColor: Colors.black,
-        body: Center(child: CircularProgressIndicator()),
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              NexaOrganicShape(
+                kind: NexaOrganicKind.deepFlower,
+                color: AppColors.primaryContainerDark,
+                size: 88,
+                sides: 10,
+                child: const Icon(
+                  Icons.document_scanner_outlined,
+                  color: AppColors.onPrimaryContainerDark,
+                  size: 36,
+                ),
+              ),
+              const SizedBox(height: AppDimens.space20),
+              Text(
+                'Starting camera',
+                style: AppTextStyle.title3.copyWith(
+                  color: AppColors.inkDark,
+                ),
+              ),
+              const SizedBox(height: AppDimens.space6),
+              Text(
+                'Preparing the scanner view',
+                style: AppTextStyle.bodySmall.copyWith(
+                  color: AppColors.inkMutedDark,
+                ),
+              ),
+              const SizedBox(height: AppDimens.space20),
+              const SizedBox(
+                width: 120,
+                child: LinearProgressIndicator(
+                  minHeight: 5,
+                  color: AppColors.primaryDark,
+                  backgroundColor: AppColors.surfaceHighDark,
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     } else if (_controller == null) {
       screen = _pickerFallback();
@@ -271,6 +311,49 @@ class _ScannerScreenState extends State<ScannerScreen>
                       child: CameraPreview(ctrl),
                     ),
                   ),
+                  // Soft scrims keep the floating controls readable over any
+                  // scene without covering the document preview.
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 150,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.58),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 240,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.bottomCenter,
+                            end: Alignment.topCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.64),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _captureGuide(),
                   _topBar(),
                   Align(
                     alignment: Alignment.bottomCenter,
@@ -295,13 +378,57 @@ class _ScannerScreenState extends State<ScannerScreen>
     );
   }
 
+  /// A quiet capture guide that helps frame a page without pretending the
+  /// camera runs live edge detection.
+  Widget _captureGuide() {
+    return Positioned(
+      top: AppDimens.toolbarHeight + AppDimens.space8,
+      left: 0,
+      right: 0,
+      child: Center(
+        child: NexaSurface(
+          level: NexaSurfaceLevel.floating,
+          radius: AppShape.pill,
+          color: Colors.black.withValues(alpha: 0.46),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimens.space12,
+            vertical: AppDimens.space6,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.crop_free_rounded,
+                size: AppDimens.iconSmall,
+                color: AppColors.inkDark,
+              ),
+              const SizedBox(width: AppDimens.space6),
+              Flexible(
+                child: Text(
+                  _pages.isEmpty
+                      ? 'Fill the frame with your document'
+                      : 'Add another page or review your scan',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.caption.copyWith(
+                    color: AppColors.inkDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _topBar() {
     return Positioned(
-      top: AppDimens.space4,
+      top: AppDimens.space8,
       left: 0,
       right: 0,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppDimens.space8),
+        padding: const EdgeInsets.symmetric(horizontal: AppDimens.space12),
         child: Theme(
           data: Theme.of(context).copyWith(
             brightness: Brightness.dark,
@@ -312,7 +439,8 @@ class _ScannerScreenState extends State<ScannerScreen>
               final chrome = Theme.of(chromeContext).colorScheme;
               return NexaSurface(
                 level: NexaSurfaceLevel.floating,
-                radius: AppDimens.radiusPill,
+                radius: AppShape.pill,
+                color: Colors.black.withValues(alpha: 0.52),
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppDimens.space4,
                   vertical: AppDimens.space2,
@@ -321,14 +449,32 @@ class _ScannerScreenState extends State<ScannerScreen>
                   children: [
                     _iconBtn(Icons.close_rounded, 'Close',
                         () => Navigator.of(context).pop()),
-                    const Spacer(),
+                    const SizedBox(width: AppDimens.space4),
+                    NexaExpressiveBadge(
+                      icon: Icons.document_scanner_outlined,
+                      tone: NexaTone.primary,
+                      active: _pages.isNotEmpty,
+                      size: 36,
+                      iconSize: 19,
+                      sides: 10,
+                    ),
+                    const SizedBox(width: AppDimens.space10),
+                    Expanded(
+                      child: Text(
+                        'Scanner',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.expressiveRow.copyWith(
+                          color: chrome.onSurface,
+                        ),
+                      ),
+                    ),
                     if (_pages.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(right: AppDimens.space8),
-                        child: NexaChip.tonal(
-                          label: '${_pages.length} pages',
-                          leadingIcon: Icons.description_outlined,
-                          selected: true,
+                        padding: const EdgeInsets.only(right: AppDimens.space6),
+                        child: NexaTonalPill(
+                          '${_pages.length} ${_pages.length == 1 ? 'page' : 'pages'}',
+                          tone: NexaTone.primary,
                         ),
                       ),
                     _iconBtn(
@@ -376,57 +522,76 @@ class _ScannerScreenState extends State<ScannerScreen>
 
   Widget _filmstrip() {
     return SizedBox(
-      height: 82,
+      height: 96,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: AppDimens.space12),
         itemCount: _pages.length,
         itemBuilder: (context, i) {
           final page = _pages[i];
-          return GestureDetector(
-            onTap: () => _editPage(i),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppDimens.space4),
-              child: SizedBox(
-                width: AppDimens.space56 + AppDimens.space4,
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius:
-                            BorderRadius.circular(AppDimens.radiusMedium),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Image.memory(
-                              ScanProcessor.renderThumb(page),
-                              fit: BoxFit.cover,
+          return Semantics(
+            button: true,
+            label: 'Edit page ${page.number}',
+            child: GestureDetector(
+              onTap: () => _editPage(i),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppDimens.space4),
+                child: Container(
+                  width: 72,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceContainerDark,
+                    borderRadius: BorderRadius.circular(AppShape.group),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppShape.control),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.memory(
+                          ScanProcessor.renderThumb(page),
+                          fit: BoxFit.cover,
+                        ),
+                        Positioned(
+                          top: 4,
+                          left: 4,
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: AppColors.scrim,
+                              shape: BoxShape.circle,
                             ),
-                            Positioned(
-                              top: 2,
-                              right: 2,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 5, vertical: 1),
-                                decoration: BoxDecoration(
-                                  color: AppColors.scrim,
-                                  borderRadius: BorderRadius.circular(
-                                    AppDimens.radiusSmall,
-                                  ),
-                                ),
-                                child: Text(
-                                  '${page.number}',
-                                  style: AppTextStyle.labelSmall.copyWith(
-                                    color: Colors.white,
-                                  ),
-                                ),
+                            child: Text(
+                              '${page.number}',
+                              style: AppTextStyle.caption.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
+                        Positioned(
+                          right: 4,
+                          bottom: 4,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryDark,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.edit_rounded,
+                              size: 12,
+                              color: AppColors.onPrimaryDark,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -447,36 +612,32 @@ class _ScannerScreenState extends State<ScannerScreen>
           child: InkWell(
             onTap: _busy ? null : _capture,
             customBorder: const CircleBorder(),
-            child: AnimatedContainer(
-              duration: AppMotion.resolve(context, AppMotion.fast),
-              curve: AppMotion.curveFor(context, AppMotion.standard),
-              width: AppDimens.iconHero + AppDimens.space12,
-              height: AppDimens.iconHero + AppDimens.space12,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.scrim,
-                border: Border.all(
-                  color: Colors.white,
-                  width: AppDimens.space4 - AppDimens.space1,
+            child: NexaStateShape(
+              active: _busy,
+              color: AppColors.primaryDark,
+              size: 84,
+              sides: 12,
+              child: Container(
+                width: 62,
+                height: 62,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: AppColors.inkDark,
+                  shape: BoxShape.circle,
                 ),
-              ),
-              child: Center(
                 child: _busy
-                    ? SizedBox(
-                        width: AppDimens.iconLarge,
-                        height: AppDimens.iconLarge,
+                    ? const SizedBox(
+                        width: 26,
+                        height: 26,
                         child: CircularProgressIndicator(
-                          strokeWidth: AppDimens.space4 - AppDimens.space1,
-                          color: Colors.white,
+                          strokeWidth: 3,
+                          color: AppColors.primaryDark,
                         ),
                       )
-                    : Container(
-                        width: AppDimens.iconHero - AppDimens.space8,
-                        height: AppDimens.iconHero - AppDimens.space8,
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
+                    : const Icon(
+                        Icons.camera_alt_rounded,
+                        color: AppColors.onPrimaryDark,
+                        size: 24,
                       ),
               ),
             ),
@@ -494,18 +655,18 @@ class _ScannerScreenState extends State<ScannerScreen>
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
-        child: NexaSurface(
-          level: NexaSurfaceLevel.floating,
-          radius: AppDimens.radiusPill,
-          padding: EdgeInsets.zero,
-          child: SizedBox(
-            width: AppDimens.touchTargetLarge,
-            height: AppDimens.touchTargetLarge,
-            child: Icon(
-              icon,
-              color: Theme.of(context).colorScheme.onSurface,
-              size: AppDimens.iconMedium,
-            ),
+        child: Container(
+          width: AppDimens.touchTargetLarge,
+          height: AppDimens.touchTargetLarge,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: Colors.black.withValues(alpha: 0.48),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: Icon(
+            icon,
+            color: AppColors.inkDark,
+            size: AppDimens.iconMedium,
           ),
         ),
       ),
@@ -521,24 +682,24 @@ class _ScannerScreenState extends State<ScannerScreen>
       child: InkWell(
         onTap: enabled ? _openPages : null,
         customBorder: const CircleBorder(),
-        child: Container(
+        child: SizedBox(
           width: AppDimens.touchTargetLarge,
           height: AppDimens.touchTargetLarge,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: enabled
-                ? Theme.of(context).colorScheme.primary
-                : AppColors.scrim,
-          ),
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Icon(
-                Icons.check_rounded,
+              NexaStateShape(
+                active: enabled,
                 color: enabled
-                    ? Theme.of(context).colorScheme.onPrimary
-                    : Colors.white,
-                size: AppDimens.iconMedium,
+                    ? AppColors.primaryDark
+                    : Colors.black.withValues(alpha: 0.48),
+                size: AppDimens.touchTargetLarge,
+                sides: 10,
+                child: Icon(
+                  Icons.check_rounded,
+                  color: enabled ? AppColors.onPrimaryDark : AppColors.inkDark,
+                  size: AppDimens.iconMedium,
+                ),
               ),
               if (count > 0)
                 Positioned(
@@ -549,13 +710,14 @@ class _ScannerScreenState extends State<ScannerScreen>
                     constraints:
                         const BoxConstraints(minWidth: 20, minHeight: 20),
                     decoration: const BoxDecoration(
-                      color: Colors.white,
+                      color: AppColors.inkDark,
                       shape: BoxShape.circle,
                     ),
                     child: Text(
                       '$count',
-                      style: AppTextStyle.labelSmall.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
+                      style: AppTextStyle.caption.copyWith(
+                        color: AppColors.canvasDark,
+                        fontWeight: FontWeight.w700,
                       ),
                       textAlign: TextAlign.center,
                     ),
@@ -574,42 +736,35 @@ class _ScannerScreenState extends State<ScannerScreen>
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
-        child: Column(
+        child: Stack(
           children: [
-            _topBar(),
-            Expanded(
+            Positioned.fill(
               child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.no_photography_outlined,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      size: AppDimens.iconHero,
-                    ),
-                    const SizedBox(height: AppDimens.space12),
-                    Text(
-                      'Camera not available here',
-                      style: AppTextStyle.titleMedium.copyWith(
-                        color: Theme.of(context).colorScheme.onSurface,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppDimens.pageMargin),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: NexaIllustratedPanel(
+                      contrasting: true,
+                      tone: NexaTone.secondary,
+                      icon: Icons.no_photography_outlined,
+                      status: 'Scanner',
+                      title: 'Camera not available here',
+                      description: _error ?? 'Pick images from disk instead.',
+                      action: SizedBox(
+                        height: AppDimens.touchTarget,
+                        child: FilledButton.icon(
+                          onPressed: _importGallery,
+                          icon: const Icon(Icons.photo_library_outlined),
+                          label: const Text('Choose images'),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: AppDimens.space6),
-                    Text(
-                      _error ?? 'Pick images from disk instead.',
-                      style: AppTextStyle.bodySmall.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: AppDimens.space24),
-                    FilledButton.tonal(
-                      onPressed: _importGallery,
-                      child: const Text('Choose images'),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
+            _topBar(),
           ],
         ),
       ),

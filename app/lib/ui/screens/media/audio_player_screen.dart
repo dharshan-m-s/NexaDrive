@@ -906,25 +906,20 @@ class _TopBar extends StatelessWidget {
                         AppTextStyle.title3.copyWith(color: scheme.onSurface),
                   ),
                   const SizedBox(height: AppDimens.space12),
-                  Wrap(
-                    spacing: AppDimens.space8,
-                    runSpacing: AppDimens.space8,
-                    children: [
+                  NexaFilterBar<double>(
+                    semanticsLabel: 'Playback speed',
+                    options: [
                       for (final option in speeds)
-                        Semantics(
-                          button: true,
-                          selected: (speed - option).abs() < 0.001,
-                          label: '$option times speed',
-                          child: ChoiceChip(
-                            label: Text(option == 1.0 ? '1×' : '$option×'),
-                            selected: (speed - option).abs() < 0.001,
-                            onSelected: (_) {
-                              onSpeedSelected(option);
-                              Navigator.pop(sheetContext);
-                            },
-                          ),
+                        NexaFilterOption<double>(
+                          value: option,
+                          label: option == 1.0 ? '1×' : '$option×',
                         ),
                     ],
+                    selected: speed,
+                    onSelected: (option) {
+                      onSpeedSelected(option);
+                      Navigator.pop(sheetContext);
+                    },
                   ),
                 ],
               ),

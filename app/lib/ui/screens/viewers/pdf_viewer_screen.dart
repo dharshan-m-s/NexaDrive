@@ -205,8 +205,14 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                       onPressed: () => Navigator.of(context).maybePop(),
                       icon: const Icon(Icons.arrow_back_rounded),
                     ),
-                    NexaFileGlyph(name: widget.file.name, size: 22),
-                    const SizedBox(width: AppDimens.space8),
+                    const NexaExpressiveBadge(
+                      icon: Icons.picture_as_pdf_outlined,
+                      tone: NexaTone.secondary,
+                      size: 36,
+                      iconSize: 18,
+                      sides: 10,
+                    ),
+                    const SizedBox(width: AppDimens.space10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,37 +262,117 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     );
   }
 
+  Widget _statePanel({
+    required IconData icon,
+    required String title,
+    required String description,
+    required String actionLabel,
+    required VoidCallback onAction,
+    NexaTone tone = NexaTone.secondary,
+  }) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppDimens.pageMargin),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: NexaIllustratedPanel(
+            contrasting: true,
+            tone: tone,
+            icon: icon,
+            status: 'PDF',
+            title: title,
+            description: description,
+            silhouette: NexaOrganicKind.softScallop,
+            action: SizedBox(
+              height: AppDimens.touchTargetLarge,
+              child: FilledButton.icon(
+                onPressed: onAction,
+                icon: const Icon(Icons.download_outlined),
+                label: Text(actionLabel),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildBody(Brightness brightness) {
     if (_loading) {
-      return const NexaLoadingBlock();
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            NexaOrganicShape(
+              kind: NexaOrganicKind.deepFlower,
+              color: Theme.of(context).colorScheme.secondaryContainer,
+              size: 88,
+              sides: 10,
+              child: Icon(
+                Icons.picture_as_pdf_outlined,
+                size: 36,
+                color: Theme.of(context).colorScheme.onSecondaryContainer,
+              ),
+            ),
+            const SizedBox(height: AppDimens.space20),
+            Text(
+              'Preparing PDF',
+              style: AppTextStyle.title3.copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: AppDimens.space6),
+            Text(
+              'Loading the pages for reading',
+              style: AppTextStyle.bodySmall.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppDimens.space20),
+            SizedBox(
+              width: 120,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                child: LinearProgressIndicator(
+                  minHeight: 7,
+                  color: Theme.of(context).colorScheme.secondary,
+                  backgroundColor: Theme.of(context)
+                      .colorScheme
+                      .secondary
+                      .withValues(alpha: 0.16),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
     }
     if (_error != null) {
-      return NexaEmptyState(
-        centered: true,
+      return _statePanel(
         icon: Icons.picture_as_pdf_outlined,
+        tone: NexaTone.error,
         title: 'Can\'t open this PDF',
-        hint: _error,
+        description: _error!,
         actionLabel: 'Download instead',
         onAction: () => _fallback(context),
       );
     }
     if (!_supported) {
-      return NexaEmptyState(
-        centered: true,
+      return _statePanel(
         icon: Icons.picture_as_pdf_outlined,
         title: 'PDF reader coming to this device',
-        hint: 'Download the file and open it with your PDF app.',
+        description: 'Download the file and open it with your PDF app.',
         actionLabel: 'Download',
         onAction: () => _fallback(context),
       );
     }
     final controller = _controller;
     if (controller == null) {
-      return NexaEmptyState(
-        centered: true,
+      return _statePanel(
         icon: Icons.picture_as_pdf_outlined,
+        tone: NexaTone.warm,
         title: 'Can\'t open this PDF',
-        hint: 'The document could not be prepared for viewing.',
+        description: 'The document could not be prepared for viewing.',
         actionLabel: 'Download instead',
         onAction: () => _fallback(context),
       );
@@ -334,7 +420,6 @@ class _PdfPageChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return ValueListenableBuilder<int>(
       valueListenable: controller.pageListenable,
       builder: (context, page, _) {
@@ -364,25 +449,12 @@ class _PdfPageChrome extends StatelessWidget {
                 ),
               Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimens.space12,
+                  horizontal: AppDimens.space6,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      total == null ? '…' : '$page / $total',
-                      style: AppTextStyle.numeric.copyWith(
-                        fontSize: 13,
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(width: AppDimens.space8),
-                    Icon(
-                      Icons.touch_app_outlined,
-                      size: AppDimens.iconSmall,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ],
+                child: NexaTonalPill(
+                  total == null ? '…' : '$page / $total',
+                  icon: Icons.pages_outlined,
+                  tone: NexaTone.secondary,
                 ),
               ),
               if (ready)

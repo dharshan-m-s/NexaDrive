@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../services/api.dart';
@@ -91,46 +90,24 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Widget _buildEmpty(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.only(top: AppDimens.space8),
       children: [
-        NexaSurface(
-          padding: const EdgeInsets.all(AppDimens.space16),
-          child: Row(
-            children: [
-              Icon(
-                Icons.people_outline_rounded,
-                color: scheme.primary,
-                size: AppDimens.iconMedium,
-              ),
-              const SizedBox(width: AppDimens.space12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'No accounts yet',
-                      style: AppTextStyle.rowTitle.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: AppDimens.space2),
-                    Text(
-                      'Add the first account to let people in.',
-                      style: AppTextStyle.caption.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppDimens.space12),
-              FilledButton(
-                onPressed: () => _showCreateSheet(context),
-                child: const Text('Add user'),
-              ),
-            ],
+        NexaIllustratedPanel(
+          contrasting: true,
+          tone: NexaTone.secondary,
+          icon: Icons.people_outline_rounded,
+          status: 'Accounts',
+          title: 'No accounts yet',
+          description: 'Add the first account to let people in.',
+          silhouette: NexaOrganicKind.softScallop,
+          action: SizedBox(
+            height: AppDimens.touchTarget,
+            child: FilledButton.icon(
+              onPressed: () => _showCreateSheet(context),
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: const Text('Add user'),
+            ),
           ),
         ),
       ],
@@ -277,29 +254,14 @@ class _UsersScreenState extends State<UsersScreen> {
   Future<void> _confirmDelete(BuildContext context, UserProfile user) async {
     final name =
         user.displayName.trim().isNotEmpty ? user.displayName : user.username;
-    final confirm = await showDialog<bool>(
+    final confirm = await showNexaConfirmation(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete $name?'),
-        content: Text(
-          'Delete "@${user.username}"? This permanently removes their '
+      title: 'Delete $name?',
+      message: 'Delete "@${user.username}"? This permanently removes their '
           'files, shares, trash and session, and cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete account'),
-          ),
-        ],
-      ),
+      confirmText: 'Delete account',
+      isDestructive: true,
+      icon: Icons.delete_forever_outlined,
     );
     if (confirm != true) return;
     final error = await _controller.deleteAccount(user.id);
@@ -357,8 +319,7 @@ class _SummaryStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     String plural(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
 
-    return NexaFeatureCard(
-      variant: NexaFeatureCardVariant.panel,
+    return NexaIllustratedPanel(
       contrasting: true,
       tone: NexaTone.secondary,
       icon: Icons.group_rounded,
@@ -366,6 +327,7 @@ class _SummaryStrip extends StatelessWidget {
       title: plural(summary.total, 'account'),
       description: '${plural(summary.admins, 'admin')} · '
           '${plural(summary.blocked, 'blocked')}',
+      silhouette: NexaOrganicKind.softScallop,
     );
   }
 }
@@ -390,7 +352,6 @@ class _UserRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
     final scheme = Theme.of(context).colorScheme;
     final accent = scheme.primary;
     final disabled = user.disabled;
@@ -445,19 +406,23 @@ class _UserRow extends StatelessWidget {
                       spacing: AppDimens.space4,
                       runSpacing: AppDimens.space4,
                       children: [
-                        if (user.isAdmin) NexaChip.filled(label: 'Admin'),
+                        if (user.isAdmin)
+                          const NexaTonalPill(
+                            'Admin',
+                            icon: Icons.shield_outlined,
+                            tone: NexaTone.primary,
+                          ),
                         if (isAdminSelf)
-                          NexaChip.tonal(
-                            label: 'You',
-                            tintColor: scheme.secondaryContainer,
-                            tintForeground: scheme.onSecondaryContainer,
+                          const NexaTonalPill(
+                            'You',
+                            icon: Icons.person_rounded,
+                            tone: NexaTone.secondary,
                           ),
                         if (disabled)
-                          NexaChip.tonal(
-                            label: 'Blocked',
-                            tintColor: AppColors.errorContainerFor(brightness),
-                            tintForeground:
-                                AppColors.onErrorContainerFor(brightness),
+                          const NexaTonalPill(
+                            'Blocked',
+                            icon: Icons.block_rounded,
+                            tone: NexaTone.error,
                           ),
                       ],
                     ),

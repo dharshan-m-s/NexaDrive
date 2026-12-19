@@ -537,29 +537,34 @@ class _AppShellState extends State<AppShell>
                   ),
                 ),
                 const SizedBox(height: AppDimens.space8),
-                if (query.isNotEmpty)
-                  ListTile(
-                    leading: const Icon(Icons.search_rounded),
-                    title: Text('Search for “$query”'),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      unawaited(_pushRoute(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              SearchScreen(api: api, initialQuery: query),
-                        ),
-                      ));
-                    },
-                  ),
-                for (final command in matches)
-                  ListTile(
-                    leading: Icon(command.$1),
-                    title: Text(command.$2),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      command.$3();
-                    },
-                  ),
+                NexaSheetActionGroup(
+                  children: [
+                    if (query.isNotEmpty)
+                      NexaSheetAction(
+                        icon: Icons.search_rounded,
+                        title: 'Search for “$query”',
+                        subtitle: 'Open matching files and folders',
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          unawaited(_pushRoute(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  SearchScreen(api: api, initialQuery: query),
+                            ),
+                          ));
+                        },
+                      ),
+                    for (final command in matches)
+                      NexaSheetAction(
+                        icon: command.$1,
+                        title: command.$2,
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          command.$3();
+                        },
+                      ),
+                  ],
+                ),
                 if (matches.isEmpty && query.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(AppDimens.space24),
@@ -610,14 +615,16 @@ class _AppShellState extends State<AppShell>
         onTap: () => _openMoreAction(onTap),
         borderRadius: BorderRadius.circular(AppDimens.radiusMedium),
         child: SizedBox(
-          height: 84,
+          height: 88,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                size: AppDimens.iconLarge,
-                color: scheme.onSurfaceVariant,
+              NexaExpressiveBadge(
+                icon: icon,
+                tone: NexaTone.secondary,
+                size: 44,
+                iconSize: 22,
+                sides: 10,
               ),
               const SizedBox(height: AppDimens.space8),
               Text(
@@ -949,32 +956,59 @@ class _AppShellState extends State<AppShell>
       var destination = '';
       if (choice == _SharedUploadChoice.createFolder) {
         final controller = TextEditingController();
-        final name = await showDialog<String>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Create upload folder'),
-            content: TextField(
-              controller: controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'Folder name',
-                hintText: 'e.g. Shared photos',
-              ),
-              onSubmitted: (value) =>
-                  Navigator.pop(dialogContext, value.trim()),
+        final name = await showNexaSheet<String>(
+          context,
+          builder: (sheetContext) => NexaSheetBody(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const NexaSheetHeader(
+                  title: 'Create upload folder',
+                  subtitle: 'Make a new destination for these files',
+                  icon: Icons.create_new_folder_outlined,
+                ),
+                const SizedBox(height: AppDimens.space8),
+                NexaTextField(
+                  controller: controller,
+                  label: 'Folder name',
+                  hint: 'e.g. Shared photos',
+                  autofocus: true,
+                  prefixIcon: const Icon(Icons.folder_outlined),
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (value) =>
+                      Navigator.pop(sheetContext, value.trim()),
+                ),
+                const SizedBox(height: AppDimens.space16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: AppDimens.touchTargetLarge,
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(sheetContext),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppDimens.space12),
+                    Expanded(
+                      child: SizedBox(
+                        height: AppDimens.touchTargetLarge,
+                        child: FilledButton(
+                          onPressed: () => Navigator.pop(
+                            sheetContext,
+                            controller.text.trim(),
+                          ),
+                          child: const Text('Create'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () =>
-                    Navigator.pop(dialogContext, controller.text.trim()),
-                child: const Text('Create'),
-              ),
-            ],
           ),
         );
         controller.dispose();

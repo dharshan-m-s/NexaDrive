@@ -501,22 +501,12 @@ class _PhotoViewerState extends State<PhotoViewer> {
     final index = _current;
     final name =
         _photos[index]['name']?.toString() ?? _pathAt(index).split('/').last;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showNexaConfirmation(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Move to Trash'),
-        content: Text('Move "$name" to trash?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Trash'),
-          ),
-        ],
-      ),
+      title: 'Move to Trash',
+      message: 'Move "$name" to trash?',
+      confirmText: 'Trash',
+      icon: Icons.delete_outline_rounded,
     );
     if (confirmed != true) return;
     try {

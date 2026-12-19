@@ -17,6 +17,7 @@ class NexaSharedTile extends StatelessWidget {
   final bool isFolder;
   final String? person;
   final String subtitle;
+  final Widget? badge;
   final Widget? trailing;
   final bool loading;
   final VoidCallback? onTap;
@@ -30,6 +31,7 @@ class NexaSharedTile extends StatelessWidget {
     required this.name,
     required this.path,
     required this.subtitle,
+    this.badge,
     this.isFolder = false,
     this.person,
     this.trailing,
@@ -76,7 +78,15 @@ class NexaSharedTile extends StatelessWidget {
                           height: AppDimens.iconTileLarge,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: scheme.surfaceContainer,
+                            color: Color.alphaBlend(
+                              (sent ? scheme.primary : scheme.secondary)
+                                  .withValues(
+                                alpha: scheme.brightness == Brightness.dark
+                                    ? 0.12
+                                    : 0.08,
+                              ),
+                              scheme.surfaceContainer,
+                            ),
                             borderRadius:
                                 BorderRadius.circular(AppShape.control),
                           ),
@@ -135,6 +145,13 @@ class NexaSharedTile extends StatelessWidget {
                           color: scheme.onSurfaceVariant,
                         ),
                       ),
+                      if (badge != null) ...[
+                        const SizedBox(height: AppDimens.space6),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: badge!,
+                        ),
+                      ],
                     ],
                   ),
                 ),

@@ -157,10 +157,25 @@ class _AuditHistory extends StatelessWidget {
       groups.putIfAbsent(key, () => []).add(entry);
     }
 
-    final children = <Widget>[];
+    final failed = entries.where((e) => e.failed).length;
+    final children = <Widget>[
+      NexaIllustratedPanel(
+        contrasting: true,
+        tone: NexaTone.secondary,
+        size: NexaIllustratedSize.compact,
+        icon: Icons.receipt_long_outlined,
+        status: 'Audit trail',
+        title: '${entries.length} ${entries.length == 1 ? 'event' : 'events'}',
+        description: failed == 0
+            ? 'Security, account and file activity recorded by your server.'
+            : '$failed failed or denied ${failed == 1 ? 'event needs' : 'events need'} review.',
+        silhouette: NexaOrganicKind.softScallop,
+      ),
+      const SizedBox(height: AppDimens.space16),
+    ];
     for (final group in groups.entries) {
-      if (children.isNotEmpty) {
-        children.add(const SizedBox(height: AppDimens.space8));
+      if (children.length > 1) {
+        children.add(const SizedBox(height: AppDimens.space12));
       }
       children.add(
         NexaGroupedSurface(

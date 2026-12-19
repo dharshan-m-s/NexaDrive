@@ -6,6 +6,7 @@ import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import 'nexa_expressive.dart';
 import 'nexa_motion.dart';
+import 'nexa_organic_shape.dart';
 import 'nexa_surface.dart';
 
 /// Below this width a sheet is a bottom sheet, where the thumb reaches it and
@@ -499,11 +500,6 @@ class _NexaSheetActionState extends State<NexaSheetAction> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fg = widget.destructive
-        ? scheme.error
-        : (widget.iconColor ?? scheme.primary);
-    final bg = widget.backgroundColor ??
-        (widget.destructive ? scheme.errorContainer : scheme.surfaceContainer);
 
     // Full-width rows keep their geometry; a tonal press state carries the
     // feedback instead of shrinking the row and exposing the sheet behind it.
@@ -515,18 +511,15 @@ class _NexaSheetActionState extends State<NexaSheetAction> {
       child: ListTile(
         enabled: widget.enabled,
         onTap: widget.enabled ? widget.onTap : null,
-        leading: Container(
-          width: AppDimens.componentHeight,
-          height: AppDimens.componentHeight,
-          decoration: BoxDecoration(
-            color: widget.enabled ? bg : bg.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(AppDimens.radiusStandard),
-          ),
-          child: Icon(
-            widget.icon,
-            color:
-                widget.enabled ? fg : scheme.onSurface.withValues(alpha: 0.38),
-            size: AppDimens.iconMedium,
+        leading: Opacity(
+          opacity: widget.enabled ? 1 : 0.45,
+          child: NexaExpressiveBadge(
+            icon: widget.icon,
+            tone: widget.destructive ? NexaTone.error : NexaTone.primary,
+            active: widget.destructive,
+            size: AppDimens.iconTile,
+            iconSize: AppDimens.iconMedium,
+            sides: 10,
           ),
         ),
         title: Text(
@@ -660,6 +653,7 @@ Future<bool?> showNexaConfirmation({
   String confirmText = 'Confirm',
   String cancelText = 'Cancel',
   bool isDestructive = false,
+  IconData? icon,
 }) {
   return showDialog<bool>(
     context: context,
@@ -669,6 +663,7 @@ Future<bool?> showNexaConfirmation({
       confirmText: confirmText,
       cancelText: cancelText,
       isDestructive: isDestructive,
+      icon: icon,
     ),
   );
 }
@@ -694,76 +689,110 @@ class NexaConfirmationDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final container =
-        isDestructive ? scheme.errorContainer : scheme.primaryContainer;
-    final onContainer =
-        isDestructive ? scheme.onErrorContainer : scheme.onPrimaryContainer;
+    final tone = isDestructive ? NexaTone.error : NexaTone.primary;
+    final accent = nexaToneColors(tone, scheme);
 
-    return AlertDialog(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppDimens.radiusDialog),
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.pageMargin,
       ),
-      title: Row(
-        children: [
-          Container(
-            width: AppDimens.touchTarget,
-            height: AppDimens.touchTarget,
-            decoration: BoxDecoration(
-              color: container,
-              borderRadius: BorderRadius.circular(AppDimens.radiusSmall),
-            ),
-            child: Icon(
-              icon ??
-                  (isDestructive
-                      ? Icons.delete_outline_rounded
-                      : Icons.help_outline_rounded),
-              color: onContainer,
-              size: AppDimens.iconMedium,
-            ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Material(
+          color: scheme.surfaceContainerHigh,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppShape.card),
           ),
-          const SizedBox(width: AppDimens.space12),
-          Expanded(
-            child: Text(
-              title,
-              style: AppTextStyle.titleMedium.copyWith(color: scheme.onSurface),
-            ),
-          ),
-        ],
-      ),
-      content: Text(
-        message,
-        style: AppTextStyle.bodyMedium.copyWith(color: scheme.onSurfaceVariant),
-      ),
-      actionsPadding: const EdgeInsets.fromLTRB(
-        AppDimens.space16,
-        0,
-        AppDimens.space16,
-        AppDimens.space16,
-      ),
-      actionsAlignment: MainAxisAlignment.end,
-      actions: [
-        NexaElasticPress(
-          child: TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            style: TextButton.styleFrom(
-              foregroundColor: scheme.onSurfaceVariant,
-            ),
-            child: Text(cancelText, style: AppTextStyle.labelLarge),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -52,
+                top: -58,
+                child: NexaDecorativeShape(
+                  kind: isDestructive
+                      ? NexaOrganicKind.deepFlower
+                      : NexaOrganicKind.softScallop,
+                  color: accent.container,
+                  size: 160,
+                  opacity: 0.5,
+                  sides: 10,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(AppDimens.space24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: NexaOrganicShape(
+                        kind: isDestructive
+                            ? NexaOrganicKind.deepFlower
+                            : NexaOrganicKind.softScallop,
+                        color: accent.container,
+                        size: 64,
+                        sides: 10,
+                        child: Icon(
+                          icon ??
+                              (isDestructive
+                                  ? Icons.delete_outline_rounded
+                                  : Icons.help_outline_rounded),
+                          color: accent.content,
+                          size: AppDimens.iconLarge,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppDimens.space16),
+                    Text(
+                      title,
+                      style: AppTextStyle.title2.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: AppDimens.space8),
+                    Text(
+                      message,
+                      style: AppTextStyle.bodyMedium.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: AppDimens.space20),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      style: FilledButton.styleFrom(
+                        backgroundColor:
+                            isDestructive ? scheme.error : scheme.primary,
+                        foregroundColor:
+                            isDestructive ? scheme.onError : scheme.onPrimary,
+                        minimumSize: const Size.fromHeight(52),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Text(confirmText),
+                    ),
+                    const SizedBox(height: AppDimens.space6),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      style: TextButton.styleFrom(
+                        foregroundColor: scheme.onSurfaceVariant,
+                        minimumSize: const Size.fromHeight(48),
+                        shape: const StadiumBorder(),
+                      ),
+                      child: Text(cancelText),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: AppDimens.space8),
-        NexaElasticPress(
-          child: FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: isDestructive ? scheme.error : scheme.primary,
-              foregroundColor:
-                  isDestructive ? scheme.onError : scheme.onPrimary,
-            ),
-            child: Text(confirmText, style: AppTextStyle.labelLarge),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

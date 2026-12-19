@@ -151,6 +151,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             children: [
               _NotificationScope(
                 unreadOnly: _unreadOnly,
+                totalCount: _items.length,
+                unreadCount: unread,
                 onChanged: _setScope,
               ),
               const SizedBox(height: AppDimens.space12),
@@ -160,43 +162,64 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   child: _loading
                       ? const NexaLoadingBlock()
                       : _error != null
-                          ? NexaEmptyState(
-                              icon: Icons.cloud_off_rounded,
-                              title: 'Notifications unavailable',
-                              hint: _error!,
-                              actionLabel: 'Try again',
-                              onAction: load,
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.only(
+                                top: AppDimens.space8,
+                                bottom: AppDimens.space24,
+                              ),
+                              children: [
+                                NexaContextualPanel(
+                                  icon: Icons.cloud_off_rounded,
+                                  tone: NexaTone.error,
+                                  title: 'Notifications unavailable',
+                                  message: _error!,
+                                  actionLabel: 'Try again',
+                                  onAction: load,
+                                ),
+                              ],
                             )
                           : _items.isEmpty
-                              ? NexaEmptyState(
-                                  icon: Icons.notifications_none_rounded,
-                                  title: _unreadOnly
-                                      ? 'You’re all caught up'
-                                      : 'No notifications yet',
-                                  hint: _unreadOnly
-                                      ? 'There are no unread alerts.'
-                                      : 'Account and backup activity will appear here.',
+                              ? ListView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding: const EdgeInsets.only(
+                                    top: AppDimens.space8,
+                                    bottom: AppDimens.space24,
+                                  ),
+                                  children: [
+                                    NexaIllustratedPanel(
+                                      contrasting: true,
+                                      tone: _unreadOnly
+                                          ? NexaTone.primary
+                                          : NexaTone.secondary,
+                                      icon: _unreadOnly
+                                          ? Icons.done_all_rounded
+                                          : Icons.notifications_none_rounded,
+                                      status: _unreadOnly
+                                          ? 'Unread'
+                                          : 'Notifications',
+                                      title: _unreadOnly
+                                          ? 'You’re all caught up'
+                                          : 'No notifications yet',
+                                      description: _unreadOnly
+                                          ? 'There are no unread alerts.'
+                                          : 'Account and backup activity will appear here.',
+                                      silhouette: NexaOrganicKind.softScallop,
+                                    ),
+                                  ],
                                 )
                               : RefreshIndicator(
                                   onRefresh: load,
                                   child: ListView(
                                     physics:
                                         const AlwaysScrollableScrollPhysics(),
-                                    padding: EdgeInsets.zero,
+                                    padding: const EdgeInsets.only(
+                                      bottom: AppDimens.space8,
+                                    ),
                                     children: [
-                                      NexaGroupedList(
-                                        header: _unreadOnly
-                                            ? 'Unread'
-                                            : 'Latest activity',
-                                        children: [
-                                          for (final item in _items)
-                                            _NotificationRow(
-                                              item: item,
-                                              onMarkRead: () => _markRead(
-                                                item['id']?.toString() ?? '',
-                                              ),
-                                            ),
-                                        ],
+                                      NexaActivityTimeline(
+                                        groups: _activityGroups(),
                                       ),
                                     ],
                                   ),
@@ -210,6 +233,89 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
+  List<NexaActivityGroup> _activityGroups() {
+    final groups = <String, List<NexaActivityEntry>>{};
+    for (final item in _items) {
+      final created =
+          DateTime.tryParse(item['created_at']?.toString() ?? '')?.toLocal();
+      final label = _dateLabel(created);
+      final read = item['read'] == true;
+      final kind = item['kind']?.toString();
+      final message = item['message']?.toString().trim() ?? '';
+      final id = item['id']?.toString() ?? '';
+      final entry = NexaActivityEntry(
+        title: item['title']?.toString() ?? 'Notification',
+        subtitle: message.isEmpty ? null : message,
+        time: created == null ? null : Format.relTime(created),
+        icon: _icon(kind),
+        tone: _tone(kind),
+        active: !read,
+        trailing: read
+            ? Padding(
+                padding: const EdgeInsets.only(top: AppDimens.space4),
+                child: Tooltip(
+                  message: 'Read',
+                  child: Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: AppDimens.iconSmall,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            : IconButton(
+                tooltip: 'Mark as read',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _markRead(id),
+                icon: const Icon(Icons.mark_email_read_outlined),
+              ),
+      );
+      groups.putIfAbsent(label, () => <NexaActivityEntry>[]).add(entry);
+    }
+    return [
+      for (final entry in groups.entries)
+        NexaActivityGroup(label: entry.key, entries: entry.value),
+    ];
+  }
+
+  String _dateLabel(DateTime? date) {
+    if (date == null) return 'Earlier';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(date.year, date.month, date.day);
+    final diff = today.difference(day).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${months[date.month - 1]} ${date.day}, ${date.year}';
+  }
+
+  NexaTone _tone(String? kind) {
+    switch (kind) {
+      case 'backup_completed':
+        return NexaTone.primary;
+      case 'backup_restore_ready':
+        return NexaTone.warm;
+      case 'backup_failed':
+      case 'backup_restore_failed':
+        return NexaTone.error;
+      default:
+        return NexaTone.secondary;
+    }
+  }
+
   String get _bodyState {
     if (_loading) return 'loading';
     if (_error != null) return 'error';
@@ -217,118 +323,39 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   }
 }
 
-/// Two pill filters: the selected scope fills with the primary container so
-/// the active inbox reads at a glance.
 class _NotificationScope extends StatelessWidget {
   final bool unreadOnly;
+  final int totalCount;
+  final int unreadCount;
   final ValueChanged<bool> onChanged;
 
   const _NotificationScope({
     required this.unreadOnly,
+    required this.totalCount,
+    required this.unreadCount,
     required this.onChanged,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        _ScopePill(
+    return NexaFilterBar<bool>(
+      semanticsLabel: 'Notification scope',
+      options: [
+        NexaFilterOption<bool>(
+          value: false,
           label: 'All activity',
-          selected: !unreadOnly,
-          onTap: () => onChanged(false),
+          icon: Icons.inbox_outlined,
+          count: totalCount,
         ),
-        const SizedBox(width: AppDimens.space8),
-        _ScopePill(
+        NexaFilterOption<bool>(
+          value: true,
           label: 'Unread',
-          selected: unreadOnly,
-          onTap: () => onChanged(true),
+          icon: Icons.mark_email_unread_outlined,
+          count: unreadCount,
         ),
       ],
-    );
-  }
-}
-
-class _ScopePill extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ScopePill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: ExcludeSemantics(
-        child: NexaChip(
-          label: label,
-          onTap: onTap,
-          // Selected is the tonal accent, not a solid primary block: a filter
-          // chip never carries more weight than the page's primary action.
-          variant: selected ? NexaChipVariant.filled : NexaChipVariant.tonal,
-          selected: false,
-        ),
-      ),
-    );
-  }
-}
-
-class _NotificationRow extends StatelessWidget {
-  final Map<String, dynamic> item;
-  final VoidCallback onMarkRead;
-
-  const _NotificationRow({
-    required this.item,
-    required this.onMarkRead,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final read = item['read'] == true;
-    final kind = item['kind']?.toString();
-    final created = DateTime.tryParse(item['created_at']?.toString() ?? '');
-    final message = item['message']?.toString().trim() ?? '';
-    final timestamp = Format.relTime(created);
-    final subtitle = message.isEmpty ? timestamp : '$message · $timestamp';
-
-    return NexaGroupTile(
-      leading: NexaIconBadge(
-        icon: _icon(kind),
-        tone: read ? NexaTone.neutral : NexaTone.primary,
-        // Unread is the active state, so its badge is the scalloped shape.
-        active: !read,
-        semanticLabel: read ? 'Read notification' : 'Unread notification',
-      ),
-      title: item['title']?.toString() ?? 'Notification',
-      // Pair the tonal emphasis with explicit state text, never color alone.
-      subtitle: read ? subtitle : 'Unread · $subtitle',
-      showChevron: false,
-      trailing: read
-          ? Tooltip(
-              message: 'Read',
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimens.space12,
-                ),
-                child: Icon(
-                  Icons.check_circle_outline_rounded,
-                  size: AppDimens.iconSmall,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            )
-          : IconButton(
-              tooltip: 'Mark as read',
-              onPressed: onMarkRead,
-              icon: const Icon(Icons.mark_email_read_outlined),
-            ),
+      selected: unreadOnly,
+      onSelected: onChanged,
     );
   }
 }

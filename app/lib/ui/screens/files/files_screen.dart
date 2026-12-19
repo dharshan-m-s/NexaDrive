@@ -35,6 +35,8 @@ import '../../widgets/nexa_expressive.dart';
 import '../../widgets/nexa_file_glyph.dart';
 import '../../widgets/nexa_organic_shape.dart';
 import '../../widgets/nexa_file_tile.dart';
+import '../../widgets/nexa_compositions.dart';
+import '../../widgets/nexa_text_field.dart';
 import '../../widgets/nexa_grid_layout.dart';
 import '../../widgets/nexa_loading_state.dart';
 import '../../widgets/nexa_motion.dart';
@@ -443,26 +445,54 @@ class _FilesScreenState extends State<FilesScreen>
 
   Future<void> _createFolder() async {
     final controller = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('New folder'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Folder name'),
-          onSubmitted: (v) => Navigator.pop(context, v),
+    final name = await showNexaSheet<String>(
+      context,
+      builder: (sheetContext) => NexaSheetBody(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const NexaSheetHeader(
+              title: 'New folder',
+              subtitle: 'Create a folder in this location',
+              icon: Icons.create_new_folder_outlined,
+            ),
+            const SizedBox(height: AppDimens.space8),
+            NexaTextField(
+              controller: controller,
+              label: 'Folder name',
+              autofocus: true,
+              prefixIcon: const Icon(Icons.folder_outlined),
+              textInputAction: TextInputAction.done,
+              onSubmitted: (v) => Navigator.pop(sheetContext, v.trim()),
+            ),
+            const SizedBox(height: AppDimens.space16),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: AppDimens.touchTargetLarge,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppDimens.space12),
+                Expanded(
+                  child: SizedBox(
+                    height: AppDimens.touchTargetLarge,
+                    child: FilledButton(
+                      onPressed: () =>
+                          Navigator.pop(sheetContext, controller.text.trim()),
+                      child: const Text('Create'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Create'),
-          ),
-        ],
       ),
     );
     controller.dispose();
@@ -1219,26 +1249,58 @@ class _FilesScreenState extends State<FilesScreen>
 
   Future<void> _renameItem(FileEntry entry) async {
     final controller = TextEditingController(text: entry.name);
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rename'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'New name'),
-          onSubmitted: (v) => Navigator.pop(context, v),
+    final newName = await showNexaSheet<String>(
+      context,
+      builder: (sheetContext) => NexaSheetBody(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            NexaSheetHeader(
+              title: 'Rename',
+              subtitle: entry.isFolder ? 'Folder' : 'File',
+              icon: Icons.edit_outlined,
+            ),
+            const SizedBox(height: AppDimens.space8),
+            NexaTextField(
+              controller: controller,
+              label: 'New name',
+              autofocus: true,
+              prefixIcon: Icon(
+                entry.isFolder
+                    ? Icons.folder_outlined
+                    : Icons.description_outlined,
+              ),
+              textInputAction: TextInputAction.done,
+              onSubmitted: (v) => Navigator.pop(sheetContext, v.trim()),
+            ),
+            const SizedBox(height: AppDimens.space16),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: AppDimens.touchTargetLarge,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppDimens.space12),
+                Expanded(
+                  child: SizedBox(
+                    height: AppDimens.touchTargetLarge,
+                    child: FilledButton(
+                      onPressed: () =>
+                          Navigator.pop(sheetContext, controller.text.trim()),
+                      child: const Text('Rename'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Rename'),
-          ),
-        ],
       ),
     );
     controller.dispose();
@@ -1321,26 +1383,14 @@ class _FilesScreenState extends State<FilesScreen>
     final sourcePaths = paths ?? _selected.toList();
     if (sourcePaths.isEmpty) return;
     final names = sourcePaths.map((p) => p.split('/').last).join(', ');
-    final confirm = await showDialog<bool>(
+    final confirm = await showNexaConfirmation(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Move to Trash'),
-        content: Text(
-          sourcePaths.length == 1
-              ? 'Move $names to trash?'
-              : 'Move ${sourcePaths.length} items to trash?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Trash'),
-          ),
-        ],
-      ),
+      title: 'Move to Trash',
+      message: sourcePaths.length == 1
+          ? 'Move $names to trash?'
+          : 'Move ${sourcePaths.length} items to trash?',
+      confirmText: 'Trash',
+      icon: Icons.delete_outline_rounded,
     );
     if (confirm != true) return;
     try {
@@ -3196,43 +3246,106 @@ class _BatchDownloadDialogState extends State<_BatchDownloadDialog> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final total = widget.items.length;
+    final fraction = total == 0 ? 0.0 : _completed / total;
     return PopScope(
       canPop: false,
-      child: AlertDialog(
-        title: const Text('Saving files'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${widget.items.length} files to ${widget.directory}',
-              style: AppTextStyle.bodySmall.copyWith(
-                color: scheme.onSurfaceVariant,
+      child: Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppDimens.pageMargin,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Material(
+            color: scheme.surfaceContainerHigh,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppShape.card),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppDimens.space24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: NexaOrganicShape(
+                      kind: NexaOrganicKind.softBurst,
+                      color: scheme.tertiaryContainer,
+                      size: 60,
+                      sides: 10,
+                      child: Icon(
+                        Icons.download_for_offline_rounded,
+                        color: scheme.onTertiaryContainer,
+                        size: AppDimens.iconLarge,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppDimens.space16),
+                  Text(
+                    'Saving files',
+                    style: AppTextStyle.title2.copyWith(
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  const SizedBox(height: AppDimens.space6),
+                  Text(
+                    '$total ${total == 1 ? 'file' : 'files'} to ${widget.directory}',
+                    style: AppTextStyle.bodySmall.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppDimens.space20),
+                  NexaProgressVisual(
+                    value: fraction,
+                    style: NexaProgressStyle.segmented,
+                    segments: 8,
+                    height: 12,
+                    semanticLabel: 'Save progress',
+                  ),
+                  const SizedBox(height: AppDimens.space12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _current.isEmpty ? 'Preparing…' : _current,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.expressiveRow.copyWith(
+                            color: scheme.onSurface,
+                            fontSize: 14,
+                            height: 18 / 14,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppDimens.space8),
+                      Text(
+                        '$_completed / $total',
+                        style: AppTextStyle.numeric.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppDimens.space20),
+                  SizedBox(
+                    height: AppDimens.touchTargetLarge,
+                    child: OutlinedButton(
+                      onPressed: widget.cancel.cancel,
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: AppDimens.spaceMd),
-            LinearProgressIndicator(
-              value: widget.items.isEmpty
-                  ? null
-                  : _completed / widget.items.length,
-            ),
-            const SizedBox(height: AppDimens.spaceSm),
-            Text(
-              _current,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.bodyMedium.copyWith(color: scheme.onSurface),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              widget.cancel.cancel();
-            },
-            child: const Text('Cancel'),
           ),
-        ],
+        ),
       ),
     );
   }

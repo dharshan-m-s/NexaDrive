@@ -278,17 +278,18 @@ class _HomeScreenState extends State<HomeScreen> {
           ];
 
           final activity = <Widget>[
-            // ---------------------------------------- active transfer pod
+            // ---------------------------------------- active transfer panel
             if (_pendingUploads > 0) ...[
-              NexaStatusPod(
+              NexaContextualPanel(
                 icon: Icons.cloud_upload_outlined,
-                tint: AppColors.warningFor(Theme.of(context).brightness),
+                tone: NexaTone.warm,
+                active: true,
                 title:
                     '${Format.count(_pendingUploads, 'item')} waiting to upload',
-                subtitle:
-                    'Queued safely; resumes when a connection is available',
-                trailing: 'Paused',
-                onTap: () {
+                message:
+                    'Queued safely. Uploads resume when a connection is available.',
+                actionLabel: 'Open transfers',
+                onAction: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const TransfersScreen()),
                   );
@@ -491,14 +492,14 @@ class _QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final upload = NexaFeatureCard(
-      variant: NexaFeatureCardVariant.panel,
+    final upload = NexaIllustratedPanel(
       contrasting: true,
       tone: NexaTone.tertiary,
       icon: Icons.cloud_upload_rounded,
       title: 'Upload files',
       description: 'Send photos, documents and more from this device.',
       status: 'Upload',
+      silhouette: NexaOrganicKind.deepFlower,
       onTap: () => _request(FilesIntent.upload),
     );
     final newFolder = NexaFeatureCard(
@@ -550,15 +551,12 @@ class _QuickActions extends StatelessWidget {
           children: [
             upload,
             const SizedBox(height: AppDimens.space12),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(flex: 5, child: newFolder),
-                  const SizedBox(width: AppDimens.space12),
-                  Expanded(flex: 4, child: uploadFolder),
-                ],
-              ),
+            NexaFeatureComposition(
+              stackBelow: 280,
+              children: [
+                NexaFeatureSlot(flex: 5, child: newFolder),
+                NexaFeatureSlot(flex: 4, child: uploadFolder),
+              ],
             ),
             const SizedBox(height: AppDimens.space12),
             photos,
@@ -576,55 +574,21 @@ class _HomeConnectionNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return NexaSurface(
-      level: NexaSurfaceLevel.grouped,
-      child: Padding(
-        padding: const EdgeInsets.all(AppDimens.space16),
-        child: Row(
-          children: [
-            Container(
-              width: AppDimens.iconTileLarge,
-              height: AppDimens.iconTileLarge,
-              decoration: BoxDecoration(
-                color: scheme.errorContainer,
-                borderRadius: BorderRadius.circular(AppDimens.radiusMedium),
-              ),
-              child: Icon(
-                Icons.cloud_off_rounded,
-                color: scheme.onErrorContainer,
-              ),
-            ),
-            const SizedBox(width: AppDimens.space12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Server unavailable',
-                    style: AppTextStyle.titleLarge.copyWith(
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: AppDimens.space4),
-                  Text(
-                    message,
-                    style: AppTextStyle.bodySmall.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            TextButton(onPressed: onRetry, child: const Text('Retry')),
-          ],
-        ),
-      ),
+    return NexaContextualPanel(
+      icon: Icons.cloud_off_rounded,
+      tone: NexaTone.error,
+      active: true,
+      title: 'Server unavailable',
+      message: message,
+      actionLabel: 'Retry',
+      onAction: onRetry,
     );
   }
 }
 
-/// A quiet, edge-to-edge photo strip on the dashboard.
+/// A photographic mosaic on the dashboard. The largest tile carries a real
+/// preview; supporting tiles complete the composition without decorative
+/// backgrounds behind each image.
 class _PhotoStrip extends StatelessWidget {
   final List<FileEntry> photos;
   final Uint8List? Function(FileEntry entry) thumbnailFor;
@@ -640,7 +604,7 @@ class _PhotoStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final visible = photos.take(3).toList(growable: false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -650,75 +614,206 @@ class _PhotoStrip extends StatelessWidget {
           onAction: onOpenLibrary,
         ),
         const SizedBox(height: AppDimens.space12),
-        SizedBox(
-          height: AppDimens.photoStripTile,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: photos.length,
-            separatorBuilder: (_, __) =>
-                const SizedBox(width: AppDimens.space8),
-            itemBuilder: (context, index) {
-              final entry = photos[index];
-              final bytes = thumbnailFor(entry);
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final mosaic = constraints.maxWidth >= 300 && visible.length >= 3;
+            if (!mosaic) {
               return SizedBox(
-                width: AppDimens.photoStripTile,
-                child: Material(
-                  color: scheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(AppShape.control),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => FileOpener.open(
-                      context,
+                height: 136,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: visible.length,
+                  separatorBuilder: (_, __) =>
+                      const SizedBox(width: AppDimens.space8),
+                  itemBuilder: (context, index) => SizedBox(
+                    width: 136,
+                    child: _PhotoMosaicTile(
+                      entry: visible[index],
+                      bytes: thumbnailFor(visible[index]),
                       api: api,
-                      entry: entry,
                       siblings: photos,
+                      radius: AppShape.group,
                     ),
-                    child: Stack(
-                      fit: StackFit.expand,
+                  ),
+                ),
+              );
+            }
+            return SizedBox(
+              height: 196,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: _PhotoMosaicTile(
+                      entry: visible[0],
+                      bytes: thumbnailFor(visible[0]),
+                      api: api,
+                      siblings: photos,
+                      radius: AppShape.card,
+                      showCaption: true,
+                    ),
+                  ),
+                  const SizedBox(width: AppDimens.space8),
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (bytes != null)
-                          Image.memory(
-                            bytes,
-                            fit: BoxFit.cover,
-                            gaplessPlayback: true,
-                            semanticLabel: 'Preview of ${entry.name}',
-                          )
-                        else
-                          Center(
-                            child: NexaFileGlyph(
-                              name: entry.name,
-                              type: entry.type,
-                              size: 36,
-                            ),
+                        Expanded(
+                          child: _PhotoMosaicTile(
+                            entry: visible[1],
+                            bytes: thumbnailFor(visible[1]),
+                            api: api,
+                            siblings: photos,
+                            radius: AppShape.group,
                           ),
-                        if (entry.category == Category.video)
-                          Positioned(
-                            right: AppDimens.space6,
-                            bottom: AppDimens.space6,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: scheme.scrim,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.all(AppDimens.space4),
-                                child: Icon(
-                                  Icons.play_arrow_rounded,
-                                  color: AppColors.inkDark,
-                                  size: AppDimens.iconSmall,
-                                ),
-                              ),
+                        ),
+                        const SizedBox(height: AppDimens.space8),
+                        Expanded(
+                          child: _PhotoMosaicTile(
+                            entry: visible[2],
+                            bytes: thumbnailFor(visible[2]),
+                            api: api,
+                            siblings: photos,
+                            radius: AppShape.group,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _PhotoMosaicTile extends StatelessWidget {
+  final FileEntry entry;
+  final Uint8List? bytes;
+  final Api api;
+  final List<FileEntry> siblings;
+  final double radius;
+  final bool showCaption;
+
+  const _PhotoMosaicTile({
+    required this.entry,
+    required this.bytes,
+    required this.api,
+    required this.siblings,
+    required this.radius,
+    this.showCaption = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isVideo = entry.category == Category.video;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(radius),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => FileOpener.open(
+          context,
+          api: api,
+          entry: entry,
+          siblings: siblings,
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (bytes != null)
+              Image.memory(
+                bytes!,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                semanticLabel: 'Preview of ${entry.name}',
+              )
+            else
+              Center(
+                child: NexaFileGlyph(
+                  name: entry.name,
+                  type: entry.type,
+                  size: showCaption ? 44 : 34,
+                ),
+              ),
+            if (showCaption) ...[
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        scheme.scrim.withValues(alpha: 0.82),
+                      ],
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDimens.space12,
+                      AppDimens.space24,
+                      AppDimens.space12,
+                      AppDimens.space10,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          entry.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.callout.copyWith(
+                            color: AppColors.inkDark,
+                          ),
+                        ),
+                        if (entry.modified != null)
+                          Text(
+                            Format.relTime(entry.modified),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.caption.copyWith(
+                              color: AppColors.inkDark.withValues(alpha: 0.8),
                             ),
                           ),
                       ],
                     ),
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+            ],
+            if (isVideo)
+              Positioned(
+                right: AppDimens.space8,
+                top: AppDimens.space8,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.scrim.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(AppShape.pill),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppDimens.space6),
+                    child: Icon(
+                      Icons.play_arrow_rounded,
+                      color: AppColors.inkDark,
+                      size: AppDimens.iconSmall,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

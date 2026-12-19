@@ -101,29 +101,15 @@ class _SharedScreenState extends State<SharedScreen> {
   Future<void> _deleteShare(Map<String, dynamic> share) async {
     final id = share['id']?.toString() ?? '';
     if (id.isEmpty) return;
-    final confirm = await showDialog<bool>(
+    final confirm = await showNexaConfirmation(
       context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.link_off_rounded, color: scheme.error),
-          title: const Text('Stop sharing?'),
-          content: Text(
-            'This revokes the recipient’s access to “${_displayName(share)}”. '
-            'The file or folder itself will not be deleted.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Remove'),
-            ),
-          ],
-        );
-      },
+      title: 'Stop sharing?',
+      message:
+          'This revokes the recipient’s access to “${_displayName(share)}”. '
+          'The file or folder itself will not be deleted.',
+      confirmText: 'Remove',
+      isDestructive: true,
+      icon: Icons.link_off_rounded,
     );
     if (confirm != true) return;
     try {
@@ -137,29 +123,15 @@ class _SharedScreenState extends State<SharedScreen> {
   Future<void> _leaveShare(Map<String, dynamic> share) async {
     final id = share['id']?.toString() ?? '';
     if (id.isEmpty) return;
-    final confirm = await showDialog<bool>(
+    final confirm = await showNexaConfirmation(
       context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.link_off_rounded, color: scheme.error),
-          title: const Text('Remove from Shared with me?'),
-          content: Text(
-            'You will lose access to “${_displayName(share)}”. '
-            'The owner’s original file will not be changed.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Keep'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Remove access'),
-            ),
-          ],
-        );
-      },
+      title: 'Remove from Shared with me?',
+      message: 'You will lose access to “${_displayName(share)}”. '
+          'The owner’s original file will not be changed.',
+      confirmText: 'Remove access',
+      cancelText: 'Keep',
+      isDestructive: true,
+      icon: Icons.link_off_rounded,
     );
     if (confirm != true) return;
     try {
@@ -186,14 +158,10 @@ class _SharedScreenState extends State<SharedScreen> {
     if (!_mine) {
       final owner =
           (item['owner'] ?? item['owner_username'])?.toString().trim() ?? '';
-      final permission =
-          item['permission']?.toString() == 'write' ? 'Can edit' : 'Can view';
-      final sender = owner.isEmpty ? 'Shared with you' : 'Shared by $owner';
-      return '$sender · $permission';
+      return owner.isEmpty ? 'Shared with you' : 'Shared by $owner';
     }
 
     final recipient = item['recipient']?.toString().trim() ?? '';
-    final permission = item['permission'] == 'write' ? 'Can edit' : 'Can view';
     final target = item['is_link'] == true
         ? 'Public link'
         : recipient.isEmpty
@@ -205,7 +173,23 @@ class _SharedScreenState extends State<SharedScreen> {
         : ' · Expires ${expiresAt.toLocal().day.toString().padLeft(2, '0')}/'
             '${expiresAt.toLocal().month.toString().padLeft(2, '0')}/'
             '${expiresAt.toLocal().year}';
-    return '$target · $permission$expiry';
+    return '$target$expiry';
+  }
+
+  Widget _permissionBadge(Map<String, dynamic> item) {
+    final canEdit = item['permission']?.toString() == 'write';
+    final isLink = item['is_link'] == true;
+    return NexaTonalPill(
+      isLink
+          ? (canEdit ? 'Link · Can edit' : 'Link · Can view')
+          : (canEdit ? 'Can edit' : 'Can view'),
+      icon: canEdit
+          ? Icons.edit_rounded
+          : isLink
+              ? Icons.link_rounded
+              : Icons.visibility_outlined,
+      tone: canEdit ? NexaTone.primary : NexaTone.secondary,
+    );
   }
 
   List<Map<String, dynamic>> get _visibleItems {
@@ -260,16 +244,16 @@ class _SharedScreenState extends State<SharedScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          NexaFeatureCard(
-            variant: NexaFeatureCardVariant.panel,
+          NexaIllustratedPanel(
             contrasting: true,
             tone: _mine ? NexaTone.primary : NexaTone.secondary,
             icon: _mine ? Icons.link_rounded : Icons.inbox_rounded,
             status: _mine ? 'Shared by you' : 'Shared with you',
             title: '$count ${_mine ? 'active shares' : 'shared items'}',
             description: _mine
-                ? 'Links you have created for other people.'
+                ? 'Links and invitations you have created for other people.'
                 : 'Items other people have shared with your account.',
+            silhouette: NexaOrganicKind.softScallop,
           ),
           const SizedBox(height: AppDimens.space12),
           _ShareScopeSwitch(
@@ -346,9 +330,29 @@ class _SharedScreenState extends State<SharedScreen> {
               AppDimens.rowInset,
               AppDimens.space12,
             ),
-            child: Text(
-              _mine ? 'Shared by you' : 'Shared with you',
-              style: AppTextStyle.groupTitle.copyWith(color: scheme.onSurface),
+            child: Row(
+              children: [
+                const NexaExpressiveBadge(
+                  icon: Icons.folder_shared_outlined,
+                  tone: NexaTone.secondary,
+                  size: 32,
+                  iconSize: 16,
+                  sides: 10,
+                ),
+                const SizedBox(width: AppDimens.space10),
+                Expanded(
+                  child: Text(
+                    _mine ? 'Shared by you' : 'Shared with you',
+                    style: AppTextStyle.groupTitle.copyWith(
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ),
+                NexaTonalPill(
+                  '${items.length} ${items.length == 1 ? 'item' : 'items'}',
+                  tone: _mine ? NexaTone.primary : NexaTone.secondary,
+                ),
+              ],
             ),
           ),
           // One grouped surface with rounded joints instead of a divided table.
@@ -368,6 +372,7 @@ class _SharedScreenState extends State<SharedScreen> {
                         : (items[i]['owner'] ?? items[i]['owner_username'])
                             ?.toString(),
                     subtitle: _shareSubtitle(items[i]),
+                    badge: _permissionBadge(items[i]),
                     loading:
                         _openingShareId == items[i]['id']?.toString() && !_mine,
                     trailing: IconButton(
@@ -395,50 +400,16 @@ class _SharedConnectionNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: AppDimens.space16),
-      child: NexaSurface(
-        level: NexaSurfaceLevel.grouped,
-        radius: AppDimens.radiusCard,
-        padding: const EdgeInsets.all(AppDimens.space16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.cloud_off_rounded,
-                    color: scheme.error, size: AppDimens.iconMedium),
-                const SizedBox(width: AppDimens.space12),
-                Text(
-                  'Connection problem',
-                  style: AppTextStyle.titleMedium.copyWith(
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppDimens.space8),
-            Text(
-              'NexaDrive could not contact your server. Check that the server '
-              'is online and your device is connected.',
-              style: AppTextStyle.bodyMedium.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppDimens.space12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.tonalIcon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded,
-                    size: AppDimens.iconSmall),
-                label: const Text('Try again'),
-              ),
-            ),
-          ],
-        ),
+      child: NexaContextualPanel(
+        icon: Icons.cloud_off_rounded,
+        tone: NexaTone.error,
+        title: 'Connection problem',
+        message: 'NexaDrive could not contact your server. Check that the '
+            'server is online and your device is connected.',
+        actionLabel: 'Try again',
+        onAction: onRetry,
       ),
     );
   }
@@ -459,22 +430,24 @@ class _ShareScopeSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SegmentedButton<bool>(
-      showSelectedIcon: false,
-      segments: [
-        ButtonSegment<bool>(
+    return NexaFilterBar<bool>(
+      semanticsLabel: 'Shared scope',
+      options: [
+        NexaFilterOption<bool>(
           value: false,
-          label: Text('With me ($receivedCount)'),
+          label: 'With me',
+          icon: Icons.inbox_outlined,
+          count: receivedCount,
         ),
-        ButtonSegment<bool>(
+        NexaFilterOption<bool>(
           value: true,
-          label: Text('Shared by me ($sentCount)'),
+          label: 'Shared by me',
+          icon: Icons.link_rounded,
+          count: sentCount,
         ),
       ],
-      selected: <bool>{mine},
-      onSelectionChanged: (selection) {
-        if (selection.isNotEmpty) onChanged(selection.first);
-      },
+      selected: mine,
+      onSelected: onChanged,
     );
   }
 }

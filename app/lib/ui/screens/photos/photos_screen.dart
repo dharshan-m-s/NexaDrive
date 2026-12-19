@@ -1474,6 +1474,14 @@ class _MonthHeader extends StatelessWidget {
           ),
           child: Row(
             children: [
+              const NexaExpressiveBadge(
+                icon: Icons.calendar_today_rounded,
+                tone: NexaTone.secondary,
+                size: 32,
+                iconSize: 16,
+                sides: 10,
+              ),
+              const SizedBox(width: AppDimens.space10),
               Flexible(
                 child: Text(
                   label,
@@ -1484,23 +1492,9 @@ class _MonthHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppDimens.space10),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDimens.space10,
-                    vertical: AppDimens.space4,
-                  ),
-                  child: Text(
-                    Format.count(count, 'item'),
-                    style: AppTextStyle.chipLabel.copyWith(
-                      color: scheme.onSecondaryContainer,
-                    ),
-                  ),
-                ),
+              NexaTonalPill(
+                Format.count(count, 'item'),
+                tone: NexaTone.secondary,
               ),
             ],
           ),

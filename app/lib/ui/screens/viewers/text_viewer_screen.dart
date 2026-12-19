@@ -15,6 +15,7 @@ import '../../../../core/utils/format.dart';
 import '../../../../services/api.dart';
 import '../../../../services/temp_cleanup.dart';
 import '../../widgets/nexa_components.dart';
+import 'markdown_document.dart';
 
 /// In-app text reader for .txt/.md/.log/.json and source files.
 ///
@@ -271,6 +272,10 @@ class _TextViewerViewState extends State<TextViewerView> {
     final scheme = Theme.of(context).colorScheme;
     final format = FileKind.formatOf(widget.file.name);
     final isCode = format == FileFormat.code;
+    final lowerName = widget.file.name.toLowerCase();
+    final isMarkdown =
+        lowerName.endsWith('.md') || lowerName.endsWith('.markdown');
+    final renderMarkdown = isMarkdown && _query.isEmpty;
     final text = widget.text;
     final matches =
         text == null ? const <(int, int)>[] : _matches(text, _query);
@@ -409,7 +414,11 @@ class _TextViewerViewState extends State<TextViewerView> {
                           ),
                         ] else
                           Icon(
-                            isCode ? Icons.code_rounded : Icons.notes_rounded,
+                            isCode
+                                ? Icons.code_rounded
+                                : isMarkdown
+                                    ? Icons.auto_stories_outlined
+                                    : Icons.notes_rounded,
                             size: AppDimens.iconSmall,
                             color: scheme.onSurfaceVariant,
                           ),
@@ -432,25 +441,32 @@ class _TextViewerViewState extends State<TextViewerView> {
                             constraints: const BoxConstraints(maxWidth: 760),
                             child: SizedBox(
                               width: double.infinity,
-                              child: SelectableText.rich(
-                                _highlighted(
-                                  content,
-                                  matches,
-                                  isCode
-                                      ? AppTextStyle.code.copyWith(
-                                          color: scheme.onSurface,
-                                          fontSize: 13.5,
-                                          height: 1.62,
-                                        )
-                                      : AppTextStyle.body.copyWith(
-                                          color: scheme.onSurface,
-                                          fontSize: 15.5,
-                                          height: 1.62,
-                                        ),
-                                ),
-                                key: _textKey,
-                                textScaler: MediaQuery.textScalerOf(context),
-                              ),
+                              child: renderMarkdown
+                                  ? NexaMarkdownDocument(
+                                      source: content,
+                                      textScaler:
+                                          MediaQuery.textScalerOf(context),
+                                    )
+                                  : SelectableText.rich(
+                                      _highlighted(
+                                        content,
+                                        matches,
+                                        isCode
+                                            ? AppTextStyle.code.copyWith(
+                                                color: scheme.onSurface,
+                                                fontSize: 13.5,
+                                                height: 1.62,
+                                              )
+                                            : AppTextStyle.body.copyWith(
+                                                color: scheme.onSurface,
+                                                fontSize: 15.5,
+                                                height: 1.62,
+                                              ),
+                                      ),
+                                      key: _textKey,
+                                      textScaler:
+                                          MediaQuery.textScalerOf(context),
+                                    ),
                             ),
                           ),
                         ),

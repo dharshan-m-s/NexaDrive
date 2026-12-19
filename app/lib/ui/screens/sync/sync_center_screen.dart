@@ -166,32 +166,14 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
   }
 
   Future<void> _removeAndroidFolder(Map<String, String> folder) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showNexaConfirmation(
       context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.folder_off_outlined, color: scheme.error),
-          title: const Text('Remove backup folder?'),
-          content: Text(
-            'NexaDrive will stop scanning “${folder['name']}”. Files already uploaded remain in My Files.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: FilledButton.styleFrom(
-                backgroundColor: scheme.error,
-                foregroundColor: scheme.onError,
-              ),
-              child: const Text('Remove folder'),
-            ),
-          ],
-        );
-      },
+      title: 'Remove backup folder?',
+      message:
+          'NexaDrive will stop scanning “${folder['name']}”. Files already uploaded remain in My Files.',
+      confirmText: 'Remove folder',
+      isDestructive: true,
+      icon: Icons.folder_off_outlined,
     );
     if (confirmed != true) return;
     try {
@@ -291,29 +273,14 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
   }
 
   Future<void> _clearFolder() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showNexaConfirmation(
       context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.sync_disabled_rounded, color: scheme.error),
-          title: const Text('Stop syncing this folder?'),
-          content: const Text(
-            'Files already synchronized stay where they are. NexaDrive simply '
-            'stops watching this folder for changes.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Stop syncing'),
-            ),
-          ],
-        );
-      },
+      title: 'Stop syncing this folder?',
+      message:
+          'Files already synchronized stay where they are. NexaDrive simply '
+          'stops watching this folder for changes.',
+      confirmText: 'Stop syncing',
+      icon: Icons.sync_disabled_rounded,
     );
     if (confirmed != true) return;
     await SyncManager(widget.api).clearFolder();
@@ -324,33 +291,56 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
     final controller = TextEditingController(
       text: device['name']?.toString() ?? '',
     );
-    final name = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.edit_outlined, color: scheme.primary),
-          title: const Text('Rename device'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            maxLength: 64,
-            decoration: const InputDecoration(labelText: 'Device name'),
-            onSubmitted: (v) => Navigator.pop(dialogContext, v.trim()),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
+    final name = await showNexaSheet<String>(
+      context,
+      builder: (sheetContext) => NexaSheetBody(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const NexaSheetHeader(
+              title: 'Rename device',
+              subtitle: 'Linked device',
+              icon: Icons.edit_outlined,
             ),
-            FilledButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, controller.text.trim()),
-              child: const Text('Rename'),
+            const SizedBox(height: AppDimens.space8),
+            NexaTextField(
+              controller: controller,
+              label: 'Device name',
+              autofocus: true,
+              maxLength: 64,
+              prefixIcon: const Icon(Icons.devices_rounded),
+              textInputAction: TextInputAction.done,
+              onSubmitted: (v) => Navigator.pop(sheetContext, v.trim()),
+            ),
+            const SizedBox(height: AppDimens.space16),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: AppDimens.touchTargetLarge,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppDimens.space12),
+                Expanded(
+                  child: SizedBox(
+                    height: AppDimens.touchTargetLarge,
+                    child: FilledButton(
+                      onPressed: () =>
+                          Navigator.pop(sheetContext, controller.text.trim()),
+                      child: const Text('Rename'),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
-        );
-      },
+        ),
+      ),
     );
     controller.dispose();
     if (name == null || name.isEmpty) return;
@@ -376,35 +366,16 @@ class _SyncCenterScreenState extends State<SyncCenterScreen> {
 
   Future<void> _revokeDevice(Map<String, dynamic> device) async {
     final isThisDevice = device['id'] == _thisDeviceId;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showNexaConfirmation(
       context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.link_off_rounded, color: scheme.error),
-          title: const Text('Unlink device'),
-          content: Text(
-            isThisDevice
-                ? 'This is the device you are using. Unlinking it stops sync here '
-                    'until the next run re-registers it. Continue?'
-                : '“${device['name']}” will stop syncing until it links again.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: FilledButton.styleFrom(
-                backgroundColor: scheme.error,
-                foregroundColor: scheme.onError,
-              ),
-              child: const Text('Unlink'),
-            ),
-          ],
-        );
-      },
+      title: 'Unlink device',
+      message: isThisDevice
+          ? 'This is the device you are using. Unlinking it stops sync here '
+              'until the next run re-registers it. Continue?'
+          : '“${device['name']}” will stop syncing until it links again.',
+      confirmText: 'Unlink',
+      isDestructive: true,
+      icon: Icons.link_off_rounded,
     );
     if (confirmed != true) return;
     try {

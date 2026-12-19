@@ -497,8 +497,53 @@ class NexaFileGridTile extends StatelessWidget {
         dark ? AppColors.fileTextDark : AppColors.fileTextLight,
     };
     // A quiet tonal surface with one expressive ornament and a format-tinted
-    // mark, never a flat empty square. The geometry stays shared so a folder
-    // grid reads as one composition.
+    // mark, never a flat empty square. Folders get their own cover treatment so
+    // they are immediately distinct from documents in the grid.
+    if (entry.isFolder) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(
+            tint.withValues(alpha: dark ? 0.12 : 0.08),
+            scheme.surfaceContainer,
+          ),
+          borderRadius: BorderRadius.circular(AppShape.control),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -26,
+              bottom: -30,
+              child: ExcludeSemantics(
+                child: IgnorePointer(
+                  child: Opacity(
+                    opacity: dark ? 0.14 : 0.12,
+                    child: NexaStateShape(
+                      active: true,
+                      color: tint,
+                      size: 142,
+                      sides: 10,
+                      child: const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Center(
+              child: NexaOrganicShape(
+                kind: NexaOrganicKind.softScallop,
+                color: tint.withValues(alpha: dark ? 0.20 : 0.16),
+                size: 82,
+                sides: 10,
+                child: NexaFileGlyph.folder(
+                  size: AppDimens.iconHero - AppDimens.space4,
+                  color: tint,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return DecoratedBox(
       decoration: BoxDecoration(
         color: scheme.surfaceContainer,
@@ -525,16 +570,11 @@ class NexaFileGridTile extends StatelessWidget {
             ),
           ),
           Center(
-            child: entry.isFolder
-                ? NexaFileGlyph.folder(
-                    size: AppDimens.iconHero,
-                    color: tint,
-                  )
-                : NexaFileGlyph(
-                    name: entry.name,
-                    type: entry.type,
-                    size: AppDimens.iconHero,
-                  ),
+            child: NexaFileGlyph(
+              name: entry.name,
+              type: entry.type,
+              size: AppDimens.iconHero,
+            ),
           ),
         ],
       ),

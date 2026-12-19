@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../widgets/nexa_components.dart';
 import 'users_controller.dart';
@@ -169,73 +170,81 @@ class _UserEditorSheetState extends State<_UserEditorSheet> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextField(
+                  NexaTextField(
                     controller: _username,
                     enabled: !_isEdit,
-                    decoration: InputDecoration(
-                      labelText: 'Username',
-                      helperText:
-                          _isEdit ? 'Usernames cannot be changed' : null,
-                    ),
+                    label: 'Username',
+                    helperText: _isEdit ? 'Usernames cannot be changed' : null,
+                    prefixIcon: const Icon(Icons.alternate_email_rounded),
                   ),
                   const SizedBox(height: AppDimens.space12),
-                  TextField(
+                  NexaTextField(
                     controller: _displayName,
-                    decoration:
-                        const InputDecoration(labelText: 'Display name'),
+                    label: 'Display name',
+                    prefixIcon: const Icon(Icons.badge_outlined),
                   ),
                   const SizedBox(height: AppDimens.space12),
-                  TextField(
+                  NexaTextField(
                     controller: _password,
                     obscureText: true,
-                    decoration: InputDecoration(
-                      labelText:
-                          _isEdit ? 'New password (optional)' : 'Password',
-                      helperText: _isEdit
-                          ? 'Leave empty to keep the current password. '
-                              'Changing it signs this user out everywhere.'
-                          : 'At least 10 characters',
+                    label: _isEdit ? 'New password (optional)' : 'Password',
+                    helperText: _isEdit
+                        ? 'Leave empty to keep the current password. '
+                            'Changing it signs this user out everywhere.'
+                        : 'At least 10 characters',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded),
+                  ),
+                  const SizedBox(height: AppDimens.space12),
+                  Text(
+                    'ROLE',
+                    style: AppTextStyle.expressiveCaption.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: AppDimens.space12),
-                  DropdownButtonFormField<String>(
-                    initialValue: _role,
-                    items: const [
-                      DropdownMenuItem(value: 'user', child: Text('User')),
-                      DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                  const SizedBox(height: AppDimens.space6),
+                  NexaFilterBar<String>(
+                    semanticsLabel: 'Account role',
+                    options: const [
+                      NexaFilterOption<String>(
+                        value: 'user',
+                        label: 'User',
+                        icon: Icons.person_outline_rounded,
+                      ),
+                      NexaFilterOption<String>(
+                        value: 'admin',
+                        label: 'Admin',
+                        icon: Icons.shield_outlined,
+                      ),
                     ],
-                    onChanged: (v) => setState(() => _role = v ?? 'user'),
-                    decoration: const InputDecoration(labelText: 'Role'),
+                    selected: _role,
+                    onSelected: (v) => setState(() => _role = v),
                   ),
                   const SizedBox(height: AppDimens.space12),
-                  TextField(
+                  NexaTextField(
                     controller: _quota,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'Quota (GB, optional)',
-                      helperText: _isEdit ? 'Empty = unlimited' : null,
-                    ),
+                    label: 'Quota (GB, optional)',
+                    helperText: _isEdit ? 'Empty = unlimited' : null,
+                    prefixIcon: const Icon(Icons.storage_rounded),
                   ),
                   if (_isEdit) ...[
-                    const SizedBox(height: AppDimens.space8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        'Block account',
-                        style: AppTextStyle.rowTitle.copyWith(
-                          color: scheme.onSurface,
-                        ),
+                    const SizedBox(height: AppDimens.space12),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(AppShape.control),
                       ),
-                      subtitle: Text(
-                        'Prevents this user from logging in without deleting '
-                        'their files.',
-                        style: AppTextStyle.caption.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                      child: NexaSettingsRow(
+                        icon: Icons.block_rounded,
+                        tone: NexaTone.error,
+                        title: 'Block account',
+                        description:
+                            'Prevents this user from logging in without deleting '
+                            'their files.',
+                        switchValue: _disabled,
+                        onSwitchChanged: (v) => setState(() => _disabled = v),
                       ),
-                      value: _disabled,
-                      onChanged: (v) => setState(() => _disabled = v),
                     ),
                   ],
                   if (_error != null) ...[

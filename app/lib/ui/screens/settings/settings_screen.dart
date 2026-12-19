@@ -226,23 +226,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _confirmLogout(BuildContext context) async {
-    final confirm = await showDialog<bool>(
+    final confirm = await showNexaConfirmation(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Sign out'),
-        content: const Text('Are you sure you want to sign out?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            key: const Key('signout_confirm'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
+      title: 'Sign out',
+      message: 'Are you sure you want to sign out?',
+      confirmText: 'Sign out',
+      icon: Icons.logout_rounded,
     );
     if (confirm == true) widget.onLogout();
   }
@@ -250,31 +239,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _showServerDialog(BuildContext context) async {
     final serverUrl = widget.session.serverUrl ?? '';
     final snack = ScaffoldMessenger.of(context);
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Connected to'),
-        content: Text(
-          serverUrl.isEmpty ? 'Not configured' : serverUrl,
-          maxLines: 4,
-          overflow: TextOverflow.ellipsis,
+    final scheme = Theme.of(context).colorScheme;
+    await showNexaSheet<void>(
+      context,
+      builder: (sheetContext) => NexaSheetBody(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            NexaSheetHeader(
+              title: 'Connected to',
+              subtitle: 'Your NexaDrive server',
+              icon: Icons.dns_outlined,
+              onClose: () => Navigator.pop(sheetContext),
+            ),
+            const SizedBox(height: AppDimens.space12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppDimens.space12),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(AppShape.control),
+              ),
+              child: SelectableText(
+                serverUrl.isEmpty ? 'Not configured' : serverUrl,
+                maxLines: 4,
+                style: AppTextStyle.body.copyWith(
+                  color: scheme.onSurface,
+                  height: 1.4,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppDimens.space16),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: AppDimens.touchTargetLarge,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: serverUrl));
+                        Navigator.pop(sheetContext);
+                        snack.showSnackBar(
+                          const SnackBar(
+                              content: Text('Server address copied')),
+                        );
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 18),
+                      label: const Text('Copy address'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppDimens.space12),
+                Expanded(
+                  child: SizedBox(
+                    height: AppDimens.touchTargetLarge,
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      child: const Text('Done'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: serverUrl));
-              Navigator.pop(context);
-              snack.showSnackBar(
-                const SnackBar(content: Text('Server address copied')),
-              );
-            },
-            child: const Text('Copy address'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Done'),
-          ),
-        ],
       ),
     );
   }
@@ -663,28 +692,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _changeFolderAccessMode(BuildContext context) async {
-    final choice = await showDialog<FolderAccessMode>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Folder access mode'),
-        content: const Text(
-          'Ongoing keeps the selected folder access granted after the '
-          'app process ends. Session lets the access end when the app '
-          'process is killed, and the folder must be selected again '
-          'next launch.',
+    final choice = await showNexaSheet<FolderAccessMode>(
+      context,
+      builder: (sheetContext) => NexaSheetBody(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            NexaSheetHeader(
+              title: 'Folder access mode',
+              subtitle: 'Choose how long folder access lasts',
+              icon: Icons.folder_shared_outlined,
+              onClose: () => Navigator.pop(sheetContext),
+            ),
+            const SizedBox(height: AppDimens.space8),
+            Text(
+              'Ongoing keeps the selected folder access granted after the '
+              'app process ends. Session lets the access end when the app '
+              'process is killed, and the folder must be selected again '
+              'next launch.',
+              style: AppTextStyle.bodySmall.copyWith(
+                color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: AppDimens.space12),
+            NexaSheetActionGroup(
+              children: [
+                NexaSheetAction(
+                  icon: Icons.all_inclusive_rounded,
+                  title: 'Ongoing',
+                  subtitle: 'Access stays until you change it',
+                  onTap: () =>
+                      Navigator.pop(sheetContext, FolderAccessMode.ongoing),
+                ),
+                NexaSheetAction(
+                  icon: Icons.timer_outlined,
+                  title: 'Session',
+                  subtitle: 'Access ends when the app process ends',
+                  onTap: () =>
+                      Navigator.pop(sheetContext, FolderAccessMode.session),
+                ),
+              ],
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                Navigator.of(context).pop(FolderAccessMode.ongoing),
-            child: const Text('Ongoing'),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.of(context).pop(FolderAccessMode.session),
-            child: const Text('Session'),
-          ),
-        ],
       ),
     );
     if (choice != null) {

@@ -55,26 +55,15 @@ class _StorageCacheScreenState extends State<StorageCacheScreen> {
   }
 
   Future<void> _confirmClear() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showNexaConfirmation(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Clear regenerable cache'),
-        content: const Text(
+      title: 'Clear regenerable cache',
+      message:
           'This removes the thumbnail cache and other regenerable cache files, '
           'plus NexaDrive-managed temporary files. Persistent application '
           'data is not touched.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Clear'),
-          ),
-        ],
-      ),
+      confirmText: 'Clear',
+      icon: Icons.cleaning_services_outlined,
     );
     if (confirmed != true || !mounted) return;
     if (_busy) return;

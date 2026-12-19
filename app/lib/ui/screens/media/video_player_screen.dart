@@ -270,25 +270,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   ),
                 ),
                 const SizedBox(height: AppDimens.space12),
-                Wrap(
-                  spacing: AppDimens.space8,
-                  runSpacing: AppDimens.space8,
-                  children: [
+                NexaFilterBar<double>(
+                  semanticsLabel: 'Playback speed',
+                  options: [
                     for (final option in _speeds)
-                      Semantics(
-                        button: true,
-                        selected: (_speed - option).abs() < 0.001,
-                        label: '$option times speed',
-                        child: ChoiceChip(
-                          label: Text(option == 1.0 ? '1×' : '$option×'),
-                          selected: (_speed - option).abs() < 0.001,
-                          onSelected: (_) {
-                            _setSpeed(option);
-                            Navigator.pop(sheetContext);
-                          },
-                        ),
+                      NexaFilterOption<double>(
+                        value: option,
+                        label: option == 1.0 ? '1×' : '$option×',
                       ),
                   ],
+                  selected: _speed,
+                  onSelected: (option) {
+                    _setSpeed(option);
+                    Navigator.pop(sheetContext);
+                  },
                 ),
               ],
             ),

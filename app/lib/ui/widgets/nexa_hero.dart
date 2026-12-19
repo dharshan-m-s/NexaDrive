@@ -1,10 +1,9 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
 import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
+import 'nexa_compositions.dart';
 import 'nexa_organic_shape.dart';
 
 /// The dashboard storage hero: one confident neutral surface that states how
@@ -167,33 +166,12 @@ class NexaHero extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.baseline,
-                                    textBaseline: TextBaseline.alphabetic,
-                                    children: [
-                                      Text(
-                                        value,
-                                        style: AppTextStyle.expressiveMetric
-                                            .copyWith(color: onHero),
-                                      ),
-                                      if (unit != null) ...[
-                                        const SizedBox(width: AppDimens.space6),
-                                        Text(
-                                          unit!,
-                                          style:
-                                              AppTextStyle.statValue.copyWith(
-                                            fontSize: 26,
-                                            height: 28 / 26,
-                                            color: quiet,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
+                                NexaMetricDisplay(
+                                  value: value,
+                                  unit: unit,
+                                  size: NexaMetricSize.hero,
+                                  color: onHero,
+                                  quietColor: quiet,
                                 ),
                                 if (secondary != null) ...[
                                   const SizedBox(height: AppDimens.space2),
@@ -297,89 +275,33 @@ class _StorageArc extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final percent = (fraction * 100).round();
-    return Semantics(
-      label: 'Storage use',
-      value: '$percent%',
-      child: SizedBox(
-        width: 104,
-        height: 104,
-        child: CustomPaint(
-          painter: _StorageArcPainter(
-            fraction: fraction,
-            color: color,
-            track: track,
-          ),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '$percent',
-                  style: AppTextStyle.statValue.copyWith(
-                    color: labelColor,
-                    fontSize: 26,
-                    height: 27 / 26,
-                  ),
-                ),
-                Text(
-                  '%',
-                  style: AppTextStyle.expressiveCaption.copyWith(
-                    color: labelColor.withValues(alpha: 0.72),
-                  ),
-                ),
-              ],
+    return NexaProgressVisual(
+      value: fraction,
+      style: NexaProgressStyle.arc,
+      color: color,
+      trackColor: track,
+      size: 104,
+      strokeWidth: 12,
+      semanticLabel: 'Storage use',
+      center: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$percent',
+            style: AppTextStyle.statValue.copyWith(
+              color: labelColor,
+              fontSize: 26,
+              height: 27 / 26,
             ),
           ),
-        ),
+          Text(
+            '%',
+            style: AppTextStyle.expressiveCaption.copyWith(
+              color: labelColor.withValues(alpha: 0.72),
+            ),
+          ),
+        ],
       ),
     );
   }
-}
-
-class _StorageArcPainter extends CustomPainter {
-  final double fraction;
-  final Color color;
-  final Color track;
-
-  const _StorageArcPainter({
-    required this.fraction,
-    required this.color,
-    required this.track,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = math.min(size.width, size.height) / 2 - 7;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    const start = -math.pi / 2;
-    const sweep = math.pi * 2;
-
-    final trackPaint = Paint()
-      ..color = track
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 12
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, start, sweep, false, trackPaint);
-
-    if (fraction <= 0) return;
-    final progressPaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 12
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      rect,
-      start,
-      sweep * fraction.clamp(0.0, 1.0),
-      false,
-      progressPaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _StorageArcPainter oldDelegate) =>
-      oldDelegate.fraction != fraction ||
-      oldDelegate.color != color ||
-      oldDelegate.track != track;
 }

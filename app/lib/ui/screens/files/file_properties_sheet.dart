@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/design/app_dimensions.dart';
+import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../core/models/file_entry.dart';
 import '../../../core/utils/file_kind.dart';
@@ -9,6 +10,8 @@ import '../../../core/utils/format.dart';
 import '../../../services/api.dart';
 import '../../widgets/nexa_components.dart';
 
+/// Properties sheet — document identity, location, metadata and a copy-path
+/// action on the shared NexaDrive document surface.
 class FilePropertiesSheet extends StatefulWidget {
   final FileEntry entry;
   final Api api;
@@ -35,210 +38,120 @@ class _FilePropertiesSheetState extends State<FilePropertiesSheet> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final entry = widget.entry;
-    final category = entry.category;
-    final kind = FileKind.label(category);
-    final isFolder = category == Category.folder;
+    final kind = FileKind.label(entry.category);
+    final isFolder = entry.category == Category.folder;
+    final metadata = <NexaStatusFact>[
+      NexaStatusFact(
+        icon: isFolder ? Icons.folder_outlined : Icons.category_outlined,
+        label: 'Type',
+        value: kind,
+      ),
+      if (!isFolder && entry.size != null)
+        NexaStatusFact(
+          icon: Icons.data_usage_rounded,
+          label: 'Size',
+          value: Format.bytes(entry.size!),
+        ),
+      if (entry.modified != null)
+        NexaStatusFact(
+          icon: Icons.schedule_rounded,
+          label: 'Modified',
+          value: Format.shortDateTime(entry.modified!.toLocal()),
+        ),
+      if (entry.offlineAvailable == true)
+        const NexaStatusFact(
+          icon: Icons.offline_pin_rounded,
+          label: 'Offline',
+          value: 'Available on this device',
+        ),
+    ];
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           AppDimens.pageMargin,
           AppDimens.space16,
           AppDimens.pageMargin,
-          AppDimens.space16,
+          AppDimens.space24,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Container(
-                  width: AppDimens.iconTileLarge,
-                  height: AppDimens.iconTileLarge,
-                  decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius:
-                        BorderRadius.circular(AppDimens.radiusStandard),
-                  ),
-                  child: Center(
-                    child: entry.isFolder
-                        ? const NexaFileGlyph.folder(size: 32)
-                        : NexaFileGlyph(
-                            name: entry.name,
-                            type: entry.type,
-                            size: 32,
-                          ),
-                  ),
-                ),
-                const SizedBox(width: AppDimens.space12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        entry.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyle.titleMedium.copyWith(
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: AppDimens.space2),
-                      Text(
-                        kind,
-                        style: AppTextStyle.labelSmall.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppDimens.space8),
-                IconButton.filledTonal(
-                  tooltip: 'Copy path',
-                  onPressed: _copyPath,
-                  style: IconButton.styleFrom(
-                    backgroundColor: scheme.secondaryContainer,
-                    foregroundColor: scheme.onSecondaryContainer,
-                  ),
-                  icon: const Icon(Icons.content_copy_rounded),
-                ),
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.pop(context),
-                  icon:
-                      Icon(Icons.close_rounded, color: scheme.onSurfaceVariant),
-                ),
-              ],
+            NexaSheetHeader(
+              title: isFolder ? 'Folder properties' : 'File properties',
+              subtitle: kind,
+              icon: isFolder
+                  ? Icons.folder_open_rounded
+                  : Icons.info_outline_rounded,
+              onClose: () => Navigator.maybePop(context),
             ),
             const SizedBox(height: AppDimens.space12),
-            SizedBox(
-              width: double.infinity,
-              child: NexaSurface(
-                level: NexaSurfaceLevel.grouped,
-                radius: AppDimens.radiusCard,
-                padding: const EdgeInsets.all(AppDimens.space16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Location',
-                      style: AppTextStyle.labelMedium.copyWith(
-                        color: scheme.onSurfaceVariant,
+            NexaDocumentSurface(
+              title: entry.name,
+              subtitle: entry.path,
+              tone: isFolder ? NexaTone.warm : NexaTone.secondary,
+              icon: isFolder
+                  ? Icons.folder_rounded
+                  : Icons.insert_drive_file_outlined,
+              preview: isFolder
+                  ? const ColoredBox(
+                      color: Colors.transparent,
+                      child: Center(child: NexaFileGlyph.folder(size: 52)),
+                    )
+                  : ColoredBox(
+                      color: scheme.surfaceContainerLow,
+                      child: Center(
+                        child: NexaFileGlyph(
+                          name: entry.name,
+                          type: entry.type,
+                          size: 48,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: AppDimens.space8),
-                    SelectableText(
-                      entry.path,
-                      style: AppTextStyle.bodyMedium.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  ],
+              badge: NexaTonalPill(
+                kind,
+                tone: isFolder ? NexaTone.warm : NexaTone.secondary,
+              ),
+              metadata: metadata,
+              actions: [
+                NexaActionButton(
+                  variant: NexaActionVariant.tonal,
+                  icon: Icons.content_copy_rounded,
+                  label: 'Copy path',
+                  onPressed: _copyPath,
                 ),
+              ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'LOCATION',
+                    style: AppTextStyle.expressiveCaption.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: AppDimens.space8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(AppDimens.space12),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(AppShape.group),
+                    ),
+                    child: SelectableText(
+                      entry.path,
+                      style: AppTextStyle.bodySmall.copyWith(
+                        color: scheme.onSurface,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: AppDimens.space20),
-            _Section(
-              header: 'Details',
-              children: [
-                _InfoRow(label: 'Type', value: kind),
-                if (!isFolder && entry.size != null)
-                  _InfoRow(label: 'Size', value: Format.bytes(entry.size!)),
-                if (entry.modified != null)
-                  _InfoRow(
-                    label: 'Modified',
-                    value: Format.shortDateTime(entry.modified!.toLocal()),
-                  ),
-                if (entry.offlineAvailable == true)
-                  const _InfoRow(
-                    label: 'Offline',
-                    value: 'Available on this device',
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppDimens.space16),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Section extends StatelessWidget {
-  final String header;
-  final List<Widget> children;
-  const _Section({required this.header, required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(
-            left: AppDimens.space4,
-            bottom: AppDimens.space8,
-          ),
-          child: Text(
-            header,
-            style: AppTextStyle.labelMedium.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        NexaSurface(
-          level: NexaSurfaceLevel.grouped,
-          radius: AppDimens.radiusCard,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppDimens.space16,
-            vertical: AppDimens.space8,
-          ),
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) Divider(color: scheme.outlineVariant),
-                children[i],
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  final String label;
-  final String value;
-  const _InfoRow({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppDimens.space6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: AppDimens.touchTarget * 2,
-            child: Text(
-              label,
-              style: AppTextStyle.labelMedium.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: AppTextStyle.bodyMedium.copyWith(color: scheme.onSurface),
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -89,32 +89,13 @@ class _TrashScreenState extends State<TrashScreen> {
   }
 
   Future<void> _delete(String id) async {
-    final confirm = await showDialog<bool>(
+    final confirm = await showNexaConfirmation(
       context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.delete_forever_outlined, color: scheme.error),
-          title: const Text('Delete forever?'),
-          content: const Text(
-            'This cannot be undone. The file will be permanently removed.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: FilledButton.styleFrom(
-                backgroundColor: scheme.error,
-                foregroundColor: scheme.onError,
-              ),
-              child: const Text('Delete forever'),
-            ),
-          ],
-        );
-      },
+      title: 'Delete forever?',
+      message: 'This cannot be undone. The file will be permanently removed.',
+      confirmText: 'Delete forever',
+      isDestructive: true,
+      icon: Icons.delete_forever_outlined,
     );
     if (confirm != true) return;
     try {
@@ -138,33 +119,14 @@ class _TrashScreenState extends State<TrashScreen> {
             .toList(growable: false);
     if (targets.isEmpty || _emptying) return;
 
-    final confirm = await showDialog<bool>(
+    final confirm = await showNexaConfirmation(
       context: context,
-      builder: (dialogContext) {
-        final scheme = Theme.of(dialogContext).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.delete_forever_outlined, color: scheme.error),
-          title: Text(all ? 'Empty Trash?' : 'Delete selected items?'),
-          content: Text(
-            'Permanently delete ${targets.length} '
-            '${targets.length == 1 ? 'item' : 'items'}? This cannot be undone.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              style: FilledButton.styleFrom(
-                backgroundColor: scheme.error,
-                foregroundColor: scheme.onError,
-              ),
-              child: Text(all ? 'Empty trash' : 'Delete selected'),
-            ),
-          ],
-        );
-      },
+      title: all ? 'Empty Trash?' : 'Delete selected items?',
+      message: 'Permanently delete ${targets.length} '
+          '${targets.length == 1 ? 'item' : 'items'}? This cannot be undone.',
+      confirmText: all ? 'Empty trash' : 'Delete selected',
+      isDestructive: true,
+      icon: Icons.delete_forever_outlined,
     );
     if (confirm != true || !mounted) return;
 
@@ -252,19 +214,43 @@ class _TrashScreenState extends State<TrashScreen> {
               child: _loading
                   ? const NexaLoadingBlock()
                   : _error != null
-                      ? NexaEmptyState(
-                          icon: Icons.cloud_off_rounded,
-                          title: 'Can’t load Trash',
-                          hint: _error,
-                          actionLabel: 'Retry',
-                          onAction: load,
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(
+                            top: AppDimens.space16,
+                            bottom: AppDimens.space24,
+                          ),
+                          children: [
+                            NexaContextualPanel(
+                              icon: Icons.cloud_off_rounded,
+                              tone: NexaTone.error,
+                              title: 'Can’t load Trash',
+                              message:
+                                  _error ?? 'Your server could not be reached.',
+                              actionLabel: 'Retry',
+                              onAction: load,
+                            ),
+                          ],
                         )
                       : _items.isEmpty
-                          ? const NexaEmptyState(
-                              icon: Icons.delete_outline_rounded,
-                              title: 'Trash is empty',
-                              hint:
-                                  'Deleted files and folders will show up here.',
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.only(
+                                top: AppDimens.space8,
+                                bottom: AppDimens.space24,
+                              ),
+                              children: const [
+                                NexaIllustratedPanel(
+                                  contrasting: true,
+                                  tone: NexaTone.secondary,
+                                  icon: Icons.delete_outline_rounded,
+                                  status: 'Trash',
+                                  title: 'Trash is empty',
+                                  description:
+                                      'Deleted files and folders will show up here.',
+                                  silhouette: NexaOrganicKind.softScallop,
+                                ),
+                              ],
                             )
                           : RefreshIndicator(
                               onRefresh: load,
@@ -343,36 +329,47 @@ class _RecoveryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NexaFeatureCard(
-      variant: NexaFeatureCardVariant.panel,
-      tone: NexaTone.warm,
-      icon: Icons.delete_sweep_rounded,
-      status: 'Trash',
-      title: '$count ${count == 1 ? 'item' : 'items'}',
-      description: selectedCount == 0
-          ? 'Restore them, or remove them permanently.'
-          : '$selectedCount selected',
-      action: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          NexaActionButton(
-            variant: NexaActionVariant.tonal,
-            fullWidth: true,
-            icon:
-                allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
-            label: allSelected ? 'Clear' : 'Select',
-            onPressed: busy ? null : onSelectAll,
-          ),
-          const SizedBox(height: AppDimens.space8),
-          NexaDestructiveButton(
-            fullWidth: true,
-            isLoading: busy,
-            onPressed: busy ? null : onDelete,
-            child: Text(destructiveLabel),
-          ),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        NexaIllustratedPanel(
+          contrasting: true,
+          tone: NexaTone.warm,
+          icon: Icons.delete_sweep_rounded,
+          status: 'Trash',
+          title: '$count ${count == 1 ? 'item' : 'items'}',
+          description: selectedCount == 0
+              ? 'Restore them, or remove them permanently.'
+              : '$selectedCount selected',
+          silhouette: NexaOrganicKind.deepFlower,
+        ),
+        const SizedBox(height: AppDimens.space10),
+        Row(
+          children: [
+            Expanded(
+              child: NexaActionButton(
+                variant: NexaActionVariant.tonal,
+                fullWidth: true,
+                icon: allSelected
+                    ? Icons.deselect_rounded
+                    : Icons.select_all_rounded,
+                label: allSelected ? 'Clear' : 'Select',
+                onPressed: busy ? null : onSelectAll,
+              ),
+            ),
+            const SizedBox(width: AppDimens.space8),
+            Expanded(
+              child: NexaDestructiveButton(
+                fullWidth: true,
+                isLoading: busy,
+                onPressed: busy ? null : onDelete,
+                child: Text(destructiveLabel),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -448,14 +445,18 @@ class _TrashRow extends StatelessWidget {
       children: [
         IconButton(
           tooltip: 'Restore',
-          icon: Icon(Icons.restore_rounded, color: scheme.primary),
+          icon: const Icon(Icons.restore_rounded, size: 20),
           onPressed: onRestore,
-          constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: AppDimens.space4),
+          style: IconButton.styleFrom(
+            backgroundColor: scheme.primaryContainer,
+            foregroundColor: scheme.onPrimaryContainer,
+            minimumSize: const Size(40, 40),
+            padding: EdgeInsets.zero,
+          ),
         ),
         IconButton(
           tooltip: 'Delete forever',
-          icon: const Icon(Icons.delete_forever_outlined),
+          icon: const Icon(Icons.delete_forever_outlined, size: 20),
           color: scheme.error,
           onPressed: onDelete,
           constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
