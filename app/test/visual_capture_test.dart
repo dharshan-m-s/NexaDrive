@@ -613,6 +613,30 @@ void main() {
       tester,
       PhotoViewer(
         photos: photoEntries,
+        initialIndex: 0,
+        api: api(),
+        images: images,
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-dark',
+      dark: true,
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 0,
+        api: api(),
+        images: images,
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-320',
+      size: const Size(320, 720),
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
         initialIndex: 2,
         api: api(),
         images: ImageRepository(api()),

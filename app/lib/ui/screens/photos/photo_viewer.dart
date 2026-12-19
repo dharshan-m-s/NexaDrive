@@ -6,7 +6,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
 import '../../../core/design/app_motion.dart';
 import '../../../core/design/app_shape.dart';
@@ -421,12 +420,6 @@ class _PhotoViewerState extends State<PhotoViewer> {
     _changePage(base + delta);
   }
 
-  /// One dark tonal scheme for every overlay that floats above the media.
-  ThemeData _chromeTheme(BuildContext context) => Theme.of(context).copyWith(
-        brightness: Brightness.dark,
-        colorScheme: AppColors.scheme(Brightness.dark),
-      );
-
   /// Keeps the transient zoom chip in sync with the active page only.
   void _onZoomChanged(int index, bool zoomed, double level) {
     if (index != _current) return;
@@ -800,17 +793,17 @@ class _PhotoViewerState extends State<PhotoViewer> {
 
   @override
   Widget build(BuildContext context) {
-    // Immersive media chrome: a full dark ColorScheme so tonal controls and
-    // metadata resolve together over the user's photo.
-    final darkChrome = _chromeTheme(context);
+    final scheme = Theme.of(context).colorScheme;
     final compact =
         MediaQuery.sizeOf(context).width < AppDimens.breakpointCompactMax;
     final canDismiss = compact && !_zoomed && !_filmstripVisible;
+    final bright = scheme.brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: scheme.surface,
       body: Stack(
         children: [
+          const Positioned.fill(child: _ViewerBackdrop()),
           Positioned.fill(
             child: _SwipeDismissLayer(
               canDismiss: canDismiss,
@@ -882,87 +875,81 @@ class _PhotoViewerState extends State<PhotoViewer> {
                   opacity: _chromeVisible ? 1 : 0,
                   duration: AppMotion.resolve(context, AppMotion.fast),
                   curve: AppMotion.standard,
-                  child: Theme(
-                    data: darkChrome,
-                    child: DecoratedBox(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0xCC020805), Color(0x00020805)],
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppDimens.space12,
-                          AppDimens.space8,
-                          AppDimens.space12,
-                          AppDimens.space24,
-                        ),
-                        child: Row(
-                          children: [
-                            _ChromeIcon(
-                              icon: Icons.arrow_back_rounded,
-                              tooltip: MaterialLocalizations.of(context)
-                                  .backButtonTooltip,
-                              onTap: () => Navigator.of(context).maybePop(),
-                            ),
-                            const SizedBox(width: AppDimens.space12),
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    _dateLabel(context),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: AppTextStyle.rowTitle.copyWith(
-                                      fontSize: 15,
-                                      color: Colors.white,
-                                      shadows: const [
-                                        Shadow(
-                                          color: AppColors.scrim,
-                                          blurRadius: AppDimens.space6,
-                                        ),
-                                      ],
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDimens.space8,
+                      AppDimens.space8,
+                      AppDimens.space8,
+                      0,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 640),
+                        child: NexaSurface(
+                          level: NexaSurfaceLevel.floating,
+                          radius: AppShape.pill,
+                          color: scheme.surfaceContainerHigh.withValues(
+                            alpha: bright ? 0.94 : 0.96,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppDimens.space4,
+                            vertical: AppDimens.space4,
+                          ),
+                          child: Row(
+                            children: [
+                              _ChromeIcon(
+                                icon: Icons.arrow_back_rounded,
+                                tooltip: MaterialLocalizations.of(context)
+                                    .backButtonTooltip,
+                                onTap: () => Navigator.of(context).maybePop(),
+                              ),
+                              const SizedBox(width: AppDimens.space4),
+                              const NexaExpressiveBadge(
+                                icon: Icons.photo_outlined,
+                                tone: NexaTone.secondary,
+                                active: true,
+                                size: 34,
+                                iconSize: 17,
+                                sides: 10,
+                              ),
+                              const SizedBox(width: AppDimens.space8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _dateLabel(context),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyle.rowTitle.copyWith(
+                                        fontSize: compact ? 13.5 : 15,
+                                        color: scheme.onSurface,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Semantics(
-                                    label:
-                                        'Photo ${_current + 1} of ${_photos.length}',
-                                    child: ExcludeSemantics(
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: AppDimens.space8,
-                                          vertical: 1,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.scrim,
-                                          borderRadius: BorderRadius.circular(
-                                            AppShape.pill,
-                                          ),
-                                        ),
-                                        child: Text(
+                                    const SizedBox(height: 2),
+                                    Semantics(
+                                      label:
+                                          'Photo ${_current + 1} of ${_photos.length}',
+                                      child: ExcludeSemantics(
+                                        child: NexaTonalPill(
                                           '${_current + 1} of ${_photos.length}',
-                                          style: AppTextStyle.caption.copyWith(
-                                            color: Colors.white,
-                                          ),
+                                          tone: NexaTone.primary,
+                                          icon: Icons.photo_library_outlined,
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: AppDimens.space12),
-                            _ChromeIcon(
-                              icon: Icons.more_vert_rounded,
-                              tooltip: 'Photo options',
-                              onTap: _showActions,
-                            ),
-                          ],
+                              const SizedBox(width: AppDimens.space4),
+                              _ChromeIcon(
+                                icon: Icons.more_vert_rounded,
+                                tooltip: 'Photo options',
+                                onTap: _showActions,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -980,7 +967,6 @@ class _PhotoViewerState extends State<PhotoViewer> {
             child: _ZoomIndicator(
               visible: _zoomHintVisible,
               zoomLevel: _zoomLevel,
-              theme: darkChrome,
             ),
           ),
           if (_photos.length > 1 && _filmstripVisible)
@@ -1008,6 +994,82 @@ class _PhotoViewerState extends State<PhotoViewer> {
   }
 }
 
+/// Expressive NexaDrive surround behind the photo. It stays visible in the
+/// letterboxed area around landscape and portrait photos, so the viewer
+/// carries the warm canvas and organic accents of the rest of the app instead
+/// of a generic black photo mat. Every shape is decorative and ignores input.
+class _ViewerBackdrop extends StatelessWidget {
+  const _ViewerBackdrop();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
+    return IgnorePointer(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  scheme.surface,
+                  scheme.surfaceContainerLow.withValues(
+                    alpha: dark ? 0.72 : 0.8,
+                  ),
+                  scheme.surface,
+                ],
+                stops: const [0, 0.52, 1],
+              ),
+            ),
+          ),
+          Positioned(
+            top: -84,
+            right: -92,
+            child: NexaOrganicShape(
+              kind: NexaOrganicKind.softScallop,
+              size: 270,
+              sides: 12,
+              rotation: -math.pi / 2,
+              color: scheme.secondaryContainer.withValues(
+                alpha: dark ? 0.42 : 0.68,
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: 96,
+            left: -104,
+            child: NexaOrganicShape(
+              kind: NexaOrganicKind.softScallop,
+              size: 250,
+              sides: 10,
+              rotation: 0.4,
+              color: scheme.primaryContainer.withValues(
+                alpha: dark ? 0.26 : 0.6,
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -72,
+            right: -42,
+            child: NexaOrganicShape(
+              kind: NexaOrganicKind.softScallop,
+              size: 215,
+              sides: 9,
+              rotation: -0.5,
+              color: scheme.tertiaryContainer.withValues(
+                alpha: dark ? 0.3 : 0.62,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Placeholder shown while the viewer preview downloads.
 ///
 /// The grid thumbnail, when available, is drawn strongly blurred and dimmed
@@ -1021,6 +1083,8 @@ class _LoadingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final preview = thumbnail;
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -1043,27 +1107,22 @@ class _LoadingPage extends StatelessWidget {
               ),
             ),
           ),
-        Container(color: AppColors.scrim),
+        ColoredBox(
+          color: scheme.surface.withValues(alpha: dark ? 0.78 : 0.82),
+        ),
         Semantics(
           label: 'Loading photo',
           child: Center(
-            child: Container(
-              width: AppDimens.space56 + AppDimens.space8,
-              height: AppDimens.space56 + AppDimens.space8,
-              decoration: BoxDecoration(
-                color: AppColors.scheme(Brightness.dark)
-                    .surfaceContainerHigh
-                    .withValues(alpha: 0.9),
-                shape: BoxShape.circle,
-              ),
-              child: const Center(
-                child: SizedBox(
-                  width: 26,
-                  height: 26,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2.5,
-                  ),
+            child: NexaSurface(
+              level: NexaSurfaceLevel.floating,
+              radius: AppShape.pill,
+              padding: const EdgeInsets.all(AppDimens.space16),
+              child: SizedBox(
+                width: 26,
+                height: 26,
+                child: CircularProgressIndicator(
+                  color: scheme.primary,
+                  strokeWidth: 2.5,
                 ),
               ),
             ),
@@ -1088,24 +1147,17 @@ class _ViewerError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).copyWith(
-      brightness: Brightness.dark,
-      colorScheme: AppColors.scheme(Brightness.dark),
-    );
-    return Theme(
-      data: dark,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppDimens.pageMargin),
-          child: NexaEmptyState(
-            centered: true,
-            icon: Icons.broken_image_outlined,
-            title: 'Can\u2019t open this photo',
-            hint: message,
-            actionLabel: 'Retry',
-            actionIcon: Icons.refresh_rounded,
-            onAction: onRetry,
-          ),
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppDimens.pageMargin),
+        child: NexaEmptyState(
+          centered: true,
+          icon: Icons.broken_image_outlined,
+          title: 'Can\u2019t open this photo',
+          hint: message,
+          actionLabel: 'Retry',
+          actionIcon: Icons.refresh_rounded,
+          onAction: onRetry,
         ),
       ),
     );
@@ -1118,12 +1170,10 @@ class _ViewerError extends StatelessWidget {
 class _ZoomIndicator extends StatelessWidget {
   final bool visible;
   final ValueNotifier<double> zoomLevel;
-  final ThemeData theme;
 
   const _ZoomIndicator({
     required this.visible,
     required this.zoomLevel,
-    required this.theme,
   });
 
   @override
@@ -1135,46 +1185,43 @@ class _ZoomIndicator extends StatelessWidget {
           opacity: visible ? 1 : 0,
           duration: AppMotion.resolve(context, AppMotion.fast),
           curve: AppMotion.curveFor(context, AppMotion.fade),
-          child: Theme(
-            data: theme,
-            child: ValueListenableBuilder<double>(
-              valueListenable: zoomLevel,
-              builder: (context, level, _) {
-                final label = '${level.toStringAsFixed(1)}×';
-                final scheme = Theme.of(context).colorScheme;
-                return Semantics(
-                  label: 'Zoom $label',
-                  container: true,
-                  child: ExcludeSemantics(
-                    child: NexaSurface(
-                      level: NexaSurfaceLevel.floating,
-                      radius: AppDimens.radiusPill,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppDimens.space12,
-                        vertical: AppDimens.space6,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.zoom_in_rounded,
-                            size: AppDimens.iconSmall,
-                            color: scheme.onSurfaceVariant,
+          child: ValueListenableBuilder<double>(
+            valueListenable: zoomLevel,
+            builder: (context, level, _) {
+              final label = '${level.toStringAsFixed(1)}×';
+              final scheme = Theme.of(context).colorScheme;
+              return Semantics(
+                label: 'Zoom $label',
+                container: true,
+                child: ExcludeSemantics(
+                  child: NexaSurface(
+                    level: NexaSurfaceLevel.floating,
+                    radius: AppDimens.radiusPill,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.space12,
+                      vertical: AppDimens.space6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.zoom_in_rounded,
+                          size: AppDimens.iconSmall,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: AppDimens.space6),
+                        Text(
+                          label,
+                          style: AppTextStyle.labelMedium.copyWith(
+                            color: scheme.onSurface,
                           ),
-                          const SizedBox(width: AppDimens.space6),
-                          Text(
-                            label,
-                            style: AppTextStyle.labelMedium.copyWith(
-                              color: scheme.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                );
-              },
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -1621,18 +1668,20 @@ class _FilmstripState extends State<_Filmstrip> {
 
   @override
   Widget build(BuildContext context) {
-    final darkScheme = AppColors.scheme(Brightness.dark);
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     final duration = AppMotion.resolve(context, AppMotion.fast);
     final thumbCacheWidth =
         (_itemExtent * MediaQuery.devicePixelRatioOf(context)).round();
 
     return Positioned(
-      left: 0,
-      right: 0,
+      left: AppDimens.space8,
+      right: AppDimens.space8,
       bottom: MediaQuery.paddingOf(context).bottom +
           AppDimens.space12 +
           AppDimens.space56 +
-          AppDimens.space24,
+          AppDimens.space24 +
+          AppDimens.space12,
       child: IgnorePointer(
         ignoring: !widget.visible,
         child: AnimatedOpacity(
@@ -1642,84 +1691,96 @@ class _FilmstripState extends State<_Filmstrip> {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
-              child: SizedBox(
-                height: 72,
-                child: ListView.separated(
-                  controller: _controller,
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDimens.space16,
-                  ),
-                  itemCount: widget.count,
-                  separatorBuilder: (_, __) => const SizedBox(width: _gap),
-                  itemBuilder: (context, index) {
-                    final bytes =
-                        widget.thumbnailFor?.call(widget.pathFor(index));
-                    final selected = index == widget.current;
-                    return Center(
-                      child: AnimatedScale(
-                        scale: selected ? 1 : 0.84,
-                        duration: duration,
-                        curve: AppMotion.standard,
-                        child: AnimatedOpacity(
-                          opacity: selected ? 1 : 0.72,
+              child: NexaSurface(
+                level: NexaSurfaceLevel.floating,
+                radius: AppShape.sheet,
+                color: scheme.surfaceContainerHigh.withValues(
+                  alpha: dark ? 0.94 : 0.96,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.space8,
+                  vertical: AppDimens.space8,
+                ),
+                child: SizedBox(
+                  height: 64,
+                  child: ListView.separated(
+                    controller: _controller,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.space4,
+                    ),
+                    itemCount: widget.count,
+                    separatorBuilder: (_, __) => const SizedBox(width: _gap),
+                    itemBuilder: (context, index) {
+                      final bytes =
+                          widget.thumbnailFor?.call(widget.pathFor(index));
+                      final selected = index == widget.current;
+                      return Center(
+                        child: AnimatedScale(
+                          scale: selected ? 1 : 0.86,
                           duration: duration,
-                          child: Semantics(
-                            button: true,
-                            selected: selected,
-                            label: 'Photo ${index + 1} of ${widget.count}',
-                            child: SizedBox(
-                              key: _keys[index],
-                              width: _itemExtent,
-                              height: _itemExtent,
-                              child: Material(
-                                color: AppColors.canvasDark,
-                                clipBehavior: Clip.antiAlias,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius:
-                                      BorderRadius.circular(AppShape.control),
-                                  side: BorderSide(
-                                    color: selected
-                                        ? darkScheme.primary
-                                        : Colors.white.withValues(alpha: 0.14),
-                                    width: selected ? 2 : 1,
+                          curve: AppMotion.standard,
+                          child: AnimatedOpacity(
+                            opacity: selected ? 1 : 0.8,
+                            duration: duration,
+                            child: Semantics(
+                              button: true,
+                              selected: selected,
+                              label: 'Photo ${index + 1} of ${widget.count}',
+                              child: SizedBox(
+                                key: _keys[index],
+                                width: _itemExtent,
+                                height: _itemExtent,
+                                child: Material(
+                                  color: scheme.surface,
+                                  clipBehavior: Clip.antiAlias,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                        BorderRadius.circular(AppShape.control),
+                                    side: BorderSide(
+                                      color: selected
+                                          ? scheme.primary
+                                          : scheme.outlineVariant
+                                              .withValues(alpha: 0.55),
+                                      width: selected ? 2.5 : 1,
+                                    ),
                                   ),
-                                ),
-                                child: InkWell(
-                                  onTap: () => widget.onJump(index),
-                                  child: Stack(
-                                    fit: StackFit.expand,
-                                    children: [
-                                      if (bytes != null)
-                                        Image.memory(
-                                          bytes,
-                                          width: _itemExtent,
-                                          height: _itemExtent,
-                                          cacheWidth: thumbCacheWidth,
-                                          fit: BoxFit.cover,
-                                          gaplessPlayback: true,
-                                        )
-                                      else
-                                        const Icon(
-                                          Icons.image_outlined,
-                                          color: Colors.white70,
-                                          size: AppDimens.iconMedium,
-                                        ),
-                                      if (!selected)
-                                        ColoredBox(
-                                          color: AppColors.canvasDark
-                                              .withValues(alpha: 0.18),
-                                        ),
-                                    ],
+                                  child: InkWell(
+                                    onTap: () => widget.onJump(index),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        if (bytes != null)
+                                          Image.memory(
+                                            bytes,
+                                            width: _itemExtent,
+                                            height: _itemExtent,
+                                            cacheWidth: thumbCacheWidth,
+                                            fit: BoxFit.cover,
+                                            gaplessPlayback: true,
+                                          )
+                                        else
+                                          Icon(
+                                            Icons.image_outlined,
+                                            color: scheme.onSurfaceVariant,
+                                            size: AppDimens.iconMedium,
+                                          ),
+                                        if (!selected)
+                                          ColoredBox(
+                                            color: scheme.scrim
+                                                .withValues(alpha: 0.16),
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -1730,9 +1791,8 @@ class _FilmstripState extends State<_Filmstrip> {
   }
 }
 
-/// A circular, scrim-backed control that floats over media instead of adding
-/// Tonal rounded-square control that floats over media. The dark tonal fill
-/// matches the bottom action bar and stays legible on bright photos.
+/// Circular tonal control for the floating header capsule. It resolves from
+/// the active light or dark scheme so the viewer follows the app theme.
 class _ChromeIcon extends StatefulWidget {
   final IconData icon;
   final String tooltip;
@@ -1753,7 +1813,8 @@ class _ChromeIconState extends State<_ChromeIcon> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = AppColors.scheme(Brightness.dark);
+    final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     return Semantics(
       button: true,
       label: widget.tooltip,
@@ -1769,7 +1830,7 @@ class _ChromeIconState extends State<_ChromeIcon> {
             decoration: BoxDecoration(
               color: _hovering
                   ? scheme.surfaceContainerHighest
-                  : scheme.surfaceContainerHigh.withValues(alpha: 0.9),
+                  : scheme.surface.withValues(alpha: dark ? 0.4 : 0.62),
               shape: BoxShape.circle,
             ),
             child: Material(
@@ -1777,10 +1838,10 @@ class _ChromeIconState extends State<_ChromeIcon> {
               child: InkWell(
                 onTap: widget.onTap,
                 customBorder: const CircleBorder(),
-                hoverColor: Colors.white.withValues(alpha: 0.08),
+                hoverColor: scheme.onSurface.withValues(alpha: 0.08),
                 child: Icon(
                   widget.icon,
-                  color: Colors.white,
+                  color: scheme.onSurface,
                   size: AppDimens.iconMedium,
                 ),
               ),
@@ -1829,9 +1890,9 @@ class _DetailRow extends StatelessWidget {
   }
 }
 
-/// Google Photos-style bottom row: floating, labelled controls with no panel
-/// behind them. The rounded backing belongs to the icon only, so the image is
-/// never framed by another rectangle.
+/// Floating action capsule for the photo. The photo stays the focus; the
+/// controls use the active NexaDrive tonal scheme and sit in one pill-shaped
+/// surface that matches the header and filmstrip.
 class _BottomBar extends StatelessWidget {
   final bool visible;
   final VoidCallback onDownload;
@@ -1859,30 +1920,24 @@ class _BottomBar extends StatelessWidget {
           opacity: visible ? 1 : 0,
           duration: AppMotion.resolve(context, AppMotion.fast),
           curve: AppMotion.standard,
-          // One tonal capsule for every photo action. The image stays the
-          // focus; the controls are a compact bar, not four floating discs.
+          // One tonal capsule for every photo action, resolved from the app
+          // theme so light and dark both feel native to NexaDrive.
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
-              child: Theme(
-                // The bar is chrome over a photo: resolve it against the dark
-                // scheme so its content is legible on every photo.
-                data: Theme.of(context).copyWith(
-                  brightness: Brightness.dark,
-                  colorScheme: AppColors.scheme(Brightness.dark),
-                ),
-                child: Material(
-                  // Resolve the surface against the same dark scheme as the
-                  // controls above, so the bar never turns pale in light mode.
-                  color: AppColors.scheme(Brightness.dark)
-                      .surfaceContainerHigh
-                      .withValues(alpha: 0.96),
-                  clipBehavior: Clip.antiAlias,
-                  shape: const StadiumBorder(),
-                  child: Padding(
+              child: Builder(
+                builder: (context) {
+                  final scheme = Theme.of(context).colorScheme;
+                  final dark = scheme.brightness == Brightness.dark;
+                  return NexaSurface(
+                    level: NexaSurfaceLevel.floating,
+                    radius: AppShape.pill,
+                    color: scheme.surfaceContainerHigh.withValues(
+                      alpha: dark ? 0.94 : 0.96,
+                    ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppDimens.space8,
-                      vertical: AppDimens.space4,
+                      vertical: AppDimens.space6,
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -1914,8 +1969,8 @@ class _BottomBar extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),
@@ -1943,7 +1998,11 @@ class _MediaAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final dark = scheme.brightness == Brightness.dark;
     final content = destructive ? scheme.error : scheme.onSurface;
+    final well = destructive
+        ? scheme.errorContainer.withValues(alpha: dark ? 0.72 : 0.8)
+        : scheme.surface.withValues(alpha: dark ? 0.42 : 0.66);
     return Semantics(
       button: true,
       label: tooltip,
@@ -1952,18 +2011,27 @@ class _MediaAction extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppDimens.radiusPill),
         child: Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppDimens.space12,
+            horizontal: AppDimens.space8,
             vertical: AppDimens.space4,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                width: AppDimens.touchTarget,
-                height: AppDimens.touchTarget - 10,
-                child: Icon(icon, color: content, size: AppDimens.iconMedium),
+              Container(
+                width: AppDimens.space48 - AppDimens.space8,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: well,
+                  borderRadius: BorderRadius.circular(AppShape.control),
+                ),
+                child: Icon(
+                  icon,
+                  color:
+                      destructive ? scheme.onErrorContainer : scheme.onSurface,
+                  size: AppDimens.iconMedium,
+                ),
               ),
-              const SizedBox(height: AppDimens.space2),
+              const SizedBox(height: AppDimens.space4),
               Text(
                 label,
                 maxLines: 1,
