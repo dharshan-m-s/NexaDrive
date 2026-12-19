@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdfx/pdfx.dart';
 import '../../../../core/design/app_colors.dart';
 import '../../../../core/design/app_dimensions.dart';
+import '../../../../core/design/app_shape.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/models/file_entry.dart';
 import '../../../../core/utils/format.dart';
@@ -226,9 +227,21 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
                               color: scheme.onSurface,
                             ),
                           ),
-                          if (widget.file.size != null)
+                          if (widget.file.size != null ||
+                              (!_loading && !showingDocument))
                             Text(
-                              '${Format.bytes(widget.file.size)} · Pinch to zoom · Drag to pan',
+                              [
+                                if (widget.file.size != null)
+                                  Format.bytes(widget.file.size),
+                                if (showingDocument)
+                                  'Pinch to zoom · Drag to pan'
+                                else if (!_loading && !_supported)
+                                  'Download to open'
+                                else if (!_loading && _error != null)
+                                  'Could not open PDF'
+                                else
+                                  'Preparing PDF',
+                              ].join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyle.caption.copyWith(
@@ -268,8 +281,48 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
     required String description,
     required String actionLabel,
     required VoidCallback onAction,
+    IconData actionIcon = Icons.download_outlined,
+    String? secondaryLabel,
+    VoidCallback? onSecondary,
+    IconData secondaryIcon = Icons.download_outlined,
     NexaTone tone = NexaTone.secondary,
   }) {
+    final scheme = Theme.of(context).colorScheme;
+    final file = widget.file;
+    final panelInk = nexaPanelColors(tone, scheme.brightness).content;
+    Widget metaPill(IconData icon, String label) => Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimens.space10,
+            vertical: AppDimens.space4,
+          ),
+          decoration: BoxDecoration(
+            color: panelInk.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(AppShape.pill),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 14, color: panelInk),
+              const SizedBox(width: AppDimens.space6),
+              Text(
+                label,
+                style: AppTextStyle.caption.copyWith(
+                  color: panelInk,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        );
+    final meta = <Widget>[
+      if (file.size != null)
+        metaPill(Icons.sd_storage_outlined, Format.bytes(file.size)),
+      if (file.modified != null)
+        metaPill(
+          Icons.schedule_rounded,
+          Format.shortDateTime(file.modified!.toLocal()),
+        ),
+    ];
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppDimens.pageMargin),
@@ -279,17 +332,48 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
             contrasting: true,
             tone: tone,
             icon: icon,
-            status: 'PDF',
+            status: 'PDF DOCUMENT',
             title: title,
             description: description,
             silhouette: NexaOrganicKind.softScallop,
-            action: SizedBox(
-              height: AppDimens.touchTargetLarge,
-              child: FilledButton.icon(
-                onPressed: onAction,
-                icon: const Icon(Icons.download_outlined),
-                label: Text(actionLabel),
-              ),
+            action: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (meta.isNotEmpty) ...{
+                  Wrap(
+                    spacing: AppDimens.space8,
+                    runSpacing: AppDimens.space6,
+                    children: meta,
+                  ),
+                  const SizedBox(height: AppDimens.space12),
+                },
+                Wrap(
+                  spacing: AppDimens.space8,
+                  runSpacing: AppDimens.space8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: onAction,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 52),
+                        shape: const StadiumBorder(),
+                      ),
+                      icon: Icon(actionIcon),
+                      label: Text(actionLabel),
+                    ),
+                    if (secondaryLabel != null && onSecondary != null)
+                      OutlinedButton.icon(
+                        onPressed: onSecondary,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 52),
+                          shape: const StadiumBorder(),
+                        ),
+                        icon: Icon(secondaryIcon),
+                        label: Text(secondaryLabel),
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
@@ -353,16 +437,23 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
         tone: NexaTone.error,
         title: 'Can\'t open this PDF',
         description: _error!,
-        actionLabel: 'Download instead',
-        onAction: () => _fallback(context),
+        actionLabel: 'Retry',
+        actionIcon: Icons.refresh_rounded,
+        onAction: _load,
+        secondaryLabel: 'Download instead',
+        onSecondary: () => _fallback(context),
       );
     }
     if (!_supported) {
       return _statePanel(
         icon: Icons.picture_as_pdf_outlined,
         title: 'PDF reader coming to this device',
-        description: 'Download the file and open it with your PDF app.',
-        actionLabel: 'Download',
+        description: Platform.isLinux
+            ? 'In-app PDF rendering is not available on Linux yet. '
+                'Download the file and open it in your PDF app.'
+            : 'This device cannot render PDF pages here yet. '
+                'Download the file and open it in your PDF app.',
+        actionLabel: 'Download & open',
         onAction: () => _fallback(context),
       );
     }
@@ -373,8 +464,11 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
         tone: NexaTone.warm,
         title: 'Can\'t open this PDF',
         description: 'The document could not be prepared for viewing.',
-        actionLabel: 'Download instead',
-        onAction: () => _fallback(context),
+        actionLabel: 'Retry',
+        actionIcon: Icons.refresh_rounded,
+        onAction: _load,
+        secondaryLabel: 'Download instead',
+        onSecondary: () => _fallback(context),
       );
     }
     return PdfViewPinch(

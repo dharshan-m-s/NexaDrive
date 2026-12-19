@@ -365,166 +365,126 @@ class AudioPlayerView extends StatelessWidget {
   /// when the horizontal chip strip is hidden or clipped on narrow screens.
   Future<void> _showQueueSheet(BuildContext context) async {
     final hostTheme = Theme.of(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: false,
-      isScrollControlled: true,
-      backgroundColor: hostTheme.colorScheme.surfaceContainerHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppShape.sheet),
-        ),
-      ),
+    await showNexaSheet<void>(
+      context,
+      maxHeight: MediaQuery.sizeOf(context).height * 0.72,
       builder: (sheetContext) => Theme(
         data: hostTheme,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
+        child: NexaSheetBody(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.space12,
+            0,
+            AppDimens.space12,
+            AppDimens.space16,
           ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppDimens.space20,
-                    AppDimens.space20,
-                    AppDimens.space12,
-                    AppDimens.space8,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.space4,
+                ),
+                child: NexaSheetHeader(
+                  title: 'Queue',
+                  subtitle: '${queue.length} tracks in this folder',
+                  icon: Icons.queue_music_rounded,
+                ),
+              ),
+              ListView.separated(
+                shrinkWrap: true,
+                padding: const EdgeInsets.only(
+                  top: AppDimens.space4,
+                  bottom: AppDimens.space4,
+                ),
+                itemCount: queue.length,
+                separatorBuilder: (_, __) =>
+                    const SizedBox(height: AppDimens.space4),
+                itemBuilder: (context, i) {
+                  final selected = i == index;
+                  final item = describe(queue[i]);
+                  final active = hostTheme.colorScheme;
+                  return Material(
+                    color:
+                        selected ? active.primaryContainer : Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppShape.control),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        onOpenTrack(i);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppDimens.space12,
+                          vertical: AppDimens.space10,
+                        ),
+                        child: Row(
                           children: [
-                            Text(
-                              'Queue',
-                              style: AppTextStyle.title3.copyWith(
-                                color: hostTheme.colorScheme.onSurface,
+                            SizedBox(
+                              width: 32,
+                              child: selected
+                                  ? Icon(
+                                      Icons.graphic_eq_rounded,
+                                      size: AppDimens.iconSmall,
+                                      color: active.onPrimaryContainer,
+                                    )
+                                  : Text(
+                                      '${i + 1}',
+                                      style: AppTextStyle.numeric.copyWith(
+                                        color: active.onSurfaceVariant,
+                                      ),
+                                    ),
+                            ),
+                            const SizedBox(width: AppDimens.space8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.$2,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyle.expressiveRow.copyWith(
+                                      color: selected
+                                          ? active.onPrimaryContainer
+                                          : active.onSurface,
+                                    ),
+                                  ),
+                                  Text(
+                                    item.$1,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTextStyle.caption.copyWith(
+                                      color: selected
+                                          ? active.onPrimaryContainer
+                                          : active.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            Text(
-                              '${queue.length} tracks in this folder',
-                              style: AppTextStyle.caption.copyWith(
-                                color: hostTheme.colorScheme.onSurfaceVariant,
+                            if (selected)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  left: AppDimens.space8,
+                                ),
+                                child: Icon(
+                                  Icons.check_rounded,
+                                  size: AppDimens.iconSmall,
+                                  color: active.onPrimaryContainer,
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Close queue',
-                        onPressed: () => Navigator.pop(sheetContext),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.fromLTRB(
-                      AppDimens.space12,
-                      0,
-                      AppDimens.space12,
-                      AppDimens.space16,
                     ),
-                    itemCount: queue.length,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(height: AppDimens.space4),
-                    itemBuilder: (context, i) {
-                      final selected = i == index;
-                      final item = describe(queue[i]);
-                      final active = hostTheme.colorScheme;
-                      return Material(
-                        color: selected
-                            ? active.primaryContainer
-                            : Colors.transparent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppShape.control),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () {
-                            Navigator.pop(sheetContext);
-                            onOpenTrack(i);
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppDimens.space12,
-                              vertical: AppDimens.space10,
-                            ),
-                            child: Row(
-                              children: [
-                                SizedBox(
-                                  width: 32,
-                                  child: selected
-                                      ? Icon(
-                                          Icons.graphic_eq_rounded,
-                                          size: AppDimens.iconSmall,
-                                          color: active.onPrimaryContainer,
-                                        )
-                                      : Text(
-                                          '${i + 1}',
-                                          style: AppTextStyle.numeric.copyWith(
-                                            color: active.onSurfaceVariant,
-                                          ),
-                                        ),
-                                ),
-                                const SizedBox(width: AppDimens.space8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.$2,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style:
-                                            AppTextStyle.expressiveRow.copyWith(
-                                          color: selected
-                                              ? active.onPrimaryContainer
-                                              : active.onSurface,
-                                        ),
-                                      ),
-                                      Text(
-                                        item.$1,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTextStyle.caption.copyWith(
-                                          color: selected
-                                              ? active.onPrimaryContainer
-                                              : active.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (selected)
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      left: AppDimens.space8,
-                                    ),
-                                    child: Icon(
-                                      Icons.check_rounded,
-                                      size: AppDimens.iconSmall,
-                                      color: active.onPrimaryContainer,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),
@@ -874,59 +834,48 @@ class _TopBar extends StatelessWidget {
 
   Future<void> _showSpeedSheet(BuildContext context) async {
     final hostTheme = Theme.of(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: false,
-      backgroundColor: hostTheme.colorScheme.surfaceContainerHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppShape.sheet),
+    await showNexaSheet<void>(
+      context,
+      builder: (sheetContext) => Theme(
+        data: hostTheme,
+        child: NexaSheetBody(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.space12,
+            0,
+            AppDimens.space12,
+            AppDimens.space20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: AppDimens.space4),
+                child: NexaSheetHeader(
+                  title: 'Playback speed',
+                  icon: Icons.speed_rounded,
+                ),
+              ),
+              const SizedBox(height: AppDimens.space12),
+              NexaFilterBar<double>(
+                semanticsLabel: 'Playback speed',
+                options: [
+                  for (final option in speeds)
+                    NexaFilterOption<double>(
+                      value: option,
+                      label: option == 1.0 ? '1×' : '$option×',
+                    ),
+                ],
+                selected: speed,
+                onSelected: (option) {
+                  onSpeedSelected(option);
+                  Navigator.pop(sheetContext);
+                },
+              ),
+            ],
+          ),
         ),
       ),
-      builder: (sheetContext) {
-        final scheme = hostTheme.colorScheme;
-        return Theme(
-          data: hostTheme,
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppDimens.space20,
-                AppDimens.space20,
-                AppDimens.space20,
-                AppDimens.space16,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Playback speed',
-                    style:
-                        AppTextStyle.title3.copyWith(color: scheme.onSurface),
-                  ),
-                  const SizedBox(height: AppDimens.space12),
-                  NexaFilterBar<double>(
-                    semanticsLabel: 'Playback speed',
-                    options: [
-                      for (final option in speeds)
-                        NexaFilterOption<double>(
-                          value: option,
-                          label: option == 1.0 ? '1×' : '$option×',
-                        ),
-                    ],
-                    selected: speed,
-                    onSelected: (option) {
-                      onSpeedSelected(option);
-                      Navigator.pop(sheetContext);
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

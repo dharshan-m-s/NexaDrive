@@ -112,20 +112,83 @@ class NexaActionBar extends StatelessWidget {
             ),
             if (actions.isNotEmpty) ...[
               const SizedBox(height: AppDimens.space4),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final action in actions)
-                      Padding(
-                        padding: const EdgeInsets.only(right: AppDimens.space6),
-                        child: action,
-                      ),
-                  ],
-                ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  // Phones keep every action visible as a compact tonal icon
+                  // button with a tooltip. Horizontal scrolling clipped the
+                  // last labeled chip at the bar edge on narrow screens.
+                  if (constraints.maxWidth < 400) {
+                    return Wrap(
+                      spacing: AppDimens.space6,
+                      runSpacing: AppDimens.space6,
+                      children: [
+                        for (final action in actions)
+                          _CompactActionButton(action: action),
+                      ],
+                    );
+                  }
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final action in actions)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              right: AppDimens.space6,
+                            ),
+                            child: action,
+                          ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Icon-only action button for a narrow contextual bar. The tooltip and
+/// semantics label carry the action name.
+class _CompactActionButton extends StatelessWidget {
+  final NexaActionItem action;
+
+  const _CompactActionButton({required this.action});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final destructive = action.isDestructive || action.color == scheme.error;
+    final fg = destructive ? scheme.error : (action.color ?? scheme.primary);
+    final bg =
+        destructive ? scheme.errorContainer : scheme.surfaceContainerHighest;
+    final effectiveFg =
+        action.enabled ? fg : scheme.onSurface.withValues(alpha: 0.38);
+    return Tooltip(
+      message: action.label,
+      child: Semantics(
+        button: true,
+        enabled: action.enabled,
+        label: action.label,
+        child: SizedBox(
+          width: AppDimens.touchTarget,
+          height: AppDimens.touchTarget,
+          child: Material(
+            color: bg,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: action.enabled ? action.onTap : null,
+              child: Icon(
+                action.icon,
+                size: AppDimens.iconMedium,
+                color: effectiveFg,
+              ),
+            ),
+          ),
         ),
       ),
     );

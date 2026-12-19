@@ -56,15 +56,16 @@ class NexaSurface extends StatelessWidget {
       borderRadius: BorderRadius.circular(edge),
     );
 
+    // Surfaces are separated by tonal roles, not heavy shadows. Material
+    // elevation with a dark shadow color painted a hard perimeter around light
+    // sheets, so modal and floating surfaces use elevation 0 and no shadow.
+    // Dark modal surfaces receive a quiet hairline edge in _borderFor so they
+    // stay distinct from the scrim.
     Widget content = Material(
       color: fill,
       surfaceTintColor: Colors.transparent,
       elevation: _elevationFor(level),
-      // Floating bars are separated by tone and shape; their Material
-      // elevation is kept for semantics but the shadow is transparent so no
-      // accidental dark outline appears around the bar.
-      shadowColor:
-          level == NexaSurfaceLevel.modal ? scheme.shadow : Colors.transparent,
+      shadowColor: Colors.transparent,
       shape: shape,
       clipBehavior: Clip.antiAlias,
       child: AnimatedContainer(
@@ -115,10 +116,10 @@ class NexaSurface extends StatelessWidget {
   static double _elevationFor(NexaSurfaceLevel level) => switch (level) {
         NexaSurfaceLevel.background ||
         NexaSurfaceLevel.surface ||
-        NexaSurfaceLevel.grouped =>
+        NexaSurfaceLevel.grouped ||
+        NexaSurfaceLevel.modal =>
           0,
         NexaSurfaceLevel.floating => AppDimens.elevationLevel3,
-        NexaSurfaceLevel.modal => AppDimens.elevationLevel3,
       };
 
   /// Content surfaces are separated by tone, not by outlines.
@@ -130,10 +131,21 @@ class NexaSurface extends StatelessWidget {
     ColorScheme scheme,
     bool highContrast,
   ) {
-    if (!highContrast) return null;
-    if (level == NexaSurfaceLevel.grouped ||
-        level == NexaSurfaceLevel.surface) {
+    if (highContrast &&
+        (level == NexaSurfaceLevel.grouped ||
+            level == NexaSurfaceLevel.surface)) {
       return Border.all(color: scheme.outline);
+    }
+    // A light sheet separates from the scrim with tone alone. Dark sheets need
+    // a subtle edge because black scrim and dark surfaces are close in value.
+    if (level == NexaSurfaceLevel.modal &&
+        scheme.brightness == Brightness.dark) {
+      return Border.all(
+        color: highContrast
+            ? scheme.outline
+            : scheme.outlineVariant.withValues(alpha: 0.5),
+        width: 1,
+      );
     }
     return null;
   }

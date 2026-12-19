@@ -239,54 +239,45 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   Future<void> _showSpeedSheet() async {
     _hideTimer?.cancel();
     final hostTheme = Theme.of(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: false,
-      backgroundColor: hostTheme.colorScheme.surfaceContainerHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppShape.sheet),
-        ),
-      ),
+    await showNexaSheet<void>(
+      context,
       builder: (sheetContext) => Theme(
         data: hostTheme,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppDimens.space20,
-              AppDimens.space20,
-              AppDimens.space20,
-              AppDimens.space16,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Playback speed',
-                  style: AppTextStyle.title3.copyWith(
-                    color: hostTheme.colorScheme.onSurface,
-                  ),
+        child: NexaSheetBody(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.space12,
+            0,
+            AppDimens.space12,
+            AppDimens.space20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: AppDimens.space4),
+                child: NexaSheetHeader(
+                  title: 'Playback speed',
+                  icon: Icons.speed_rounded,
                 ),
-                const SizedBox(height: AppDimens.space12),
-                NexaFilterBar<double>(
-                  semanticsLabel: 'Playback speed',
-                  options: [
-                    for (final option in _speeds)
-                      NexaFilterOption<double>(
-                        value: option,
-                        label: option == 1.0 ? '1×' : '$option×',
-                      ),
-                  ],
-                  selected: _speed,
-                  onSelected: (option) {
-                    _setSpeed(option);
-                    Navigator.pop(sheetContext);
-                  },
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: AppDimens.space12),
+              NexaFilterBar<double>(
+                semanticsLabel: 'Playback speed',
+                options: [
+                  for (final option in _speeds)
+                    NexaFilterOption<double>(
+                      value: option,
+                      label: option == 1.0 ? '1×' : '$option×',
+                    ),
+                ],
+                selected: _speed,
+                onSelected: (option) {
+                  _setSpeed(option);
+                  Navigator.pop(sheetContext);
+                },
+              ),
+            ],
           ),
         ),
       ),

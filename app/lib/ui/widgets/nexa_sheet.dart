@@ -82,11 +82,11 @@ Future<T?> _showCenteredSheet<T>(
               child: Material(
                 color: scheme.surfaceContainerHigh,
                 surfaceTintColor: Colors.transparent,
-                elevation: AppDimens.elevationLevel1,
-                shadowColor: scheme.shadow,
+                elevation: 0,
+                shadowColor: Colors.transparent,
                 clipBehavior: Clip.antiAlias,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppShape.card),
+                  borderRadius: BorderRadius.circular(AppShape.sheet),
                 ),
                 child: Builder(builder: builder),
               ),
@@ -260,13 +260,28 @@ Future<T?> showNexaFormSheet<T>(
       maxHeight: maxHeight,
     );
   }
+  final scheme = Theme.of(context).colorScheme;
+  final darkEdge = scheme.brightness == Brightness.dark
+      ? BorderSide(
+          color: scheme.outlineVariant.withValues(alpha: 0.5), width: 1)
+      : BorderSide.none;
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
+    useSafeArea: true,
     barrierColor:
         barrierColor ?? AppColors.scrimFor(Theme.of(context).brightness),
+    backgroundColor: scheme.surfaceContainerHigh,
+    elevation: 0,
+    shape: RoundedRectangleBorder(
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(AppShape.sheet),
+      ),
+      side: darkEdge,
+    ),
+    clipBehavior: Clip.antiAlias,
     sheetAnimationStyle: AppMotion.sheetAnimationStyle,
     constraints: _sheetConstraints(context, maxHeight: maxHeight),
     builder: builder,
@@ -414,14 +429,17 @@ class NexaSheetBody extends StatelessWidget {
     return NexaSurface(
       level: NexaSurfaceLevel.modal,
       radius: AppDimens.radiusSheet,
-      child: Padding(
-        // Keep text fields above the on-screen keyboard: stop the sheet's
-        // scroll viewport where the keyboard begins.
-        padding:
-            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: SingleChildScrollView(
-          padding: padding,
-          child: child,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          // Keep text fields above the on-screen keyboard: stop the sheet's
+          // scroll viewport where the keyboard begins.
+          padding:
+              EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+          child: SingleChildScrollView(
+            padding: padding,
+            child: child,
+          ),
         ),
       ),
     );

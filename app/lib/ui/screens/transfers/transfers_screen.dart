@@ -382,6 +382,9 @@ class _TransfersScreenState extends State<TransfersScreen> {
           ],
         );
 
+    final uploadingNow = active.any((item) =>
+        item.state == UploadState.uploading ||
+        item.state == UploadState.retrying);
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppDimens.pageMargin,
@@ -394,9 +397,9 @@ class _TransfersScreenState extends State<TransfersScreen> {
         const SizedBox(height: AppDimens.space16),
         if (active.isNotEmpty) ...[
           _Section(
-            'Uploading',
+            uploadingNow ? 'Uploading' : 'In queue',
             '${Format.bytes(active.fold<int>(0, (int s, UploadItem e) => s + e.transferred))} '
-                'of ${Format.bytes(active.fold<int>(0, (int s, UploadItem e) => s + e.size))}',
+            'of ${Format.bytes(active.fold<int>(0, (int s, UploadItem e) => s + e.size))}',
           ),
           group(active),
         ],

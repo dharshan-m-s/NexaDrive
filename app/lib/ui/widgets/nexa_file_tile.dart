@@ -346,6 +346,13 @@ class NexaFileGridTile extends StatelessWidget {
   final bool selecting;
   final Uint8List? thumbnail;
 
+  /// Grid text metrics exposed for the grid delegate's row extent so every
+  /// preview stays square and every filename row starts on the same line.
+  static const double gridTextGap = 8;
+  static const double gridNameLineHeight = 18.4;
+  static const double gridMetaGap = 2;
+  static const double gridMetaLineHeight = 17.0;
+
   const NexaFileGridTile({
     super.key,
     required this.entry,
@@ -400,6 +407,19 @@ class NexaFileGridTile extends StatelessWidget {
                           duration: AppMotion.fast,
                           switchInCurve: AppMotion.enter,
                           switchOutCurve: AppMotion.exit,
+                          // Every preview fills the same square frame. The
+                          // default loose AnimatedSwitcher layout sized images
+                          // to their natural aspect ratio, so portrait and
+                          // landscape photos did not align with other tiles.
+                          layoutBuilder: (currentChild, previousChildren) =>
+                              Stack(
+                            fit: StackFit.expand,
+                            alignment: Alignment.center,
+                            children: [
+                              ...previousChildren,
+                              if (currentChild != null) currentChild,
+                            ],
+                          ),
                           child: hasPreview
                               ? Image.memory(
                                   thumbnail!,
@@ -418,7 +438,11 @@ class NexaFileGridTile extends StatelessWidget {
                         child: IgnorePointer(
                           child: Container(
                             decoration: BoxDecoration(
-                              color: scheme.primary.withValues(alpha: 0.18),
+                              color: scheme.primary.withValues(alpha: 0.16),
+                              border: Border.all(
+                                color: scheme.primary,
+                                width: 2.5,
+                              ),
                               borderRadius:
                                   BorderRadius.circular(AppShape.control),
                             ),
@@ -441,23 +465,46 @@ class NexaFileGridTile extends StatelessWidget {
                 ),
               );
               final boundedHeight = constraints.hasBoundedHeight;
+              final scaler = MediaQuery.textScalerOf(context);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize:
                     boundedHeight ? MainAxisSize.max : MainAxisSize.min,
                 children: [
-                  if (boundedHeight) Expanded(child: artwork) else artwork,
-                  const SizedBox(height: AppDimens.space8),
-                  Text(
-                    entry.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.expressiveRow.copyWith(
-                      fontSize: 14,
-                      color: scheme.onSurface,
+                  if (boundedHeight)
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final side = box.maxWidth < box.maxHeight
+                              ? box.maxWidth
+                              : box.maxHeight;
+                          return Align(
+                            alignment: Alignment.topLeft,
+                            child: SizedBox(
+                              width: side,
+                              height: side,
+                              child: artwork,
+                            ),
+                          );
+                        },
+                      ),
+                    )
+                  else
+                    artwork,
+                  const SizedBox(height: gridTextGap),
+                  SizedBox(
+                    height: scaler.scale(gridNameLineHeight) * 2,
+                    child: Text(
+                      entry.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.expressiveRow.copyWith(
+                        fontSize: 14,
+                        color: scheme.onSurface,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: AppDimens.space2),
+                  const SizedBox(height: gridMetaGap),
                   Text(
                     details,
                     maxLines: 1,
@@ -500,47 +547,28 @@ class NexaFileGridTile extends StatelessWidget {
     // mark, never a flat empty square. Folders get their own cover treatment so
     // they are immediately distinct from documents in the grid.
     if (entry.isFolder) {
+      // The folder glyph is the identity. A quiet tinted tile and one compact
+      // scalloped halo replace the large decorative background shape so the
+      // folder symbol reads first at every grid density.
       return DecoratedBox(
         decoration: BoxDecoration(
           color: Color.alphaBlend(
-            tint.withValues(alpha: dark ? 0.12 : 0.08),
+            tint.withValues(alpha: dark ? 0.16 : 0.11),
             scheme.surfaceContainer,
           ),
           borderRadius: BorderRadius.circular(AppShape.control),
         ),
-        child: Stack(
-          children: [
-            Positioned(
-              right: -26,
-              bottom: -30,
-              child: ExcludeSemantics(
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: dark ? 0.14 : 0.12,
-                    child: NexaStateShape(
-                      active: true,
-                      color: tint,
-                      size: 142,
-                      sides: 10,
-                      child: const SizedBox.shrink(),
-                    ),
-                  ),
-                ),
-              ),
+        child: Center(
+          child: NexaOrganicShape(
+            kind: NexaOrganicKind.softScallop,
+            color: tint.withValues(alpha: dark ? 0.18 : 0.14),
+            size: 78,
+            sides: 10,
+            child: NexaFileGlyph.folder(
+              size: AppDimens.iconHero - AppDimens.space12,
+              color: tint,
             ),
-            Center(
-              child: NexaOrganicShape(
-                kind: NexaOrganicKind.softScallop,
-                color: tint.withValues(alpha: dark ? 0.20 : 0.16),
-                size: 82,
-                sides: 10,
-                child: NexaFileGlyph.folder(
-                  size: AppDimens.iconHero - AppDimens.space4,
-                  color: tint,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       );
     }

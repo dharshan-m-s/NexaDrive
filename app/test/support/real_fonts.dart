@@ -41,7 +41,32 @@ Future<bool> loadRealTestFonts() async {
     await loader.load();
   }
   await loadFamily('MaterialIcons', const ['MaterialIcons-Regular.otf']);
+  await loadSystemMonospace();
   return true;
+}
+
+/// Registers a real system monospace font under the app's `monospace` family
+/// so code blocks, source files and inline code render as readable glyphs in
+/// test captures instead of the Flutter block test font.
+Future<void> loadSystemMonospace() async {
+  const candidates = [
+    '/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf',
+    '/usr/share/fonts/liberation/LiberationMono-Regular.ttf',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf',
+    '/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf',
+    '/usr/share/fonts/noto/NotoSansMono-Regular.ttf',
+  ];
+  for (final path in candidates) {
+    final file = File(path);
+    if (!file.existsSync()) continue;
+    final loader = FontLoader('monospace');
+    final bytes = await file.readAsBytes();
+    loader.addFont(
+      Future<ByteData>.value(ByteData.sublistView(Uint8List.fromList(bytes))),
+    );
+    await loader.load();
+    return;
+  }
 }
 
 /// Gives every component style in [theme] the real test font family.

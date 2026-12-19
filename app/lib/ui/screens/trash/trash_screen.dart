@@ -454,13 +454,17 @@ class _TrashRow extends StatelessWidget {
             padding: EdgeInsets.zero,
           ),
         ),
+        const SizedBox(width: AppDimens.space4),
         IconButton(
           tooltip: 'Delete forever',
           icon: const Icon(Icons.delete_forever_outlined, size: 20),
-          color: scheme.error,
           onPressed: onDelete,
-          constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: AppDimens.space4),
+          style: IconButton.styleFrom(
+            backgroundColor: scheme.errorContainer.withValues(alpha: 0.65),
+            foregroundColor: scheme.error,
+            minimumSize: const Size(40, 40),
+            padding: EdgeInsets.zero,
+          ),
         ),
       ],
     );

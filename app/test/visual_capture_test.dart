@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -14,6 +15,9 @@ import 'package:nexadrive/services/api.dart';
 import 'package:nexadrive/services/image_pipeline.dart';
 import 'package:nexadrive/services/session.dart';
 import 'package:nexadrive/services/storage_usage.dart';
+import 'package:nexadrive/services/upload_item.dart';
+import 'package:nexadrive/services/upload_manager.dart';
+import 'package:nexadrive/services/upload_store.dart';
 import 'package:nexadrive/ui/widgets/nexa_file_tile.dart';
 import 'package:nexadrive/ui/screens/admin/audit_log_screen.dart';
 import 'package:nexadrive/ui/screens/admin/users_screen.dart';
@@ -33,6 +37,7 @@ import 'package:nexadrive/ui/screens/photos/photos_screen.dart';
 import 'package:nexadrive/ui/screens/search/search_screen.dart';
 import 'package:nexadrive/ui/screens/scanner/scan_pages_screen.dart';
 import 'package:nexadrive/ui/screens/scanner/scan_edit_screen.dart';
+import 'package:nexadrive/ui/screens/scanner/scanner_screen.dart';
 import 'package:nexadrive/services/scan_processor.dart';
 import 'package:nexadrive/ui/screens/settings/security_screen.dart';
 import 'package:nexadrive/ui/screens/settings/settings_screen.dart';
@@ -553,6 +558,19 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
       },
     );
+    SharedPreferences.setMockInitialValues(
+      {'nexadrive.files.grid': true, 'nexadrive.files.grid_columns': 3},
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-grid-selection',
+      interact: (tester) async {
+        await tester.longPress(find.byType(NexaFileGridTile).first);
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+    );
+    SharedPreferences.setMockInitialValues({});
 
     await capture(
         tester, PhotosScreen(api: api(), session: session()), 'photos');
@@ -724,6 +742,85 @@ void main() {
       'transfers-dark',
       dark: true,
     );
+    final stamp = DateTime(2026, 12, 15, 10);
+    UploadItem transfer(
+      String id,
+      String name,
+      int size,
+      int transferred,
+      UploadState state, {
+      String? error,
+    }) =>
+        UploadItem(
+          id: id,
+          localPath: '/tmp/$name',
+          name: name,
+          folder: 'Backup',
+          size: size,
+          transferred: transferred,
+          state: state,
+          error: error,
+          attempts: state == UploadState.failed ? 2 : 0,
+          temporarySource: false,
+          createdAt: stamp,
+          updatedAt: stamp,
+        );
+    UploadManager.forTesting(
+      File('unused-upload-queue.jsonl'),
+      bootstrap: true,
+      store: _SeededUploadStore([
+        transfer('1', 'Holiday video.mp4', 240000000, 96000000,
+            UploadState.uploading),
+        transfer('2', 'Studio photos.zip', 180000000, 0, UploadState.queued),
+        transfer('3', 'Field notes.pdf', 2400000, 1200000, UploadState.paused),
+        transfer(
+          '4',
+          'Raw archive.zip',
+          320000000,
+          64000000,
+          UploadState.failed,
+          error: 'Connection lost while uploading',
+        ),
+      ]),
+    );
+    await capture(
+      tester,
+      const TransfersScreen(),
+      'transfers-active',
+      asyncSettleMs: 80,
+    );
+    await capture(
+      tester,
+      const TransfersScreen(),
+      'transfers-active-dark',
+      dark: true,
+      asyncSettleMs: 80,
+    );
+    UploadManager.forTesting(
+      File('unused-upload-queue.jsonl'),
+      bootstrap: true,
+      store: _SeededUploadStore([
+        transfer(
+          '4',
+          'Raw archive.zip',
+          320000000,
+          64000000,
+          UploadState.failed,
+          error: 'Connection lost while uploading',
+        ),
+      ]),
+    );
+    await capture(
+      tester,
+      const TransfersScreen(),
+      'transfers-failed',
+      asyncSettleMs: 80,
+    );
+    UploadManager.forTesting(
+      File('unused-upload-queue.jsonl'),
+      bootstrap: false,
+      store: _SeededUploadStore(const []),
+    );
     await capture(tester, SyncCenterScreen(api: api()), 'sync-center');
     await capture(
       tester,
@@ -821,6 +918,46 @@ void main() {
     );
   });
 
+  /// A screen whose only job is to open a modal sheet, so sheet bodies can be
+  /// captured inside their real route instead of as bare widgets.
+  Widget sheetHost(WidgetBuilder builder) => Builder(
+        builder: (context) => Center(
+          child: TextButton(
+            onPressed: () => showNexaFormSheet<void>(context, builder: builder),
+            child: const Text('Open sheet'),
+          ),
+        ),
+      );
+
+  Api shareResultsApi({String failPath = ''}) => Api(
+        session(),
+        client: MockClient((request) async {
+          if (request.method == 'POST' &&
+              request.url.path.endsWith('/api/shares')) {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final path = body['path'] as String? ?? '';
+            if (failPath.isNotEmpty && path == failPath) {
+              return http.Response(
+                jsonEncode({'error': 'Storage quota exceeded for this share'}),
+                500,
+                headers: {'content-type': 'application/json'},
+              );
+            }
+            final token = path.hashCode.toRadixString(16);
+            return http.Response(
+              jsonEncode({'id': 'share-$token', 'token': token}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          return http.Response(
+            '[]',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+
   testWidgets('render share sheet and insights', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final entries = [
@@ -829,8 +966,79 @@ void main() {
     ];
     await capture(
       tester,
-      FileShareSheet(api: api(), files: entries),
+      sheetHost((_) => FileShareSheet(api: api(), files: entries)),
       'share-sheet',
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    await capture(
+      tester,
+      sheetHost(
+        (_) => FileShareSheet(
+          api: api(),
+          files: [
+            FileEntry.fromJson(files[10]),
+            FileEntry.fromJson(files[11]),
+          ],
+        ),
+      ),
+      'share-sheet-folder',
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    await capture(
+      tester,
+      sheetHost((_) => FileShareSheet(api: api(), files: entries)),
+      'share-sheet-dark',
+      dark: true,
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    await capture(
+      tester,
+      sheetHost(
+        (_) => FileShareSheet(
+          api: shareResultsApi(),
+          files: entries,
+        ),
+      ),
+      'share-sheet-created',
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.ensureVisible(find.text('Create 2 links'));
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.tap(find.text('Create 2 links'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    await capture(
+      tester,
+      sheetHost(
+        (_) => FileShareSheet(
+          api: shareResultsApi(failPath: 'Invoice March.pdf'),
+          files: [
+            FileEntry.fromJson(files.first),
+            FileEntry.fromJson(files[2]),
+            FileEntry.fromJson(files[3]),
+          ],
+        ),
+      ),
+      'share-sheet-partial',
+      interact: (tester) async {
+        await tester.tap(find.text('Open sheet'));
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.ensureVisible(find.text('Create 3 links'));
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.tap(find.text('Create 3 links'));
+        await tester.pump(const Duration(milliseconds: 600));
+      },
     );
     await capture(
         tester, StorageInsightsScreen(api: api()), 'storage-insights');
@@ -883,17 +1091,6 @@ void main() {
     );
   });
 
-  /// A screen whose only job is to open a modal sheet, so sheet bodies can be
-  /// captured inside their real route instead of as bare widgets.
-  Widget sheetHost(WidgetBuilder builder) => Builder(
-        builder: (context) => Center(
-          child: TextButton(
-            onPressed: () => showNexaFormSheet<void>(context, builder: builder),
-            child: const Text('Open sheet'),
-          ),
-        ),
-      );
-
   testWidgets('render file menus and dialogs', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await capture(
@@ -941,6 +1138,16 @@ void main() {
       tester,
       FilesScreen(api: api()),
       'file-actions-sheet',
+      interact: (tester) async {
+        await tester.tap(find.byTooltip('More options').first);
+        await tester.pump(const Duration(milliseconds: 600));
+      },
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'file-actions-sheet-dark',
+      dark: true,
       interact: (tester) async {
         await tester.tap(find.byTooltip('More options').first);
         await tester.pump(const Duration(milliseconds: 600));
@@ -1195,6 +1402,51 @@ void main() {
       'scan-edit',
       size: const Size(1280, 800),
     );
+    await capture(
+      tester,
+      ScanEditScreen(page: pages().first, totalPages: 3),
+      'scan-edit-phone',
+    );
+  });
+
+  testWidgets('render scanner camera, captured pages and denied state',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final scanBytes =
+        photoFixtures.isNotEmpty ? photoFixtures.values.first : photoBytes;
+    Widget camera() => ScannerScreen(
+          api: api(),
+          cameraLoader: () async => _FakeCameraController(scanBytes),
+          previewBuilder: (_, __) => Image.memory(scanBytes, fit: BoxFit.cover),
+        );
+    await capture(tester, camera(), 'scanner-camera');
+    await capture(
+      tester,
+      camera(),
+      'scanner-camera-320',
+      size: const Size(320, 720),
+    );
+    await capture(
+      tester,
+      camera(),
+      'scanner-camera-pages',
+      interact: (tester) async {
+        await tester.tap(find.byIcon(Icons.camera_alt_rounded));
+        await tester.pump(const Duration(milliseconds: 500));
+      },
+    );
+    await capture(
+      tester,
+      ScannerScreen(
+        api: api(),
+        cameraLoader: () async => throw CameraException(
+          'cameraPermission',
+          'Camera permission was denied. Allow camera access to scan pages.',
+        ),
+      ),
+      'scanner-camera-denied',
+      asyncSettleMs: 80,
+    );
   });
 
   testWidgets('render narrow phone and tablet layouts', (tester) async {
@@ -1289,6 +1541,16 @@ void main() {
       FilesScreen(api: api()),
       'files-320',
       size: narrow,
+    );
+    await capture(
+      tester,
+      FilesScreen(api: api()),
+      'files-selection-320',
+      size: narrow,
+      interact: (tester) async {
+        await tester.longPress(find.byType(NexaFileTile).at(1));
+        await tester.pump(const Duration(milliseconds: 400));
+      },
     );
     await capture(
       tester,
@@ -1694,5 +1956,142 @@ checklist so the group can close the open items together.
       ),
       'text-viewer-error',
     );
+
+    const rich = '''# Field guide
+
+Intro with **bold**, *italic*, `inline code` and a [link](https://example.com/docs).
+
+> A quoted note that wraps across lines and stays readable.
+
+## Checklist
+
+- Top item
+  - Nested bullet with ~~old~~ text
+  - Second nested item
+    1. Nested ordered one
+    2. Nested ordered two
+- Another top item
+
+1. First step
+2. Second step
+
+- [x] Done task
+- [ ] Open task
+
+### Code sample
+
+```dart
+final link = 'https://example.com/docs';
+```
+
+| File | State |
+| --- | --- |
+| notes.md | Ready |
+| empty.md | Missing |
+
+---
+
+Long token: supercalifragilisticexpialidocioussupercalifragilisticexpialidocioussupercalifragilisticexpialidocious
+
+Malformed: **unclosed and [broken](https://example.com
+''';
+    final guide = FileEntry.fromJson({
+      'name': 'field-guide.md',
+      'path': 'Docs/field-guide.md',
+      'type': 'file',
+      'size': 2048,
+      'modified_at': '2026-12-01T10:00:00Z',
+    });
+    await capture(
+      tester,
+      TextViewerView(file: guide, text: rich, error: null, onRetry: () {}),
+      'text-viewer-markdown-rich',
+      size: const Size(390, 1100),
+    );
+    await capture(
+      tester,
+      TextViewerView(file: guide, text: rich, error: null, onRetry: () {}),
+      'text-viewer-markdown-large-text',
+      size: const Size(390, 1100),
+      textScale: 1.4,
+    );
+    final source = FileEntry.fromJson({
+      'name': 'main.dart',
+      'path': 'src/main.dart',
+      'type': 'file',
+      'size': 512,
+      'modified_at': '2026-12-01T10:00:00Z',
+    });
+    await capture(
+      tester,
+      TextViewerView(
+        file: source,
+        text:
+            '// Raw source stays monospace.\n# Not a heading\nvoid main() {}\n',
+        error: null,
+        onRetry: () {},
+      ),
+      'text-viewer-source',
+    );
   });
+}
+
+/// Test store that boots the upload queue with a fixed set of transfers.
+class _SeededUploadStore extends UploadStore {
+  _SeededUploadStore(this.seed) : super(File('unused-upload-queue.jsonl'));
+
+  final List<UploadItem> seed;
+
+  @override
+  Future<List<UploadItem>> load() async => seed;
+
+  @override
+  Future<void> append(UploadItem item) async {}
+
+  @override
+  Future<void> appendAll(List<UploadItem> items) async {}
+
+  @override
+  Future<void> remove(String id) async {}
+
+  @override
+  Future<void> clear() async {}
+
+  @override
+  Future<void> compact([List<UploadItem>? items]) async {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class _FakeCameraController extends CameraController {
+  _FakeCameraController(this.bytes)
+      : super(
+          const CameraDescription(
+            name: 'test-back',
+            lensDirection: CameraLensDirection.back,
+            sensorOrientation: 90,
+          ),
+          ResolutionPreset.high,
+          enableAudio: false,
+        );
+
+  final Uint8List bytes;
+
+  @override
+  Future<void> initialize() async {
+    value = value.copyWith(
+      isInitialized: true,
+      previewSize: const Size(900, 1200),
+    );
+  }
+
+  @override
+  Future<void> setFlashMode(FlashMode mode) async {
+    value = value.copyWith(flashMode: mode);
+  }
+
+  @override
+  Future<XFile> takePicture() async =>
+      XFile.fromData(bytes, name: 'scan-page.jpg', mimeType: 'image/jpeg');
 }

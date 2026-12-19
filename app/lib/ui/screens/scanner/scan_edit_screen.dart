@@ -190,7 +190,7 @@ class _ScanEditScreenState extends State<ScanEditScreen> {
             IconButton(
               tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
               onPressed: () => Navigator.of(context).pop(false),
-              icon: const Icon(Icons.close_rounded),
+              icon: const Icon(Icons.close_rounded, color: AppColors.inkDark),
             ),
             const SizedBox(width: AppDimens.space4),
             const NexaExpressiveBadge(

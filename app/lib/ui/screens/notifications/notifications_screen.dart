@@ -251,14 +251,17 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         tone: _tone(kind),
         active: !read,
         trailing: read
-            ? Padding(
-                padding: const EdgeInsets.only(top: AppDimens.space4),
-                child: Tooltip(
-                  message: 'Read',
-                  child: Icon(
-                    Icons.check_circle_outline_rounded,
-                    size: AppDimens.iconSmall,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ? SizedBox(
+                width: 40,
+                height: 40,
+                child: Center(
+                  child: Tooltip(
+                    message: 'Read',
+                    child: Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: AppDimens.iconSmall,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               )

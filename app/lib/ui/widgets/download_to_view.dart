@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../core/design/app_colors.dart';
 import '../../core/design/app_dimensions.dart';
+import '../../core/design/app_shape.dart';
 import '../../core/design/app_typography.dart';
 import '../../core/models/file_entry.dart';
 import '../../core/utils/format.dart';
@@ -34,11 +35,13 @@ class DownloadToViewScreen extends StatefulWidget {
 class _DownloadToViewScreenState extends State<DownloadToViewScreen> {
   bool _busy = false;
   String? _done;
+  String? _error;
 
   Future<void> _save() async {
     setState(() {
       _busy = true;
       _done = null;
+      _error = null;
     });
     try {
       final uri = await FilePicker.saveFile(
@@ -61,10 +64,8 @@ class _DownloadToViewScreenState extends State<DownloadToViewScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _error = e.toString();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
     }
   }
 
@@ -146,11 +147,72 @@ class _DownloadToViewScreenState extends State<DownloadToViewScreen> {
                 const SizedBox(height: AppDimens.space12),
                 Semantics(
                   label: 'Save result',
-                  child: Text(
-                    _done!,
-                    style: AppTextStyle.bodySmall.copyWith(
-                      color: AppColors.successFor(scheme.brightness),
-                    ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.check_circle_outline_rounded,
+                        size: AppDimens.iconSmall,
+                        color: AppColors.successFor(scheme.brightness),
+                      ),
+                      const SizedBox(width: AppDimens.space8),
+                      Expanded(
+                        child: Text(
+                          _done!,
+                          style: AppTextStyle.bodySmall.copyWith(
+                            color: AppColors.successFor(scheme.brightness),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: AppDimens.space12),
+                Container(
+                  padding: const EdgeInsets.all(AppDimens.space12),
+                  decoration: BoxDecoration(
+                    color: scheme.errorContainer,
+                    borderRadius: BorderRadius.circular(AppShape.control),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: AppDimens.iconSmall,
+                        color: scheme.onErrorContainer,
+                      ),
+                      const SizedBox(width: AppDimens.space8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Download failed',
+                              style: AppTextStyle.titleSmall.copyWith(
+                                color: scheme.onErrorContainer,
+                              ),
+                            ),
+                            const SizedBox(height: AppDimens.space2),
+                            Text(
+                              _error!,
+                              style: AppTextStyle.bodySmall.copyWith(
+                                color: scheme.onErrorContainer,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : _save,
+                        style: TextButton.styleFrom(
+                          foregroundColor: scheme.onErrorContainer,
+                        ),
+                        child: const Text('Retry'),
+                      ),
+                    ],
                   ),
                 ),
               ],

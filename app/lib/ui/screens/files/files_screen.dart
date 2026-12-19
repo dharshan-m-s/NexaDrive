@@ -100,8 +100,6 @@ class _FilesScreenState extends State<FilesScreen>
   int _gridColumns = 2;
 
   /// The tile aspect ratio shared by the delegate and the pinch anchor maths.
-  static const double _gridAspectRatio = 0.66;
-
   /// The width the saved density is calibrated against. A saved column count
   /// describes a phone; the same count on a desktop window would produce
   /// four-hundred-pixel tiles.
@@ -121,6 +119,23 @@ class _FilesScreenState extends State<FilesScreen>
     if (width <= _densityReferenceWidth) return _gridColumns;
     final scaled = (_gridColumns * width / _densityReferenceWidth).round();
     return NexaGridLayout.clamp(scaled);
+  }
+
+  /// The height of one grid tile: square preview, two filename lines and one
+  /// metadata line, scaled with the system text size.
+  double _gridTileMainExtent(double contentWidth, int columns) {
+    final tileWidth = NexaGridLayout.tileExtent(
+      contentWidth: contentWidth,
+      columns: columns,
+      spacing: AppDimens.space12,
+    );
+    final scaler = MediaQuery.textScalerOf(context);
+    return tileWidth +
+        NexaFileGridTile.gridTextGap +
+        scaler.scale(NexaFileGridTile.gridNameLineHeight) * 2 +
+        NexaFileGridTile.gridMetaGap +
+        scaler.scale(NexaFileGridTile.gridMetaLineHeight) +
+        2;
   }
 
   /// Converts a rendered column count back into the saved preference.
@@ -916,24 +931,10 @@ class _FilesScreenState extends State<FilesScreen>
     final position = controller.hasClients ? controller.position : null;
     final width = _gridContentWidth();
     final previous = _renderColumnsFor(width);
-    final oldRowExtent = NexaGridLayout.rowExtent(
-      tileExtent: NexaGridLayout.tileExtent(
-        contentWidth: width,
-        columns: previous,
-        spacing: AppDimens.space12,
-      ),
-      spacing: AppDimens.space16,
-      aspectRatio: _gridAspectRatio,
-    );
-    final newRowExtent = NexaGridLayout.rowExtent(
-      tileExtent: NexaGridLayout.tileExtent(
-        contentWidth: width,
-        columns: columns,
-        spacing: AppDimens.space12,
-      ),
-      spacing: AppDimens.space16,
-      aspectRatio: _gridAspectRatio,
-    );
+    final oldRowExtent =
+        _gridTileMainExtent(width, previous) + AppDimens.space16;
+    final newRowExtent =
+        _gridTileMainExtent(width, columns) + AppDimens.space16;
     // The header above the grid keeps a fixed extent in content coordinates,
     // so the row index can be derived from the grid's own origin.
     final contentOrigin =
@@ -2118,9 +2119,15 @@ class _FilesScreenState extends State<FilesScreen>
     // Adding the pill height again left a dead strip between the last row and
     // the navigation. Standalone windows still get a calm minimum gutter.
     final bottomClearance = MediaQuery.paddingOf(context).bottom;
-    final bottomPadding = bottomClearance > AppDimens.space24
-        ? bottomClearance
-        : AppDimens.space24;
+    // Reserve the selection bar's footprint so the last row can always scroll
+    // clear of the toolbar; compact phone bars are taller because they wrap.
+    final selectionBarExtent = _selecting
+        ? (MediaQuery.sizeOf(context).width < 400 ? 172.0 : 124.0)
+        : 0.0;
+    final bottomPadding = (bottomClearance > AppDimens.space24
+            ? bottomClearance
+            : AppDimens.space24) +
+        selectionBarExtent;
 
     if (_loading) {
       return [
@@ -2224,6 +2231,9 @@ class _FilesScreenState extends State<FilesScreen>
     }
 
     if (_grid) {
+      final columns = _renderColumnsFor(_gridContentWidth());
+      const crossSpacing = AppDimens.space12;
+      final tileExtent = _gridTileMainExtent(_gridContentWidth(), columns);
       return [
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -2234,10 +2244,10 @@ class _FilesScreenState extends State<FilesScreen>
           ),
           sliver: SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: _renderColumnsFor(_gridContentWidth()),
+              crossAxisCount: columns,
               mainAxisSpacing: AppDimens.space16,
-              crossAxisSpacing: AppDimens.space12,
-              childAspectRatio: _gridAspectRatio,
+              crossAxisSpacing: crossSpacing,
+              mainAxisExtent: tileExtent,
             ),
             itemCount: sorted.length,
             itemBuilder: (context, index) {

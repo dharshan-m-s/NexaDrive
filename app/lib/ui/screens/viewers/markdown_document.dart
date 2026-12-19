@@ -142,7 +142,6 @@ class NexaMarkdownDocument extends StatelessWidget {
             if (i > 0) const SizedBox(height: AppDimens.space6),
             _ListRow(
               item: block.items[i],
-              ordinal: block.ordered ? block.start + i : null,
               textScaler: textScaler,
             ),
           ],
@@ -241,34 +240,46 @@ class NexaMarkdownDocument extends StatelessWidget {
       // Unordered and ordered lists.
       final listFirst = _matchListLine(line);
       if (listFirst != null) {
-        final ordered = listFirst.$1 != null;
-        final start = listFirst.$1 ?? 1;
+        final topOrdered = listFirst.$1 != null;
+        final baseIndent = listFirst.$4;
         final items = <_ListItem>[];
         while (i < lines.length) {
           final matched = _matchListLine(lines[i]);
-          if (matched != null && (matched.$1 != null) == ordered) {
-            var content = matched.$3;
-            bool? checked;
-            final task = RegExp(r'^\[([ xX])\]\s+(.*)$').firstMatch(content);
-            if (task != null) {
-              checked = task.group(1)!.toLowerCase() == 'x';
-              content = task.group(2)!;
-            }
-            i++;
-            // Lazy continuation lines that belong to this item.
-            while (i < lines.length &&
-                lines[i].trim().isNotEmpty &&
-                !_startsBlock(lines[i], lines, i)) {
-              content = '${content.trim()} ${lines[i].trim()}';
-              i++;
-            }
-            items.add(_ListItem(content.trim(), checked));
-            continue;
+          if (matched == null) break;
+          final indent = matched.$4;
+          final itemOrdered = matched.$1 != null;
+          // A different top-level marker opens a new list block; nested items
+          // may mix markers under their parent.
+          if (indent <= baseIndent && itemOrdered != topOrdered) break;
+          var content = matched.$3;
+          bool? checked;
+          final task = RegExp(r'^\[([ xX])\]\s+(.*)$').firstMatch(content);
+          if (task != null) {
+            checked = task.group(1)!.toLowerCase() == 'x';
+            content = task.group(2)!;
           }
-          if (lines[i].trim().isEmpty) break;
-          break;
+          i++;
+          // Lazy continuation lines that belong to this item.
+          while (i < lines.length &&
+              lines[i].trim().isNotEmpty &&
+              _matchListLine(lines[i]) == null &&
+              !_startsBlock(lines[i], lines, i)) {
+            content = '${content.trim()} ${lines[i].trim()}';
+            i++;
+          }
+          final depth = indent <= baseIndent
+              ? 0
+              : ((indent - baseIndent) ~/ 2).clamp(1, 3);
+          items.add(
+            _ListItem(
+              content.trim(),
+              checked,
+              depth: depth,
+              ordinal: itemOrdered ? matched.$1 : null,
+            ),
+          );
         }
-        blocks.add(_ListBlock(items: items, ordered: ordered, start: start));
+        blocks.add(_ListBlock(items: items));
         continue;
       }
 
@@ -306,14 +317,19 @@ class NexaMarkdownDocument extends StatelessWidget {
     return false;
   }
 
-  static (int?, String, String)? _matchListLine(String line) {
+  static (int?, String, String, int)? _matchListLine(String line) {
     final match = RegExp(r'^(\s*)([-*+]|\d+[.)])\s+(.*)$').firstMatch(line);
     if (match == null) return null;
     final marker = match.group(2)!;
     final ordered = RegExp(r'^\d').hasMatch(marker);
     final number =
         ordered ? int.tryParse(marker.replaceAll(RegExp(r'[.)]'), '')) : null;
-    return (ordered ? (number ?? 1) : null, marker, match.group(3)!);
+    return (
+      ordered ? (number ?? 1) : null,
+      marker,
+      match.group(3)!,
+      match.group(1)!.length,
+    );
   }
 
   static bool _looksLikeTableRow(String line) {
@@ -371,19 +387,20 @@ class _QuoteBlock extends _MdBlock {
 
 class _ListBlock extends _MdBlock {
   final List<_ListItem> items;
-  final bool ordered;
-  final int start;
-  const _ListBlock({
-    required this.items,
-    required this.ordered,
-    required this.start,
-  });
+  const _ListBlock({required this.items});
 }
 
 class _ListItem {
   final String text;
   final bool? checked;
-  const _ListItem(this.text, this.checked);
+  final int depth;
+  final int? ordinal;
+  const _ListItem(
+    this.text,
+    this.checked, {
+    this.depth = 0,
+    this.ordinal,
+  });
 }
 
 class _TableBlock extends _MdBlock {
@@ -400,18 +417,17 @@ class _RuleBlock extends _MdBlock {
 
 class _ListRow extends StatelessWidget {
   final _ListItem item;
-  final int? ordinal;
   final TextScaler textScaler;
 
   const _ListRow({
     required this.item,
-    required this.ordinal,
     required this.textScaler,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final ordinal = item.ordinal;
     final Widget marker;
     if (item.checked != null) {
       marker = Icon(
@@ -442,30 +458,33 @@ class _ListRow extends StatelessWidget {
         ),
       );
     }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 26,
-          child: Padding(
-            padding: EdgeInsets.only(
-                top: ordinal != null || item.checked == null ? 0 : 2),
-            child: Align(alignment: Alignment.topLeft, child: marker),
-          ),
-        ),
-        const SizedBox(width: AppDimens.space8),
-        Expanded(
-          child: _InlineText(
-            text: item.text,
-            style: AppTextStyle.body.copyWith(
-              color: scheme.onSurface,
-              fontSize: 15.5,
-              height: 1.55,
+    return Padding(
+      padding: EdgeInsets.only(left: item.depth * AppDimens.space20),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 26,
+            child: Padding(
+              padding: EdgeInsets.only(
+                  top: ordinal != null || item.checked == null ? 0 : 2),
+              child: Align(alignment: Alignment.topLeft, child: marker),
             ),
-            textScaler: textScaler,
           ),
-        ),
-      ],
+          const SizedBox(width: AppDimens.space8),
+          Expanded(
+            child: _InlineText(
+              text: item.text,
+              style: AppTextStyle.body.copyWith(
+                color: scheme.onSurface,
+                fontSize: 15.5,
+                height: 1.55,
+              ),
+              textScaler: textScaler,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -590,60 +609,62 @@ class _MarkdownTable extends StatelessWidget {
       height: 1.4,
     );
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(AppShape.control),
-      child: Container(
-        color: scheme.surfaceContainer,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 260),
-            child: Table(
-              defaultColumnWidth: const IntrinsicColumnWidth(),
-              border: TableBorder(
-                horizontalInside: BorderSide(
-                  color: scheme.outlineVariant.withValues(alpha: 0.6),
-                  width: 1,
-                ),
-              ),
-              children: [
-                TableRow(
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHigh,
+    return LayoutBuilder(
+      builder: (context, constraints) => ClipRRect(
+        borderRadius: BorderRadius.circular(AppShape.control),
+        child: Container(
+          color: scheme.surfaceContainer,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: Table(
+                defaultColumnWidth: const IntrinsicColumnWidth(flex: 1.0),
+                border: TableBorder(
+                  horizontalInside: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: 0.6),
+                    width: 1,
                   ),
-                  children: [
-                    for (final cell in block.header)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppDimens.space12,
-                          vertical: AppDimens.space10,
-                        ),
-                        child: Text.rich(
-                          _parseInlineSpans(cell, headerStyle),
-                          textScaler: textScaler,
-                        ),
-                      ),
-                  ],
                 ),
-                for (final row in block.rows)
+                children: [
                   TableRow(
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHigh,
+                    ),
                     children: [
-                      for (final cell in normalize(row))
+                      for (final cell in block.header)
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: AppDimens.space12,
                             vertical: AppDimens.space10,
                           ),
-                          child: _InlineText(
-                            text: cell,
-                            style: cellStyle,
+                          child: Text.rich(
+                            _parseInlineSpans(cell, headerStyle),
                             textScaler: textScaler,
-                            selectable: false,
                           ),
                         ),
                     ],
                   ),
-              ],
+                  for (final row in block.rows)
+                    TableRow(
+                      children: [
+                        for (final cell in normalize(row))
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppDimens.space12,
+                              vertical: AppDimens.space10,
+                            ),
+                            child: _InlineText(
+                              text: cell,
+                              style: cellStyle,
+                              textScaler: textScaler,
+                              selectable: false,
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
             ),
           ),
         ),

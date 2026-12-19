@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../../core/design/app_colors.dart';
 import '../../../core/design/app_dimensions.dart';
+import '../../../core/design/app_motion.dart';
 import '../../../core/design/app_shape.dart';
 import '../../../core/design/app_typography.dart';
 import '../../../services/api.dart';
@@ -20,10 +21,32 @@ import 'scan_pages_screen.dart';
 /// Captures one or more pages; each lands in a filmstrip at the bottom.
 /// Tapping a page opens the edit screen; the "done" button opens the pages
 /// organizer where pages can be reordered, deleted, and saved as PDF.
+/// Loads and initializes the camera used by [ScannerScreen]. Production uses
+/// the device cameras; tests can inject a controller without platform plugins.
+@visibleForTesting
+typedef ScannerCameraLoader = Future<CameraController?> Function();
+
+/// Builds the live preview area. Production uses [CameraPreview]; tests can
+/// inject a view so the camera chrome and filmstrip can be captured without a
+/// camera device.
+@visibleForTesting
+typedef ScannerPreviewBuilder = Widget Function(
+  BuildContext context,
+  CameraController controller,
+);
+
 class ScannerScreen extends StatefulWidget {
   final Api api;
   final String folder;
-  const ScannerScreen({super.key, required this.api, this.folder = ''});
+  final ScannerCameraLoader? cameraLoader;
+  final ScannerPreviewBuilder? previewBuilder;
+  const ScannerScreen({
+    super.key,
+    required this.api,
+    this.folder = '',
+    this.cameraLoader,
+    this.previewBuilder,
+  });
 
   @override
   State<ScannerScreen> createState() => _ScannerScreenState();
@@ -36,6 +59,9 @@ class _ScannerScreenState extends State<ScannerScreen>
   bool _busy = false;
   bool _flashOn = false;
   String? _error;
+  String? _notice;
+  bool _noticeError = false;
+  Timer? _noticeTimer;
 
   final List<ScanPage> _pages = [];
   int _pageCounter = 0;
@@ -62,21 +88,33 @@ class _ScannerScreenState extends State<ScannerScreen>
       _error = null;
     });
     try {
-      final cameras = await availableCameras();
-      if (cameras.isEmpty) {
+      final loader = widget.cameraLoader;
+      final CameraController? ctrl;
+      if (loader != null) {
+        ctrl = await loader();
+      } else {
+        final cameras = await availableCameras();
+        if (cameras.isEmpty) {
+          _setNoCamera();
+          return;
+        }
+        final camera = cameras.firstWhere(
+          (c) => c.lensDirection == CameraLensDirection.back,
+          orElse: () => cameras.first,
+        );
+        final created = CameraController(
+          camera,
+          ResolutionPreset.high,
+          enableAudio: false,
+        );
+        await created.initialize();
+        ctrl = created;
+      }
+      if (ctrl == null) {
         _setNoCamera();
         return;
       }
-      final camera = cameras.firstWhere(
-        (c) => c.lensDirection == CameraLensDirection.back,
-        orElse: () => cameras.first,
-      );
-      final ctrl = CameraController(
-        camera,
-        ResolutionPreset.high,
-        enableAudio: false,
-      );
-      await ctrl.initialize();
+      if (!ctrl.value.isInitialized) await ctrl.initialize();
       if (!mounted) {
         ctrl.dispose();
         return;
@@ -120,7 +158,10 @@ class _ScannerScreenState extends State<ScannerScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _toast((e is CameraException ? e.description : null) ?? 'Capture failed');
+      _toast(
+        (e is CameraException ? e.description : null) ?? 'Capture failed',
+        error: true,
+      );
       _disposeController();
       _initCamera();
     }
@@ -161,7 +202,7 @@ class _ScannerScreenState extends State<ScannerScreen>
       } catch (e) {
         if (!mounted) return;
         setState(() => _busy = false);
-        _toast('Import failed: $e');
+        _toast('Import failed: $e', error: true);
       }
       return;
     }
@@ -184,7 +225,7 @@ class _ScannerScreenState extends State<ScannerScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      _toast('Import failed: $e');
+      _toast('Import failed: $e', error: true);
     }
   }
 
@@ -214,15 +255,75 @@ class _ScannerScreenState extends State<ScannerScreen>
     if (edited == true && mounted) setState(() {});
   }
 
-  void _toast(String message) {
+  /// Camera capture feedback stays inside the scanner frame. A Snackbar would
+  /// overlap the shutter control and cover the filmstrip just after capture.
+  void _toast(String message, {bool error = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    _noticeTimer?.cancel();
+    setState(() {
+      _notice = message;
+      _noticeError = error;
+    });
+    _noticeTimer = Timer(const Duration(milliseconds: 2400), () {
+      if (mounted) setState(() => _notice = null);
+    });
+  }
+
+  Widget _noticeOverlay() {
+    final duration = AppMotion.resolve(context, AppMotion.fast);
+    return IgnorePointer(
+      child: Center(
+        child: AnimatedSwitcher(
+          duration: duration,
+          child: _notice == null
+              ? const SizedBox.shrink()
+              : Container(
+                  key: ValueKey(_notice),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppDimens.space12,
+                    vertical: AppDimens.space10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _noticeError
+                        ? AppColors.errorContainerDark
+                        : AppColors.scrim,
+                    borderRadius: BorderRadius.circular(AppShape.pill),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.16),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _noticeError
+                            ? Icons.error_outline_rounded
+                            : Icons.check_circle_outline_rounded,
+                        size: AppDimens.iconSmall,
+                        color: AppColors.inkDark,
+                      ),
+                      const SizedBox(width: AppDimens.space8),
+                      Flexible(
+                        child: Text(
+                          _notice!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.labelMedium.copyWith(
+                            color: AppColors.inkDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ),
+    );
   }
 
   @override
   void dispose() {
+    _noticeTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
@@ -308,7 +409,8 @@ class _ScannerScreenState extends State<ScannerScreen>
                     child: SizedBox(
                       width: ctrl.value.previewSize!.height,
                       height: ctrl.value.previewSize!.width,
-                      child: CameraPreview(ctrl),
+                      child: widget.previewBuilder?.call(context, ctrl) ??
+                          CameraPreview(ctrl),
                     ),
                   ),
                   // Soft scrims keep the floating controls readable over any
@@ -354,6 +456,12 @@ class _ScannerScreenState extends State<ScannerScreen>
                     ),
                   ),
                   _captureGuide(),
+                  Positioned(
+                    top: AppDimens.toolbarHeight + AppDimens.space48,
+                    left: AppDimens.space24,
+                    right: AppDimens.space24,
+                    child: _noticeOverlay(),
+                  ),
                   _topBar(),
                   Align(
                     alignment: Alignment.bottomCenter,
@@ -448,7 +556,8 @@ class _ScannerScreenState extends State<ScannerScreen>
                 child: Row(
                   children: [
                     _iconBtn(Icons.close_rounded, 'Close',
-                        () => Navigator.of(context).pop()),
+                        () => Navigator.of(context).pop(),
+                        color: chrome.onSurface),
                     const SizedBox(width: AppDimens.space4),
                     NexaExpressiveBadge(
                       icon: Icons.document_scanner_outlined,
@@ -549,9 +658,12 @@ class _ScannerScreenState extends State<ScannerScreen>
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.memory(
-                          ScanProcessor.renderThumb(page),
-                          fit: BoxFit.cover,
+                        ColoredBox(
+                          color: Colors.black,
+                          child: Image.memory(
+                            ScanProcessor.renderThumb(page),
+                            fit: BoxFit.contain,
+                          ),
                         ),
                         Positioned(
                           top: 4,
@@ -751,18 +863,40 @@ class _ScannerScreenState extends State<ScannerScreen>
                       status: 'Scanner',
                       title: 'Camera not available here',
                       description: _error ?? 'Pick images from disk instead.',
-                      action: SizedBox(
-                        height: AppDimens.touchTarget,
-                        child: FilledButton.icon(
-                          onPressed: _importGallery,
-                          icon: const Icon(Icons.photo_library_outlined),
-                          label: const Text('Choose images'),
-                        ),
+                      action: Wrap(
+                        spacing: AppDimens.space8,
+                        runSpacing: AppDimens.space8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: _importGallery,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 52),
+                              shape: const StadiumBorder(),
+                            ),
+                            icon: const Icon(Icons.photo_library_outlined),
+                            label: const Text('Choose images'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _initCamera,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 52),
+                              shape: const StadiumBorder(),
+                            ),
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Try camera again'),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
+            ),
+            Positioned(
+              top: AppDimens.toolbarHeight + AppDimens.space28,
+              left: AppDimens.space24,
+              right: AppDimens.space24,
+              child: _noticeOverlay(),
             ),
             _topBar(),
           ],

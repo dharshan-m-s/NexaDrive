@@ -343,8 +343,12 @@ class _SharedScreenState extends State<SharedScreen> {
                 Expanded(
                   child: Text(
                     _mine ? 'Shared by you' : 'Shared with you',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.groupTitle.copyWith(
                       color: scheme.onSurface,
+                      fontSize: 22,
+                      height: 26 / 22,
                     ),
                   ),
                 ),
