@@ -938,15 +938,25 @@ class _ResultGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     if (children.isEmpty) return const SizedBox.shrink();
+    const inset = EdgeInsets.all(3);
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) rows.add(const SizedBox(height: 3));
+      final rowRadius = AppShape.groupedRowRadius(
+        outerRadius: AppShape.group,
+        padding: inset,
+        isFirst: i == 0,
+        isLast: i == children.length - 1,
+      );
       rows.add(
         ClipRRect(
-          borderRadius: BorderRadius.circular(AppShape.join),
-          child: Material(
-            color: scheme.surfaceContainerLow,
-            child: children[i],
+          borderRadius: rowRadius,
+          child: NexaGroupedRowShape(
+            borderRadius: rowRadius,
+            child: Material(
+              color: scheme.surfaceContainerLow,
+              child: children[i],
+            ),
           ),
         ),
       );
@@ -954,7 +964,7 @@ class _ResultGroup extends StatelessWidget {
     return NexaSurface(
       level: NexaSurfaceLevel.grouped,
       radius: AppShape.group,
-      padding: const EdgeInsets.all(3),
+      padding: inset,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

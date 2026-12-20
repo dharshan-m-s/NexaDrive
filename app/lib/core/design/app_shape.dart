@@ -55,6 +55,41 @@ abstract final class AppShape {
   /// The rounded-rectangle border used by grouped outer surfaces.
   static RoundedRectangleBorder groupedBorder() =>
       RoundedRectangleBorder(borderRadius: BorderRadius.circular(group));
+
+  /// Resolves the corner radii of one inner row inside a grouped surface.
+  ///
+  /// [outerRadius] is the outer panel radius and [padding] is its resolved
+  /// inset. Outer-facing corners follow the inset outer contour, so the band
+  /// between the two shapes keeps an even thickness. Internal corners use
+  /// [internalRadius] ([join] by default) so stacked rows read as joined.
+  static BorderRadius groupedRowRadius({
+    required double outerRadius,
+    required EdgeInsets padding,
+    required bool isFirst,
+    required bool isLast,
+    double internalRadius = join,
+  }) {
+    double outerCorner(double insetA, double insetB) {
+      final radius = outerRadius - math.max(insetA, insetB);
+      return radius.clamp(0.0, outerRadius).toDouble();
+    }
+
+    final inner = internalRadius.clamp(0.0, outerRadius).toDouble();
+    return BorderRadius.only(
+      topLeft: Radius.circular(
+        isFirst ? outerCorner(padding.left, padding.top) : inner,
+      ),
+      topRight: Radius.circular(
+        isFirst ? outerCorner(padding.right, padding.top) : inner,
+      ),
+      bottomLeft: Radius.circular(
+        isLast ? outerCorner(padding.left, padding.bottom) : inner,
+      ),
+      bottomRight: Radius.circular(
+        isLast ? outerCorner(padding.right, padding.bottom) : inner,
+      ),
+    );
+  }
 }
 
 /// Builds a smooth closed polar path through [radius] samples.

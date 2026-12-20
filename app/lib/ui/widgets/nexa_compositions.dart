@@ -1150,7 +1150,12 @@ class NexaDocumentSurface extends StatelessWidget {
                     Container(
                       decoration: BoxDecoration(
                         color: scheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(AppShape.join),
+                        borderRadius: AppShape.groupedRowRadius(
+                          outerRadius: AppShape.group,
+                          padding: const EdgeInsets.all(3),
+                          isFirst: i == 0,
+                          isLast: i == metadata.length - 1,
+                        ),
                       ),
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppDimens.space12,

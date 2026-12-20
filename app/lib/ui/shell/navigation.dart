@@ -252,19 +252,25 @@ class _RailGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    const inset = EdgeInsets.all(3);
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppShape.group),
       child: ColoredBox(
         color: scheme.surfaceContainer,
         child: Padding(
-          padding: const EdgeInsets.all(3),
+          padding: inset,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < children.length; i++) ...[
                 if (i > 0) const SizedBox(height: 3),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(AppShape.join),
+                  borderRadius: AppShape.groupedRowRadius(
+                    outerRadius: AppShape.group,
+                    padding: inset,
+                    isFirst: i == 0,
+                    isLast: i == children.length - 1,
+                  ),
                   child: children[i],
                 ),
               ],

@@ -235,15 +235,23 @@ class _UserEditorSheetState extends State<_UserEditorSheet> {
                         color: scheme.surfaceContainerLow,
                         borderRadius: BorderRadius.circular(AppShape.control),
                       ),
-                      child: NexaSettingsRow(
-                        icon: Icons.block_rounded,
-                        tone: NexaTone.error,
-                        title: 'Block account',
-                        description:
-                            'Prevents this user from logging in without deleting '
-                            'their files.',
-                        switchValue: _disabled,
-                        onSwitchChanged: (v) => setState(() => _disabled = v),
+                      child: NexaGroupedRowShape(
+                        borderRadius: AppShape.groupedRowRadius(
+                          outerRadius: AppShape.control,
+                          padding: EdgeInsets.zero,
+                          isFirst: true,
+                          isLast: true,
+                        ),
+                        child: NexaSettingsRow(
+                          icon: Icons.block_rounded,
+                          tone: NexaTone.error,
+                          title: 'Block account',
+                          description:
+                              'Prevents this user from logging in without '
+                              'deleting their files.',
+                          switchValue: _disabled,
+                          onSwitchChanged: (v) => setState(() => _disabled = v),
+                        ),
                       ),
                     ),
                   ],

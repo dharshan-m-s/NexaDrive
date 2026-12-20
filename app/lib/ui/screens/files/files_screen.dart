@@ -1496,7 +1496,12 @@ class _FilesScreenState extends State<FilesScreen>
                       for (var i = 0; i < FileSortOrder.values.length; i++) ...[
                         if (i > 0) const SizedBox(height: 3),
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(AppShape.join),
+                          borderRadius: AppShape.groupedRowRadius(
+                            outerRadius: AppShape.group,
+                            padding: const EdgeInsets.all(3),
+                            isFirst: i == 0,
+                            isLast: i == FileSortOrder.values.length - 1,
+                          ),
                           child: Material(
                             color: FileSortOrder.values[i] == sort
                                 ? scheme.primaryContainer
@@ -2351,7 +2356,12 @@ class _FilesScreenState extends State<FilesScreen>
                   _primeThumbFor(entry);
                   final selected = _selected.contains(entry.path);
                   return ClipRRect(
-                    borderRadius: BorderRadius.circular(AppShape.join),
+                    borderRadius: AppShape.groupedRowRadius(
+                      outerRadius: AppShape.group,
+                      padding: const EdgeInsets.all(3),
+                      isFirst: index == 0,
+                      isLast: index == section.$2.length - 1,
+                    ),
                     child: NexaElasticPress(
                       scale: false,
                       tintColor: scheme.primaryContainer,

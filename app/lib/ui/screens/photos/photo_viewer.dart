@@ -683,7 +683,12 @@ class _PhotoViewerState extends State<PhotoViewer> {
                   for (var i = 0; i < rows.length; i++) ...[
                     if (i > 0) const SizedBox(height: 3),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(AppShape.join),
+                      borderRadius: AppShape.groupedRowRadius(
+                        outerRadius: AppShape.group,
+                        padding: const EdgeInsets.all(3),
+                        isFirst: i == 0,
+                        isLast: i == rows.length - 1,
+                      ),
                       child: ColoredBox(
                         color: Theme.of(sheetContext)
                             .colorScheme

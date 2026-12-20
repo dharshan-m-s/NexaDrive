@@ -447,7 +447,8 @@ class NexaSheetBody extends StatelessWidget {
 }
 
 /// A run of related [NexaSheetAction] rows in one grouped shape: 3 dp tonal
-/// seams between rows, 26 dp outer corners, one row fill inside the pane.
+/// seams between rows, one shared outer radius and inner corners derived from
+/// it, so the inset band is even all around.
 class NexaSheetActionGroup extends StatelessWidget {
   final List<Widget> children;
 
@@ -456,15 +457,25 @@ class NexaSheetActionGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    const inset = EdgeInsets.all(3);
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) rows.add(const SizedBox(height: 3));
+      final rowRadius = AppShape.groupedRowRadius(
+        outerRadius: AppShape.group,
+        padding: inset,
+        isFirst: i == 0,
+        isLast: i == children.length - 1,
+      );
       rows.add(
         ClipRRect(
-          borderRadius: BorderRadius.circular(AppShape.join),
-          child: Material(
-            color: scheme.surfaceContainerLow,
-            child: children[i],
+          borderRadius: rowRadius,
+          child: NexaGroupedRowShape(
+            borderRadius: rowRadius,
+            child: Material(
+              color: scheme.surfaceContainerLow,
+              child: children[i],
+            ),
           ),
         ),
       );
@@ -472,7 +483,7 @@ class NexaSheetActionGroup extends StatelessWidget {
     return NexaSurface(
       level: NexaSurfaceLevel.grouped,
       radius: AppShape.group,
-      padding: const EdgeInsets.all(3),
+      padding: inset,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -521,11 +532,13 @@ class _NexaSheetActionState extends State<NexaSheetAction> {
 
     // Full-width rows keep their geometry; a tonal press state carries the
     // feedback instead of shrinking the row and exposing the sheet behind it.
+    final rowRadius =
+        NexaGroupedRowShape.maybeOf(context) ?? AppShape.joinRadius;
     return NexaElasticPress(
       enabled: widget.enabled,
       scale: false,
       tintColor: scheme.onSurface.withValues(alpha: 0.05),
-      borderRadius: BorderRadius.circular(AppShape.join),
+      borderRadius: rowRadius,
       child: ListTile(
         enabled: widget.enabled,
         onTap: widget.enabled ? widget.onTap : null,
@@ -566,9 +579,7 @@ class _NexaSheetActionState extends State<NexaSheetAction> {
                 color: scheme.onSurfaceVariant,
               )
             : null,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppShape.join),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: rowRadius),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppDimens.space12,
           vertical: AppDimens.space4,

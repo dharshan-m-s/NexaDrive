@@ -277,20 +277,30 @@ class NexaCardGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const inset = EdgeInsets.all(3);
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) rows.add(const SizedBox(height: 3));
+      final rowRadius = AppShape.groupedRowRadius(
+        outerRadius: radius,
+        padding: inset,
+        isFirst: i == 0,
+        isLast: i == children.length - 1,
+      );
       rows.add(
         ClipRRect(
-          borderRadius: BorderRadius.circular(AppShape.join),
-          child: children[i],
+          borderRadius: rowRadius,
+          child: NexaGroupedRowShape(
+            borderRadius: rowRadius,
+            child: children[i],
+          ),
         ),
       );
     }
     return NexaSurface(
       level: level,
       radius: radius,
-      padding: const EdgeInsets.all(3),
+      padding: inset,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -412,6 +422,8 @@ class NexaSwitchRow extends StatelessWidget {
     final content = on ? scheme.onSecondaryContainer : scheme.onSurface;
     final toggle =
         enabled && onChanged != null ? () => onChanged!(!value) : null;
+    final rowRadius =
+        NexaGroupedRowShape.maybeOf(context) ?? AppShape.joinRadius;
     return Semantics(
       toggled: on,
       enabled: enabled,
@@ -419,13 +431,13 @@ class NexaSwitchRow extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: toggle,
-          borderRadius: BorderRadius.circular(AppShape.join),
+          borderRadius: rowRadius,
           child: AnimatedContainer(
             duration: duration,
             curve: AppMotion.curveFor(context, AppMotion.standard),
             decoration: BoxDecoration(
               color: fill,
-              borderRadius: BorderRadius.circular(AppShape.join),
+              borderRadius: rowRadius,
             ),
             padding: const EdgeInsets.symmetric(
               horizontal: AppDimens.space12,
@@ -1429,6 +1441,8 @@ class NexaSettingsRow extends StatelessWidget {
       ],
     );
 
+    final rowRadius =
+        NexaGroupedRowShape.maybeOf(context) ?? AppShape.joinRadius;
     return Semantics(
       button: onRowTap != null || isSwitch,
       enabled: enabled,
@@ -1437,13 +1451,13 @@ class NexaSettingsRow extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onRowTap,
-          borderRadius: BorderRadius.circular(AppShape.join),
+          borderRadius: rowRadius,
           child: AnimatedContainer(
             duration: AppMotion.resolve(context, AppMotion.fast),
             curve: AppMotion.curveFor(context, AppMotion.standard),
             decoration: BoxDecoration(
               color: selected ? colors.container : Colors.transparent,
-              borderRadius: BorderRadius.circular(AppShape.join),
+              borderRadius: rowRadius,
             ),
             padding: const EdgeInsets.symmetric(
               horizontal: AppDimens.space16,
@@ -1457,8 +1471,32 @@ class NexaSettingsRow extends StatelessWidget {
   }
 }
 
+/// Carries the resolved row corner radius from a grouped surface to the row
+/// widgets inside it, so selected backgrounds and ink ripples follow the same
+/// clipped shape as the row itself.
+class NexaGroupedRowShape extends InheritedWidget {
+  const NexaGroupedRowShape({
+    super.key,
+    required this.borderRadius,
+    required super.child,
+  });
+
+  final BorderRadius borderRadius;
+
+  static BorderRadius? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<NexaGroupedRowShape>()
+      ?.borderRadius;
+
+  @override
+  bool updateShouldNotify(NexaGroupedRowShape oldWidget) =>
+      oldWidget.borderRadius != borderRadius;
+}
+
 /// Cohesive grouped surface: one shared outer shape, joined inner rows, subtle
 /// internal separation and an optional accent surface family.
+///
+/// Row corners are derived from the outer radius and the resolved padding, so
+/// the exposed outer band keeps an even thickness around the group.
 class NexaGroupedSurface extends StatelessWidget {
   const NexaGroupedSurface({
     super.key,
@@ -1492,6 +1530,7 @@ class NexaGroupedSurface extends StatelessWidget {
         : Color.lerp(nexaToneColors(tone!, scheme).container,
             scheme.surfaceContainer, 0.35)!;
 
+    final resolvedPadding = padding.resolve(Directionality.of(context));
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       if (i > 0) {
@@ -1504,13 +1543,22 @@ class NexaGroupedSurface extends StatelessWidget {
       if (withDividers) {
         rows.add(children[i]);
       } else {
+        final rowRadius = AppShape.groupedRowRadius(
+          outerRadius: radius,
+          padding: resolvedPadding,
+          isFirst: i == 0,
+          isLast: i == children.length - 1,
+        );
         rows.add(
           ClipRRect(
-            borderRadius: BorderRadius.circular(AppShape.join),
-            child: Material(
-              color: rowFill,
-              surfaceTintColor: Colors.transparent,
-              child: children[i],
+            borderRadius: rowRadius,
+            child: NexaGroupedRowShape(
+              borderRadius: rowRadius,
+              child: Material(
+                color: rowFill,
+                surfaceTintColor: Colors.transparent,
+                child: children[i],
+              ),
             ),
           ),
         );
@@ -1544,7 +1592,7 @@ class NexaGroupedSurface extends StatelessWidget {
             borderRadius: BorderRadius.circular(radius),
           ),
           child: Padding(
-            padding: padding,
+            padding: resolvedPadding,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
