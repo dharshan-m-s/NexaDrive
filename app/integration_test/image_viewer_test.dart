@@ -198,11 +198,15 @@ void main() {
     // the original's pixel dimensions. Exactly one image is on screen, so this
     // cannot accidentally match the placeholder's thumbnail.
     expect(find.byType(RawImage), findsOneWidget);
-    expect(find.byType(Hero), findsOneWidget);
+    expect(
+      find.byType(Hero),
+      findsNothing,
+      reason: 'the viewer owns its own fitted entrance transition',
+    );
     expect(
       find.byType(BackdropFilter),
-      findsNWidgets(2),
-      reason: 'the photo viewer uses a glass top bar and bottom action dock',
+      findsNothing,
+      reason: 'the viewer chrome is tonal over a clean media canvas',
     );
     final raw = tester.widget<RawImage>(find.byType(RawImage));
     expect(raw.image, isNotNull);

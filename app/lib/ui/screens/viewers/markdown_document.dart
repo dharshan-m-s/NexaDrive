@@ -95,40 +95,37 @@ class NexaMarkdownDocument extends StatelessWidget {
       );
     }
     if (block is _QuoteBlock) {
-      return Container(
-        padding: const EdgeInsets.fromLTRB(
-          AppDimens.space4,
-          AppDimens.space12,
-          AppDimens.space12,
-          AppDimens.space12,
-        ),
-        decoration: BoxDecoration(
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(AppShape.control),
+        child: ColoredBox(
           color: scheme.secondaryContainer.withValues(alpha: 0.48),
-          borderRadius: BorderRadius.circular(AppShape.control),
-        ),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                width: 4,
-                decoration: BoxDecoration(
-                  color: scheme.secondary,
-                  borderRadius: BorderRadius.circular(AppShape.pill),
-                ),
-              ),
-              const SizedBox(width: AppDimens.space12),
-              Expanded(
-                child: _InlineText(
-                  text: block.text,
-                  style: AppTextStyle.callout.copyWith(
-                    color: scheme.onSurface,
-                    height: 1.5,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The accent bar meets the surface edges and is clipped by the
+                // outer radius, so it never floats inside the rounded corner.
+                Container(width: 4, color: scheme.secondary),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDimens.space12,
+                      AppDimens.space12,
+                      AppDimens.space12,
+                      AppDimens.space12,
+                    ),
+                    child: _InlineText(
+                      text: block.text,
+                      style: AppTextStyle.callout.copyWith(
+                        color: scheme.onSurface,
+                        height: 1.5,
+                      ),
+                      textScaler: textScaler,
+                    ),
                   ),
-                  textScaler: textScaler,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -503,82 +500,96 @@ class _CodeSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
+    // One clipped tonal surface: the header and code body share one background
+    // and one outer radius, separated only by a quiet hairline.
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppShape.control),
+      child: ColoredBox(
         color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(AppShape.control),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppDimens.space12,
-              AppDimens.space8,
-              AppDimens.space6,
-              AppDimens.space4,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.code_rounded,
-                  size: AppDimens.iconSmall,
-                  color: scheme.onSurfaceVariant,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(
+                    color: scheme.outlineVariant.withValues(alpha: 0.5),
+                  ),
                 ),
-                const SizedBox(width: AppDimens.space6),
-                Expanded(
-                  child: Text(
-                    language.isEmpty ? 'CODE' : language.toUpperCase(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.expressiveCaption.copyWith(
+              ),
+              padding: const EdgeInsets.fromLTRB(
+                AppDimens.space12,
+                AppDimens.space6,
+                AppDimens.space6,
+                AppDimens.space6,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.code_rounded,
+                    size: AppDimens.iconSmall,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: AppDimens.space6),
+                  Expanded(
+                    child: Text(
+                      language.isEmpty ? 'CODE' : language.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.expressiveCaption.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Copy code',
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
+                    padding: EdgeInsets.zero,
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: code));
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context)
+                        ..clearSnackBars()
+                        ..showSnackBar(
+                          const SnackBar(content: Text('Code copied')),
+                        );
+                    },
+                    icon: Icon(
+                      Icons.copy_rounded,
+                      size: 17,
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Copy code',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: code));
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context)
-                      ..clearSnackBars()
-                      ..showSnackBar(
-                        const SnackBar(content: Text('Code copied')),
-                      );
-                  },
-                  icon: Icon(
-                    Icons.copy_rounded,
-                    size: 17,
-                    color: scheme.onSurfaceVariant,
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppDimens.space12,
+                AppDimens.space10,
+                AppDimens.space12,
+                AppDimens.space12,
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SelectableText(
+                  code,
+                  textScaler: textScaler,
+                  style: AppTextStyle.code.copyWith(
+                    color: scheme.onSurface,
+                    fontSize: 13.2,
+                    height: 1.6,
                   ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppDimens.space12,
-              0,
-              AppDimens.space12,
-              AppDimens.space12,
-            ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SelectableText(
-                code,
-                textScaler: textScaler,
-                style: AppTextStyle.code.copyWith(
-                  color: scheme.onSurface,
-                  fontSize: 13.2,
-                  height: 1.6,
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -609,13 +620,17 @@ class _MarkdownTable extends StatelessWidget {
       height: 1.4,
     );
 
+    // The outer ClipRRect stays outside the horizontal scroll view, so the
+    // rounded corners remain fixed to the container while the table scrolls
+    // inside them. Header and body share that one clipped boundary.
     return LayoutBuilder(
       builder: (context, constraints) => ClipRRect(
         borderRadius: BorderRadius.circular(AppShape.control),
-        child: Container(
+        child: ColoredBox(
           color: scheme.surfaceContainer,
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            physics: const ClampingScrollPhysics(),
             child: ConstrainedBox(
               constraints: BoxConstraints(minWidth: constraints.maxWidth),
               child: Table(

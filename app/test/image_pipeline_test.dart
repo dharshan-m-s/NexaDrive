@@ -646,7 +646,7 @@ void main() {
         maxEdge: kPreviewMaxEdge,
       );
       expect(repo.peekThumbnail(previewKey), equals(jpegPreviewBytes));
-      expect(find.text('1 of 1'), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
     });
 
     testWidgets('viewer falls back to the original when no preview exists',
@@ -674,7 +674,7 @@ void main() {
       expect(recorder.thumbnailMaxes, everyElement(kPreviewMaxEdge));
       expect(recorder.downloadCount, greaterThanOrEqualTo(1),
           reason: 'unsupported previews use the original, never a 512 blur');
-      expect(find.text('1 of 1'), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
     });
 
     testWidgets('viewer surfaces a retryable error instead of a blank frame',

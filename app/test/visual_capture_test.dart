@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -598,11 +599,13 @@ void main() {
 
     final images = ImageRepository(api());
     Uint8List? fixtureThumb(String path) => fixtureFor(path) ?? photoBytes;
+    // photoEntries order: 0 landscape, 1 panoramic, 2 portrait, 3 square,
+    // 4 portrait, 5 landscape.
     await capture(
       tester,
       PhotoViewer(
         photos: photoEntries,
-        initialIndex: 0,
+        initialIndex: 2,
         api: api(),
         images: images,
         thumbnailLookup: fixtureThumb,
@@ -613,7 +616,7 @@ void main() {
       tester,
       PhotoViewer(
         photos: photoEntries,
-        initialIndex: 0,
+        initialIndex: 2,
         api: api(),
         images: images,
         thumbnailLookup: fixtureThumb,
@@ -625,13 +628,74 @@ void main() {
       tester,
       PhotoViewer(
         photos: photoEntries,
-        initialIndex: 0,
+        initialIndex: 2,
         api: api(),
         images: images,
         thumbnailLookup: fixtureThumb,
       ),
       'photo-viewer-320',
       size: const Size(320, 720),
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 3,
+        api: api(),
+        images: images,
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-square',
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 1,
+        api: api(),
+        images: images,
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-panoramic',
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 2,
+        api: api(),
+        images: images,
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-tablet',
+      size: const Size(768, 1024),
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 0,
+        api: api(),
+        images: images,
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-desktop',
+      size: const Size(1280, 800),
+    );
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 2,
+        api: api(),
+        images: ImageRepository(api()),
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-chrome-hidden',
+      interact: (tester) async {
+        await tester.tap(find.byType(InteractiveViewer));
+        await tester.pump(const Duration(milliseconds: 300));
+      },
     );
     await capture(
       tester,
@@ -706,13 +770,25 @@ void main() {
       tester,
       PhotoViewer(
         photos: photoEntries,
-        initialIndex: 1,
+        initialIndex: 0,
         api: api(),
         images: ImageRepository(api()),
         thumbnailLookup: fixtureThumb,
       ),
       'photo-viewer-landscape',
       size: const Size(844, 390),
+    );
+    final pendingApi = _PendingImageApi(session());
+    await capture(
+      tester,
+      PhotoViewer(
+        photos: photoEntries,
+        initialIndex: 2,
+        api: pendingApi,
+        images: ImageRepository(pendingApi),
+        thumbnailLookup: fixtureThumb,
+      ),
+      'photo-viewer-loading',
     );
     final failingApi = Api(
       session(),
@@ -2039,6 +2115,69 @@ Malformed: **unclosed and [broken](https://example.com
       size: const Size(390, 1100),
       textScale: 1.4,
     );
+    await capture(
+      tester,
+      TextViewerView(file: guide, text: rich, error: null, onRetry: () {}),
+      'text-viewer-markdown-dark',
+      size: const Size(390, 1100),
+      dark: true,
+    );
+    await capture(
+      tester,
+      TextViewerView(file: guide, text: rich, error: null, onRetry: () {}),
+      'text-viewer-markdown-narrow',
+      size: const Size(320, 1100),
+    );
+    await capture(
+      tester,
+      TextViewerView(
+        file: guide,
+        text: '> A quoted note that wraps across lines and stays readable.\n\n'
+            'A normal paragraph stays plain, without a card.\n',
+        error: null,
+        onRetry: () {},
+      ),
+      'text-viewer-markdown-quote',
+      size: const Size(390, 520),
+    );
+    await capture(
+      tester,
+      TextViewerView(
+        file: guide,
+        text: '```dart\nfinal link = \'https://example.com/docs\';\n'
+            'final title = \'NexaDrive field guide\';\n```\n',
+        error: null,
+        onRetry: () {},
+      ),
+      'text-viewer-markdown-code',
+      size: const Size(390, 520),
+    );
+    await capture(
+      tester,
+      TextViewerView(
+        file: guide,
+        text: '| File | State | Owner |\n| --- | --- | --- |\n'
+            '| notes.md | Ready | Grace |\n'
+            '| empty.md | Missing | Ada |\n',
+        error: null,
+        onRetry: () {},
+      ),
+      'text-viewer-markdown-table',
+      size: const Size(390, 520),
+    );
+    await capture(
+      tester,
+      TextViewerView(
+        file: guide,
+        text: '- Top item\n  - Nested bullet\n  - Second nested item\n'
+            '    1. Nested ordered one\n    2. Nested ordered two\n'
+            '- Another top item\n',
+        error: null,
+        onRetry: () {},
+      ),
+      'text-viewer-markdown-nested-lists',
+      size: const Size(390, 620),
+    );
     final source = FileEntry.fromJson({
       'name': 'main.dart',
       'path': 'src/main.dart',
@@ -2058,6 +2197,16 @@ Malformed: **unclosed and [broken](https://example.com
       'text-viewer-source',
     );
   });
+}
+
+/// API whose thumbnail request never resolves, so the photo viewer stays on
+/// its loading state for the capture.
+class _PendingImageApi extends Api {
+  _PendingImageApi(super.session);
+
+  @override
+  Future<Uint8List> thumbnail(String path, {int max = 512}) =>
+      Completer<Uint8List>().future;
 }
 
 /// Test store that boots the upload queue with a fixed set of transfers.
